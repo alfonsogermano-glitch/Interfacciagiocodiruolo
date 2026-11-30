@@ -61,6 +61,36 @@ function CampaignChatContent({ campaignId, incomingMessage, onPrivateConversatio
     return () => { cancelled = true; };
   }, [campaignId, user?.id, cloud, revision]);
   useEffect(() => {
+    if (!cloud || !user) return;
+    let cancelled = false;
+    let pending = false;
+    const refreshParticipants = async () => {
+      if (pending || cancelled || document.visibilityState !== 'visible') return;
+      pending = true;
+      try {
+        const people = await loadPrivateChatParticipants(campaignId);
+        if (!cancelled) {
+          setParticipants(people);
+          setDirectoryReady(true);
+          setError(null);
+        }
+      } catch (reason) {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : 'Chat privata non disponibile.');
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = window.setInterval(() => void refreshParticipants(), 10000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') void refreshParticipants(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [campaignId, user?.id, cloud]);
+
+  useEffect(() => {
     const seen = () => setSeenRevision((value) => value + 1);
     const focus = () => { if (document.visibilityState === 'visible') setRevision((value) => value + 1); };
     window.addEventListener('hollowgate:private-chat-seen', seen);

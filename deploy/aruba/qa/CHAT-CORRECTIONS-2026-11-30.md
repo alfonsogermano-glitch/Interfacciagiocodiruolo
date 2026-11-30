@@ -56,15 +56,17 @@ controlled deployment.
 - Immutable package: `hg-chat-corrections-30`.
 - Frontend baseline live: `3a0ac135c628b986b40fb56fa40241f80a4a8bcd10680169f9691329855f702b`
   (`index-CasoYErr.js`, release 29).
-- Frontend candidate: `0e6fe3cc3a3ffd07c17ea896e3d60120e3ba69ef93a1636ca7c074f7a66b6af2`
-  (`index-CYM-vCXu.js`), 1,886 local assets including the bundled emoji SVGs.
+- Frontend candidate: `dadb503c0002e51696119d099b53e6fd74098a0b1731b866a924c71e9565b34b`
+  (`index-CRcfKpLu.js`), 1,886 local assets including the bundled emoji SVGs.
+  The open chat re-reads the authorized directory every 10 seconds, so the
+  online counter also repaints when another participant connects.
 - API overlay from live `hollowgate-api:custom-dice-27`: only
   `campaign-chat-service.mjs` (presence observation) and new
   `chat-presence.mjs`. `index.mjs` and `auth-http.mjs` are deliberately not
   replaced.
 - No SQL, no environment/feature-flag change, no database write.
-- Archive SHA-256: `d5ae3ef2641bd7c3a702028a0accfd940ad6f8404dbde8cf2a19892c0e53a5ec`.
-- Manifest SHA-256: `18dfdbdf5461a6b8ccbaaee7c12f3b2ff3e70632b19cc2d780a6cf7836aee526`.
+- Archive SHA-256: `12c8954b5a803576346edfba7522f5f8e5c6ccdb3f8b874b852a4e52528046fa`.
+- Manifest SHA-256: `567c2b1b898071a19ab25a5f4a8baf451e7ec5ee9ecee5e9528c71a6079c8ad1`.
 - Uploaded and checksum-verified at `/home/hgadmin/hg-chat-corrections-30.tar.gz`;
   extracted package passes `sha256sum --check` and `bash -n` remotely.
 

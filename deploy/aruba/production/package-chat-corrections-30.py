@@ -15,7 +15,7 @@ ARCHIVE = ROOT / ".local" / (NAME + ".tar.gz")
 if OUT.exists() or ARCHIVE.exists():
     raise SystemExit("Candidate already exists; inspect it instead of overwriting")
 
-EXPECTED_UI = "0e6fe3cc3a3ffd07c17ea896e3d60120e3ba69ef93a1636ca7c074f7a66b6af2"
+EXPECTED_UI = "dadb503c0002e51696119d099b53e6fd74098a0b1731b866a924c71e9565b34b"
 EXPECTED_CHAT = "b32bb1f657f053921e631bbf2dad1c379e9a74a678fe499366cd017bd30abd1d"
 EXPECTED_PRESENCE = "3b4099e1353c94b672d60e81b8b039714e0a702628c90c0fb57a938b41adb43e"
 EXPECTED_BASE_INDEX = "a28768406f28086f627e80529deb182a17ee606893e5b4949271ec4c0ec4fea9"
