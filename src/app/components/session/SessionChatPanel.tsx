@@ -17,7 +17,7 @@ import {
   splitAttachmentName,
   uploadChatAttachment,
 } from './chatAttachments';
-import { EmojiFlag, FlagText, flagImageName } from './EmojiFlag';
+import { EmojiFlag, FlagText } from './EmojiFlag';
 import { DiceRollHistoryCard } from './dice/DiceRollHistoryCard';
 import { CustomDieFaceResult } from './dice/CustomDieFaceResult';
 import type { RollResult } from './dice/diceTypes';
@@ -470,16 +470,21 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
     if (target) void applyReaction(target.id, char);
   }, [reactionPicker, applyReaction]);
 
-  // Cancella la voce senza conferme: la toglie subito dalla timeline, la
-  // elimina dal DB (se la riga esiste) e lo broadcasta agli altri client.
+  // Only remove persisted entries after the server confirms authorization.
   const deleteEntry = useCallback(async (entryId: string) => {
     setReactionPicker(null);
     const target = entries.find((entry) => entry.id === entryId);
+    const local = rolls.find((roll) => roll.id === entryId);
+    const senderId = target?.senderId ?? local?.rollerId;
+    if (!user || (!isGm && senderId !== user.id)) return;
+    if (target || local?.visibility === 'public') {
+      try { await deleteChatMessage(entryId); }
+      catch { toast.error('Impossibile cancellare la voce della chat.'); return; }
+    }
     setEntries((prev) => prev.filter((entry) => entry.id !== entryId));
     // Toglie anche la copia locale del tiro: senza questo il merge dei tiri
     // di sessione riporterebbe la voce appena cancellata.
     removeRoll(entryId);
-    await deleteChatMessage(entryId);
     // Allegato proprio: elimina anche i bytes dallo storage (best effort).
     // Solo i miei: per quelli degli altri la RLS potrebbe non cancellare la
     // riga e il file resterebbe comunque raggiungibile dalla chat.
@@ -490,7 +495,7 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
     void chatChannel.send('chat_delete', { messageId: entryId }).catch((error) => {
       console.error('[Chat] Errore broadcast cancellazione:', error);
     });
-  }, [chatChannel, removeRoll, entries, user]);
+  }, [chatChannel, removeRoll, entries, rolls, user, isGm]);
 
   // Copia: solo negli appunti (feedback "Copiato" per 1,5s). NON tocca il
   // composer: il testo puo' essere incollato in un'altra chat o in un altro
@@ -540,10 +545,18 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
     }
     console.log(`[Chat] caricamento timeline per campagna ${activeCampaign.id}`);
     const previousLastSeen = readChatLastSeen(activeCampaign.id);
+    let cancelled = false;
+    let pending = false;
+    let initial = true;
     setLoading(true);
-    loadChatMessages(activeCampaign.id).then((loaded) => {
+    const refresh = async () => {
+      if (pending || cancelled || (!initial && document.visibilityState === 'hidden')) return;
+      pending = true;
+      try {
+      const loaded = await loadChatMessages(activeCampaign.id);
+      if (cancelled) return;
       console.log(`[Chat] caricate ${loaded.length} voci dal DB`);
-      setEntries(loaded);
+      setEntries((current) => JSON.stringify(current) === JSON.stringify(loaded) ? current : loaded);
       setLoading(false);
       // Segna come visto l'ultima voce visualizzata (messaggio o tiro): il
       // pallino sull'icona si basa su questo timestamp (formato ISO del
@@ -554,9 +567,22 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
         .pop();
       const after = previousLastSeen ? Date.parse(previousLastSeen) : Number.NaN;
       const through = latestSeen ? Date.parse(latestSeen) : Number.NaN;
-      setUnreadWindow(Number.isFinite(after) && Number.isFinite(through) && through > after ? { after, through } : null);
+      if (initial) setUnreadWindow(Number.isFinite(after) && Number.isFinite(through) && through > after ? { after, through } : null);
       if (latestSeen) writeChatLastSeen(activeCampaign.id, latestSeen);
-    });
+      initial = false;
+      } catch {
+        if (!cancelled) setLoading(false);
+      } finally { pending = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 3000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [activeCampaign?.id]);
 
   // Timeline unica: voci dal DB (messaggi + tiri salvati) unite ai tiri locali
@@ -808,17 +834,18 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
               const attachment = item.kind === 'attachment' ? item.message.attachment : undefined;
               const attachmentName = splitAttachmentName(attachment?.fileName ?? '');
               const canQuoteAndCopy = item.kind !== 'attachment' || attachment?.display === 'image';
-              // Tre puntini nel gutter destro (fuori dal post, tra il post e
-              // la scrollbar), visibili solo all'hover della voce; il menu che
+               // Tre puntini dentro la scheda, fuori dal flusso del contenuto,
+               // visibili solo all'hover della voce; il menu che
               // si apre al click elenca le sole icone, in colonna. Sui file
               // generici solo Reagisci e Cancella; sulle immagini anche Citazione/Copia.
               // Reagire serve pero' una riga
               // persistita: i tiri segreti non hanno riga in chat su cui
               // salvare la reazione.
-              const canReact = item.kind !== 'roll' || item.roll.visibility === 'public';
+               const canReact = item.kind !== 'roll' || item.roll.visibility === 'public';
+               const canDelete = Boolean(user && (isGm || (item.kind === 'roll' ? item.roll.rollerId : item.message.senderId) === user.id));
               const showKebab = hoveredEntryId === item.key || kebabOpenId === item.key;
               const kebab = showKebab ? (
-                <div data-chat-kebab className="absolute -right-5 inset-y-0 z-40 w-5">
+                <div data-chat-kebab className="absolute right-1 top-1 z-40 h-5 w-5">
                   <button
                     type="button"
                     aria-label="Menu azioni"
@@ -828,12 +855,12 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                       setReactionPicker(null);
                       const buttonRect = event.currentTarget.getBoundingClientRect();
                       const viewportRect = scrollRef.current?.getBoundingClientRect();
-                      const actionCount = (canReact ? 1 : 0) + (canQuoteAndCopy ? 2 : 0) + 1;
+                      const actionCount = (canReact ? 1 : 0) + (canQuoteAndCopy ? 2 : 0) + (canDelete ? 1 : 0);
                       const menuHeight = actionCount * 25 + 10;
                       setKebabOpensUp((viewportRect?.bottom ?? window.innerHeight) - buttonRect.bottom < menuHeight + 8);
                       setKebabOpenId((prev) => (prev === item.key ? null : item.key));
                     }}
-                    className="mt-1 flex h-5 w-5 items-center justify-center rounded-md text-[var(--dash-muted)] transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]"
+                    className="flex h-5 w-5 items-center justify-center rounded-md text-[var(--dash-muted)] transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]"
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>
@@ -887,7 +914,7 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                             : <Copy className="h-3.5 w-3.5" />}
                         </button>
                       )}
-                      <button
+                      {canDelete && <button
                         type="button"
                         aria-label="Cancella"
                         title="Cancella"
@@ -899,7 +926,7 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                         className="rounded-full border border-[var(--dash-border)] bg-[var(--dash-panel)] p-1 text-[var(--dash-muted)] shadow-sm transition-colors hover:text-red-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </div>
@@ -923,9 +950,7 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                         }}
                         className="flex items-center gap-0.5 rounded-full px-1 py-0.5 transition-transform hover:scale-110"
                       >
-                        {flagImageName(char)
-                          ? <EmojiFlag char={char} className="h-3.5 w-3.5" />
-                          : <span className="text-[13px] leading-none">{char}</span>}
+                        <EmojiFlag char={char} className="h-3.5 w-3.5" />
                         {list.length > 1 && (
                           <span className="text-[10px] font-semibold text-[var(--dash-muted)]">{list.length}</span>
                         )}
@@ -952,7 +977,8 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-semibold text-[var(--dash-text-strong)]">{item.message.senderName}</div>
                         <div className="relative mt-0.5">
-                          <div className="rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] px-3 py-2 text-sm text-[var(--dash-text)]">
+                          <div className="relative rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] py-2 pl-3 pr-8 text-sm text-[var(--dash-text)]">
+                            {kebab}
                             {item.message.quote && (
                               <div className="mb-1.5 border-l-2 border-[var(--dash-accent)] bg-[var(--dash-surface-2)] px-2 py-1">
                                 <div className="text-[11px] font-semibold text-[var(--dash-accent)]">
@@ -973,6 +999,7 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-semibold text-[var(--dash-text-strong)]">{item.message.senderName}</div>
                         <div className="relative mt-0.5">
+                          {kebab}
                           {/* Immagine proporzionale o card file; click = Salva con nome. */}
                           {attachment?.display === 'image' ? (
                             <ChatImageAttachment attachment={attachment} onDownload={() => handleDownloadAttachment(item.message)} />
@@ -981,7 +1008,7 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                               type="button"
                               aria-label={`Scarica ${attachment?.fileName ?? 'file'}`}
                               onClick={() => handleDownloadAttachment(item.message)}
-                              className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-surface-2)]"
+                              className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] py-2 pl-3 pr-8 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-surface-2)]"
                             >
                               <FileDown className="h-4 w-4 shrink-0 text-[var(--dash-accent)]" aria-hidden="true" />
                               <span className="min-w-0 truncate font-semibold">
@@ -1000,11 +1027,11 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                         result={item.roll}
                         onReroll={() => { rerollResult(item.roll); }}
                         variant="chat"
+                        chatActions={kebab}
                       />
                       {badges}
                     </div>
                   )}
-                  {kebab}
                 </div>
                 </Fragment>
               );

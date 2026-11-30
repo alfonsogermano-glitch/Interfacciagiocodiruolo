@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
+import {ArubaChatHeartbeat} from './ArubaChatHeartbeat';
 import {loadPilotSession,logoutPilot,createOwnedCampaign,updateOwnedCampaign,RULESETS} from './client.mjs';
 import {loadCampaignCollections} from './campaign-collections.mjs';
 import './styles.css';
@@ -491,6 +492,7 @@ function App(){
    />}
      {(section==='session'||section==='map')&&activeCampaign&&<ArubaDiceToolsProvider key={activeCampaign.id+':'+user.id}
       campaign={activeCampaign} user={user} chatEnabled={user.campaignChatEnabled}>
+       <ArubaChatHeartbeat key={user.id+':'+(activeCampaign?.id??'')} campaignId={activeCampaign?.id??''} enabled={sessionRailActive&&user.campaignChatEnabled}/>
       <ArubaOriginalDiceFloating/>
       {sessionPanel==='dice'&&<ArubaOriginalDicePanel enabled={user.diceFormulasEnabled} onClose={()=>setSessionPanel(null)}/>}
      </ArubaDiceToolsProvider>}

@@ -111,6 +111,7 @@ export default defineConfig({
         if(id==='../session/useActiveScene')return resolve(root,'src/ArubaEncounterActiveScene.ts');
       }
       if(importer?.includes('/src/app/components/session/')&&/(?:CampaignChatPanel|SessionChatPanel|PrivateChatPanel|ChatImageAttachment)\.tsx$/.test(importer)){
+        if(id==='../../../services/realtime/campaignPresence')return resolve(root,'src/ArubaCampaignPresence.ts');
         if(id==='../../auth/AuthContext'||id==='../../../auth/AuthContext')return resolve(root,'src/ArubaOriginalTopBarAdapter.tsx');
         if(id==='../../campaigns/CampaignContext')return resolve(root,'src/ArubaCampaignScopeContext.tsx');
         if(id==='../../../services/realtime/campaignChannel')return resolve(root,'src/ArubaSessionCampaignChannel.ts');

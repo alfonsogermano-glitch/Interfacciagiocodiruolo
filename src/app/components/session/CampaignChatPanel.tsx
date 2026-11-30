@@ -27,8 +27,7 @@ function CampaignChatContent({ campaignId, incomingMessage, onPrivateConversatio
   const [revision, setRevision] = useState(0);
   const [, setSeenRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [liveReady, setLiveReady] = useState(false);
-  const [loadingDirectory, setLoadingDirectory] = useState(cloud);
+  const [directoryReady, setDirectoryReady] = useState(false);
   const merge = useCallback((incoming: PrivateChatMessage[]) => setMessages((current) => mergePrivateMessages(current, incoming)), []);
   const clearThread = useCallback((peerId: string) => {
     setMessages((current) => current.filter((message) => !belongsToPrivateThread(message, user?.id ?? '', peerId)));
@@ -45,22 +44,20 @@ function CampaignChatContent({ campaignId, incomingMessage, onPrivateConversatio
   useEffect(() => {
     if (!cloud || !user) return;
     return subscribePrivateChat(campaignId, user.id, (message) => merge([message]), (ready) => {
-      setLiveReady(ready);
       if (ready) setRevision((value) => value + 1);
     });
   }, [campaignId, user?.id, cloud, merge]);
   useEffect(() => {
     if (!cloud || !user) return;
     let cancelled = false;
-    setLoadingDirectory(true);
     void Promise.all([loadPrivateChatParticipants(campaignId), loadPrivateChatInbox(campaignId)]).then(([people, inbox]) => {
       if (cancelled) return;
       setParticipants(people);
+      setDirectoryReady(true);
       if (!people.some((participant) => participant.id === user.id)) { setMessages([]); setPeer(null); }
       else setMessages((current) => refreshPrivateInbox(current, inbox));
       setError(null);
-    }).catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Chat privata non disponibile.'); })
-      .finally(() => { if (!cancelled) setLoadingDirectory(false); });
+    }).catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Chat privata non disponibile.'); });
     return () => { cancelled = true; };
   }, [campaignId, user?.id, cloud, revision]);
   useEffect(() => {
@@ -86,8 +83,8 @@ function CampaignChatContent({ campaignId, incomingMessage, onPrivateConversatio
   const currentPeer = peer ? participants.find((participant) => participant.id === peer.id) ?? peer : null;
   return <div className="relative flex h-full min-h-0 flex-col bg-[var(--dash-panel)] text-[var(--dash-text)]">
     <div data-campaign-online-portraits className="shrink-0 border-b border-[var(--dash-border)] px-3 py-2">
-      <div className="mb-1 flex items-center justify-between text-[10px] text-[var(--dash-muted)]"><span>Online nella campagna · {online.length}</span>{cloud && !liveReady && !error && <span>Connessione…</span>}</div>
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div data-chat-online-count className="mb-1 h-4 text-[10px] text-[var(--dash-muted)]">Online nella campagna · {error || !directoryReady ? '—' : online.length}</div>
+      {online.length > 0 && <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {online.map((participant) => <Tooltip key={participant.id}><TooltipTrigger asChild>
           <button type="button" disabled={participant.id === user?.id} onClick={() => setPeer(participant)} aria-label={`Messaggio privato a ${participant.name}${participant.isGm ? ', Game Master' : ''}`} className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 p-0.5 ${peer?.id === participant.id ? 'border-[var(--dash-accent)]' : 'border-[var(--dash-border)] hover:border-[var(--dash-accent)]'}`}>
             {participant.avatarUrl ? <img src={participant.avatarUrl} alt="" className="h-full w-full rounded-full object-cover" /> : <span className="text-sm font-semibold">{participant.name.slice(0, 1).toUpperCase()}</span>}
@@ -95,8 +92,7 @@ function CampaignChatContent({ campaignId, incomingMessage, onPrivateConversatio
             {!!unread.get(participant.id) && <span className="absolute -right-1 -top-1 rounded-full bg-[var(--dash-accent)] px-1 text-[9px]">{unread.get(participant.id)}</span>}
           </button>
         </TooltipTrigger><TooltipContent>{participant.name}{participant.id === user?.id ? ' · Tu' : ''}{participant.isGm ? ' · GM' : ''}</TooltipContent></Tooltip>)}
-        {online.length === 0 && <span className="py-1 text-xs text-[var(--dash-muted)]">{cloud ? loadingDirectory ? 'Caricamento partecipanti…' : 'Nessun partecipante online confermato.' : 'Presenza e messaggi privati disponibili nelle campagne Cloud.'}</span>}
-      </div>
+      </div>}
       {error && <div role="alert" className="mt-1 text-xs text-[var(--dash-muted)]">{error}<button type="button" onClick={() => setRevision((value) => value + 1)} className="ml-2 underline">Riprova</button></div>}
       <div className="mt-1 flex items-center gap-1 overflow-x-auto pb-1">
         <button type="button" onClick={() => setPeer(null)} aria-pressed={!peer} className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs ${!peer ? 'bg-[var(--dash-surface-2)] text-[var(--dash-accent)]' : 'text-[var(--dash-muted)]'}`}><MessageSquare className="h-3.5 w-3.5" />Campagna</button>

@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Search, X } from 'lucide-react';
 import { EMOJI_GROUPS, type EmojiGroup, type EmojiItem } from '../../../data/emojiData';
-import { EmojiFlag, flagImageName } from './EmojiFlag';
+import { EmojiFlag } from './EmojiFlag';
+import { chatEmojiAsset } from './chatEmojiAssets';
 
 const FREQUENT_KEY = 'hsc_emoji_frequent';
 const FREQUENT_LIMIT = 16;
@@ -31,12 +32,12 @@ const EMOJI_TABS: EmojiTab[] = [
 const CATEGORY_TABS = EMOJI_TABS.filter((tab) => tab.id !== 'recent');
 
 const GROUPS_BY_NAME = new Map<string, EmojiGroup>(
-  EMOJI_GROUPS.map((group): [string, EmojiGroup] => [group.name, group]),
+  EMOJI_GROUPS.map((group): [string, EmojiGroup] => [group.name, {...group, emojis:group.emojis.filter(item=>Boolean(chatEmojiAsset(item.char)))}]),
 );
 
 const ITEMS_BY_CHAR = new Map<string, EmojiItem>();
 for (const group of EMOJI_GROUPS) {
-  for (const item of group.emojis) ITEMS_BY_CHAR.set(item.char, item);
+    for (const item of group.emojis) if(chatEmojiAsset(item.char)) ITEMS_BY_CHAR.set(item.char, item);
 }
 
 interface EmojiSectionData {
@@ -128,9 +129,7 @@ const EmojiSection = memo(function EmojiSection({ title, items, onHover, onPick 
               onClick={() => onPick(item)}
               className="flex h-8 w-8 items-center justify-center rounded-md text-xl leading-none transition-colors hover:bg-[var(--dash-surface-2)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--dash-accent)]"
             >
-              {flagImageName(item.char)
-                ? <EmojiFlag char={item.char} className="h-[1.3em] w-[1.3em]" />
-                : item.char}
+              <EmojiFlag char={item.char} className="h-[1.3em] w-[1.3em]" />
             </button>
           ))}
         </div>
@@ -158,7 +157,7 @@ export function EmojiPicker({ onPick }: EmojiPickerProps) {
     for (const group of EMOJI_GROUPS) {
       for (const item of group.emojis) {
         const haystack = `${item.name} ${item.shortcode}`.toLowerCase();
-        if (tokens.every((token) => haystack.includes(token))) results.push(item);
+        if (chatEmojiAsset(item.char) && tokens.every((token) => haystack.includes(token))) results.push(item);
       }
     }
     return results;
@@ -210,7 +209,7 @@ export function EmojiPicker({ onPick }: EmojiPickerProps) {
             }`}
           >
             {tab.icon
-              ? <span className="text-lg leading-none">{tab.icon}</span>
+              ? <EmojiFlag char={tab.icon} className="h-[1.2em] w-[1.2em]" />
               : <Clock className="h-5 w-5" />}
             {activeTab === tab.id && !query && (
               <span className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-[var(--dash-accent)]" />
@@ -272,6 +271,10 @@ export function EmojiPicker({ onPick }: EmojiPickerProps) {
         ) : (
           <span className="text-xs text-[var(--dash-muted)]">Passa il mouse su un'emoji per vederne il nome</span>
         )}
+      </div>
+      <div className="px-3 pb-1 text-[9px] text-[var(--dash-muted)]">
+        <a href="https://github.com/jdecked/twemoji/tree/v17.0.2" target="_blank" rel="noopener noreferrer">Twemoji © Twitter e collaboratori</a>
+        {' · '}<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
       </div>
     </div>
   );

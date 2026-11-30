@@ -1,7 +1,7 @@
 import type {ChatAttachment} from './ArubaChatService';
 import {rewriteArubaLegacyMedia} from './ArubaLegacyMedia.mjs';
 export const PRIVATE_CHAT_BUCKET='aruba-chat-attachments';export const PRIVATE_CHAT_PAGE_SIZE=50;
-export interface CampaignChatParticipant{id:string;name:string;avatarUrl?:string;isGm:boolean}
+export interface CampaignChatParticipant{id:string;name:string;avatarUrl?:string;isGm:boolean;isOnline?:boolean}
 export interface PrivateChatMessage{id:string;campaignId:string;kind:'message'|'attachment';senderId:string;senderName:string;senderAvatarUrl?:string;recipientId:string;recipientName:string;recipientAvatarUrl?:string;content:string;createdAt:string;attachment?:ChatAttachment;deletedAt?:string}
 export interface PrivateChatCursor{createdAt:string;id:string}
 const req=async(path:string,init:RequestInit={})=>{const response=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',...init,headers:{accept:'application/json',...(init.body?{'content-type':'application/json'}:{}),...init.headers}});const data=await response.json();if(!response.ok)throw new Error(data.error??'Chat privata non disponibile');return data;};

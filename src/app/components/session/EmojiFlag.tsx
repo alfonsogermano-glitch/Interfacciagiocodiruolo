@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from 'react';
+import { EMOJI_GROUPS } from '../../../data/emojiData';
+import { chatEmojiAsset } from './chatEmojiAssets';
 
 const REGIONAL = /[\u{1F1E6}-\u{1F1FF}]/u;
 const TAG = /[\u{E0020}-\u{E007F}]/u;
-const FLAG_IN_TEXT = /\u{1F3F4}[\u{E0020}-\u{E007F}]+|[\u{1F1E6}-\u{1F1FF}]{2}/gu;
+const emojiNames = new Map(EMOJI_GROUPS.flatMap(group => group.emojis.map(item => [item.char, item.name] as const)));
+const EMOJI_IN_TEXT = new RegExp([...emojiNames.keys()].sort((a,b)=>b.length-a.length)
+  .map(char=>char.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'), 'gu');
 
 function toFileName(codePoints: string[]): string {
   return codePoints.map((char) => char.codePointAt(0)?.toString(16) ?? '').join('-');
@@ -25,16 +29,16 @@ export function flagImageName(char: string): string | null {
 }
 
 /**
- * Bandiera come immagine (Windows non ha glifi bandiera e mostra le sigle
- * tipo "IT"); se l'immagine non carica si torna al carattere testuale.
+ * All chat emoji use bundled graphics, independently of installed OS fonts.
+ * Missing graphics show a readable name, never an unsupported black glyph.
  */
 export function EmojiFlag({ char, className }: { char: string; className?: string }) {
   const [failed, setFailed] = useState(false);
-  const file = flagImageName(char);
-  if (!file || failed) return <span className={className}>{char}</span>;
+  const file = chatEmojiAsset(char);
+  if (!file || failed) return <span className={className}>[{emojiNames.get(char) ?? 'emoji'}]</span>;
   return (
     <img
-      src={`/emoji-flags/${file}.svg`}
+      src={file}
       alt={char}
       draggable={false}
       onError={() => setFailed(true)}
@@ -43,11 +47,11 @@ export function EmojiFlag({ char, className }: { char: string; className?: strin
   );
 }
 
-/** Testo con le bandiere renderizzate come immagini (bolle chat, ecc.). */
+/** Preserves stored Unicode; renders known emoji consistently in chat/quotes. */
 export function FlagText({ children, className }: { children: string; className?: string }) {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
-  for (const match of children.matchAll(FLAG_IN_TEXT)) {
+  for (const match of children.matchAll(EMOJI_IN_TEXT)) {
     const index = match.index ?? 0;
     if (index > lastIndex) nodes.push(children.slice(lastIndex, index));
     nodes.push(

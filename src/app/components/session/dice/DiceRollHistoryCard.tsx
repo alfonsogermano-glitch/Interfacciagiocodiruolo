@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Dices, EyeOff, RotateCcw } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { NoteIconGlyph } from '../shared/NoteIconGrid';
@@ -61,7 +62,7 @@ function CompareOutcome({ result }: { result: RollComparisonResult }) {
   );
 }
 
-export function DiceRollHistoryCard({ result, onReroll, variant = 'default' }: { result: RollResult; onReroll: () => void; variant?: 'default' | 'chat' }) {
+export function DiceRollHistoryCard({ result, onReroll, variant = 'default', chatActions }: { result: RollResult; onReroll: () => void; variant?: 'default' | 'chat'; chatActions?: ReactNode }) {
   const primary = formatPrimaryRollResult(result);
   const { getStandardAppearance } = useDiceAppearance();
   const avatarSize = variant === 'chat' ? 'h-10 w-10' : 'h-7 w-7';
@@ -87,7 +88,8 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default' }: {
         </div>
         <div className="min-w-0 flex-1">
           {variant === 'chat' && <div className="text-xs font-semibold text-[var(--dash-text-strong)]">{result.rollerName}</div>}
-          <div className={variant === 'chat' ? 'mt-0.5 rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] px-3 py-2 text-sm text-[var(--dash-text)]' : ''}>
+          <div className={variant === 'chat' ? 'relative mt-0.5 rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] py-2 pl-3 pr-8 text-sm text-[var(--dash-text)]' : ''}>
+            {variant === 'chat' && chatActions}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               {variant !== 'chat' && <div className="break-words text-sm font-semibold leading-tight text-[var(--dash-text-strong)]">{result.rollerName}</div>}
