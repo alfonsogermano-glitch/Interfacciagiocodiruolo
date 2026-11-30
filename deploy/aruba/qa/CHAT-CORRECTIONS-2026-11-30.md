@@ -50,6 +50,10 @@ controlled deployment.
   changes (using the installed dependencies, without changing package locks).
 - Earlier Custom browser rehearsal with mock HTTP passed including 3D; this is
   not an acceptance test for the new presence implementation on Aruba.
+- The shipping bundle was also exercised with Playwright against an isolated
+  mock API: the online counter rendered `1` from an `isOnline` participant,
+  the card menu/quote flow worked, and no console or unknown-request errors
+  remained.
 
 ## Release 30 candidate
 
