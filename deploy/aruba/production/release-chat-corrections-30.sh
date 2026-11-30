@@ -5,6 +5,7 @@ set -Eeuo pipefail
 umask 077
 export LC_ALL=C
 ID=20261130-chat-corrections-30
+BACKUP=/opt/hollowgate/backups/$ID
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CANONICAL=/opt/hollowgate/releases/hg-chat-corrections-30
 WEB=/opt/hollowgate/aruba-source/deploy/aruba/dist/vtt-pilot

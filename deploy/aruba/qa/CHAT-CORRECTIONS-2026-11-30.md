@@ -74,5 +74,21 @@ controlled deployment.
 - Uploaded and checksum-verified at `/home/hgadmin/hg-chat-corrections-30.tar.gz`;
   extracted package passes `sha256sum --check` and `bash -n` remotely.
 
-The operator must run the root `--apply`; no production API or frontend change
-has been made by creating the package. Two-session acceptance remains pending.
+## Production release 30
+
+- Operator reported `CHAT_CORRECTIONS_PREFLIGHT_OK` followed by
+  `CHAT_CORRECTIONS_RELEASE_OK` at 2026-11-30 15:28:43 UTC, with backup
+  `/opt/hollowgate/backups/20261130-chat-corrections-30`.
+- The immutable server copy omitted initialization of `BACKUP`. The operator
+  supplied `BACKUP=/opt/hollowgate/backups/20261130-chat-corrections-30` via
+  `sudo env` for `--apply`. The tracked script now initializes it, but the
+  frozen server copy is unchanged; use the explicit environment variable for
+  any rollback of this release.
+- A transient HTTP 502 occurred during API restart. Subsequent read-only
+  checks returned `/ready` 200 (`database: ready`), unauthenticated chat
+  participants 401, public index SHA-256
+  `dadb503c0002e51696119d099b53e6fd74098a0b1731b866a924c71e9565b34b`,
+  and HTTP 200 for `index-CRcfKpLu.js` and `index-BrZimaSR.css`.
+- This confirms publication and basic health, **not** two-session acceptance.
+  Presence/TTL, live 3-second refresh, delete permissions and visual details
+  remain unverified with two real accounts.

@@ -45,7 +45,7 @@ the previous `index.html`, then prints `ROLLBACK_OK` or `ROLLBACK_INCOMPLETE`.
 ## Rollback
 
 ```bash
-sudo bash /opt/hollowgate/releases/hg-chat-corrections-30/release-chat-corrections-30.sh --rollback
+sudo env BACKUP=/opt/hollowgate/backups/20261130-chat-corrections-30 bash /opt/hollowgate/releases/hg-chat-corrections-30/release-chat-corrections-30.sh --rollback
 ```
 
 The stored rollback image and the previous `index.html` are used. Data is not
