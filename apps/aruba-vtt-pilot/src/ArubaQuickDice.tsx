@@ -7,7 +7,7 @@ import {
 } from '../../../src/app/components/session/dice/diceQuickRollState.ts';
 import type {RollResult} from '../../../src/app/components/session/dice/diceTypes.ts';
 import {publishArubaRoll} from './ArubaChatDiceSession';
-import {saveRollEntry} from './ArubaChatService';
+import {loadChatMessages,saveRollEntry} from './ArubaChatService';
 import {ArubaDice3D} from './ArubaDice3D';
 
 const SIDES=[4,6,8,10,12,20,100] as const;
@@ -22,13 +22,34 @@ export function ArubaQuickDice({campaignId,userId,rollerName,chatEnabled}:{
  const [paletteOpen,setPaletteOpen]=useState(false);
  const [historyOpen,setHistoryOpen]=useState(false);
  const [unread,setUnread]=useState(false);
- const [history,setHistory]=useState<RollResult[]>([]);
+  const [history,setHistory]=useState<RollResult[]>([]);
+  const [sharedHistory,setSharedHistory]=useState<RollResult[]>([]);
+  const [hiddenHistoryIds,setHiddenHistoryIds]=useState<Set<string>>(()=>new Set());
   const [error,setError]=useState<string|null>(null);
   const [animatedRoll,setAnimatedRoll]=useState<RollResult|null>(null);
  // Never show dice from a different campaign as part of this campaign.
  useEffect(()=>{
-   setEntries([]);setHistory([]);setPaletteOpen(false);setHistoryOpen(false);setUnread(false);setError(null);setAnimatedRoll(null);
- },[campaignId,userId]);
+    setEntries([]);setHistory([]);setSharedHistory([]);setHiddenHistoryIds(new Set());setPaletteOpen(false);setHistoryOpen(false);setUnread(false);setError(null);setAnimatedRoll(null);
+  },[campaignId,userId]);
+  useEffect(()=>{
+   if(!chatEnabled)return;
+   let cancelled=false,pending=false;
+   const refresh=async()=>{
+    if(cancelled||pending||document.visibilityState!=='visible')return;
+    pending=true;
+    try{
+     const messages=await loadChatMessages(campaignId);
+     if(!cancelled)setSharedHistory(messages.filter(message=>message.kind==='roll'&&message.roll?.visibility==='public')
+      .map(message=>message.roll!).reverse().slice(0,100));
+    }catch{ /* Existing local results remain visible if the network is unavailable. */ }
+    finally{pending=false;}
+   };
+   void refresh();
+   const timer=window.setInterval(()=>void refresh(),3000);
+   const onVisibility=()=>{if(document.visibilityState==='visible')void refresh();};
+   document.addEventListener('visibilitychange',onVisibility);
+   return ()=>{cancelled=true;window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility);};
+  },[campaignId,chatEnabled]);
  // The original session rail opens the existing quick-roll palette instead of
  // creating a second dice state. No shared/session dice are claimed yet.
  useEffect(()=>{
@@ -39,7 +60,11 @@ export function ArubaQuickDice({campaignId,userId,rollerName,chatEnabled}:{
   window.addEventListener('hollowgate:aruba-open-dice',open);
   return ()=>window.removeEventListener('hollowgate:aruba-open-dice',open);
  },[campaignId]);
- const selected=entries.reduce((sum,entry)=>sum+entry.quantity,0);
+  const selected=entries.reduce((sum,entry)=>sum+entry.quantity,0);
+  const visibleHistory=chatEnabled
+   ? [...history.filter(roll=>!sharedHistory.some(shared=>shared.id===roll.id)),...sharedHistory]
+     .filter(roll=>!hiddenHistoryIds.has(roll.id)).slice(0,100)
+   : history.filter(roll=>!hiddenHistoryIds.has(roll.id));
  const add=(sides:number)=>{
   setEntries(current=>current.reduce((sum,item)=>sum+item.quantity,0)<MAX_SELECTED?
    addStandardQuickDie(current,sides):current);
@@ -88,9 +113,9 @@ export function ArubaQuickDice({campaignId,userId,rollerName,chatEnabled}:{
      </div>}
    </div>}
    {historyOpen&&<section className="aruba-dice-history" aria-label="Storico tiri locale">
-     <div className="aruba-dice-history-head"><strong>Storico tiri</strong><button type="button" onClick={()=>setHistory([])}>Pulisci</button></div>
-     <p>Solo in questo browser. La sincronizzazione con i giocatori non è ancora attiva.</p>
-     {history.length===0?<p>Nessun tiro effettuato.</p>:<ol>{history.map(result=>
+      <div className="aruba-dice-history-head"><strong>Storico tiri</strong><button type="button" onClick={()=>{setHiddenHistoryIds(new Set(visibleHistory.map(roll=>roll.id)));setHistory([]);}}>Pulisci</button></div>
+      <p>{chatEnabled?'Tiri pubblici della campagna. Pulisci nasconde solo in questo browser.':'Solo in questo browser.'}</p>
+      {visibleHistory.length===0?<p>Nessun tiro effettuato.</p>:<ol>{visibleHistory.map(result=>
        <li key={result.id}><span>{result.formulaText} · {result.rollerName}</span><strong>{result.total??'—'}</strong></li>
      )}</ol>}
    </section>}

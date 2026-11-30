@@ -17,7 +17,6 @@ interface Props {
   campaignId: string;
   peer: CampaignChatParticipant;
   messages: PrivateChatMessage[];
-  refreshToken: number;
   canSend: boolean;
   online: boolean;
   onMessages: (messages: PrivateChatMessage[]) => void;
@@ -25,7 +24,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function PrivateChatPanel({ campaignId, peer, messages, refreshToken, canSend, online, onMessages, onCleared, onClose }: Props) {
+export function PrivateChatPanel({ campaignId, peer, messages, canSend, online, onMessages, onCleared, onClose }: Props) {
   const { user } = useAuth();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,7 +76,7 @@ export function PrivateChatPanel({ campaignId, peer, messages, refreshToken, can
     }).catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Impossibile caricare i messaggi privati.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [campaignId, peer.id, refreshToken]);
+  }, [campaignId, peer.id]);
 
   useEffect(() => {
     const update = () => setVisible(document.visibilityState === 'visible');
@@ -217,11 +216,11 @@ export function PrivateChatPanel({ campaignId, peer, messages, refreshToken, can
           onMessagesRef.current(page); setHasOlder(page.length === PRIVATE_CHAT_PAGE_SIZE);
         }).catch(() => toast.error('Impossibile caricare i messaggi precedenti.')).finally(() => setLoading(false));
       }}>Carica messaggi precedenti</button>}
-      {loading && <p role="status" className="text-center text-xs text-[var(--dash-muted)]">Caricamento…</p>}
+      {loading && feed.length === 0 && <p role="status" className="text-center text-xs text-[var(--dash-muted)]">Caricamento…</p>}
       {error && <p role="alert" className="text-xs text-[var(--dash-danger-text)]">{error}</p>}
       {!loading && !error && feed.length === 0 && <p className="py-6 text-center text-sm text-[var(--dash-muted)]">Nessun messaggio privato. Scrivi a {peer.name}.</p>}
       {feed.map((message) => <div key={message.id} className="group flex items-start gap-2">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]">{message.senderAvatarUrl ? <img src={message.senderAvatarUrl} alt="" className="h-full w-full object-cover" /> : message.senderName.slice(0, 1).toUpperCase()}</div>
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]">{message.senderAvatarUrl ? <img src={message.senderAvatarUrl} alt="" className="h-full w-full object-cover" /> : message.senderName.slice(0, 1).toUpperCase()}</div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-[var(--dash-text-strong)]">{message.senderName}</p>
           <div className="mt-0.5">

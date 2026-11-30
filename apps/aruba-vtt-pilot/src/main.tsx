@@ -140,10 +140,10 @@ function App(){
  const activeSessionMembership=user&&activeCampaign?user.campaignMemberships.find(member=>member.userId===user.id&&member.campaignId===activeCampaign.id):undefined;
  const activeSessionRole=activeCampaignOwned?'gm':'player';
  const activeSessionEnabled=!!(user?.gameSessionEnabled&&activeSessionMembership?.role===activeSessionRole);
- // The API session must advertise all dependencies, then an owned
- // campaign must be selected, before the original Notes panel can appear.
+ // Require Notes capabilities and a current membership. The API authorizes
+ // individual reads and writes according to each Note's visibility.
  const notesPanelReady=!!(user?.originalNotesPanelEnabled&&user.campaignNotesEnabled&&
-  user.campaignNoteFoldersEnabled&&activeCampaign&&activeCampaign.ownerId===user.id);
+  user.campaignNoteFoldersEnabled&&activeCampaign&&activeSessionMembership);
  function openCampaign(id:string){
   if(!user||!availableCampaigns.some(c=>c.id===id))return;
   setActiveCampaignId(id);setSection('campaigns');setSessionPanel(null);closeSessionCharacter();setNarrativeOpenRequest(null);setEntityDetail(null);

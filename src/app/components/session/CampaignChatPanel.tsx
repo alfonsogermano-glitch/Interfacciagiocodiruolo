@@ -129,7 +129,7 @@ function CampaignChatContent({ campaignId, incomingMessage, onPrivateConversatio
         {[...threads.values()].reverse().map((other) => <button type="button" key={other.id} onClick={() => setPeer(other)} aria-pressed={peer?.id === other.id} className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs ${peer?.id === other.id ? 'bg-[var(--dash-surface-2)] text-[var(--dash-accent)]' : 'text-[var(--dash-muted)]'}`}><LockKeyhole className="h-3 w-3" /><span className="max-w-28 truncate">{other.name}</span>{!!unread.get(other.id) && <span className="rounded-full bg-[var(--dash-accent)] px-1 text-[9px] text-[var(--dash-text-strong)]">{unread.get(other.id)}</span>}</button>)}
       </div>
     </div>
-    {currentPeer && cloud ? <PrivateChatPanel key={currentPeer.id} campaignId={campaignId} peer={currentPeer} messages={messages} refreshToken={revision} canSend={participants.some((participant) => participant.id === currentPeer.id)} online={online.some((participant) => participant.id === currentPeer.id)} onMessages={merge} onCleared={() => clearThread(currentPeer.id)} onClose={() => setPeer(null)} />
+    {currentPeer && cloud ? <PrivateChatPanel key={currentPeer.id} campaignId={campaignId} peer={currentPeer} messages={messages} canSend={participants.some((participant) => participant.id === currentPeer.id)} online={online.some((participant) => participant.id === currentPeer.id)} onMessages={merge} onCleared={() => clearThread(currentPeer.id)} onClose={() => setPeer(null)} />
       : <div className="min-h-0 flex-1"><SessionChatPanel incomingMessage={incomingMessage} /></div>}
   </div>;
 }

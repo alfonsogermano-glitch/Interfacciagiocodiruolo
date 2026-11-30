@@ -1,4 +1,4 @@
-import {createContext,useContext,useState,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
 import {Toaster,toast} from 'sonner';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {SessionDicePanel} from '../../../src/app/components/session/dice/SessionDicePanel';
@@ -8,7 +8,7 @@ import {attachDiceAppearanceSnapshots} from '../../../src/app/components/session
 import type {DiceRollRequest,RollResult} from '../../../src/app/components/session/dice/diceTypes';
 import {useDiceAppearance} from './ArubaDiceAppearanceContext';
 import {ArubaDice3D} from './ArubaDice3D';
-import {publishArubaRoll} from './ArubaChatDiceSession';
+import {publishArubaRoll,registerArubaChatReroll} from './ArubaChatDiceSession';
 import {saveRollEntry} from './ArubaChatService';
 
 type Identity={id:string;displayName:string};
@@ -50,11 +50,15 @@ export function ArubaDiceToolsProvider({user,campaign,chatEnabled,children}:{
    .catch(()=>toast.error('Tiro calcolato; invio alla chat non riuscito.'));
   return result;
  };
- const rerollResult=(previous:RollResult)=>{
+  const rerollResult=(previous:RollResult)=>{
   if(previous.campaignId!==campaign.id||previous.rollerId!==user.id||previous.origin==='modifier')return null;
   return submitLocalRoll({items:previous.sourceItems,formulaName:previous.formulaName,
    formulaId:previous.formulaId,formulaIconName:previous.formulaIconName,visibility:previous.visibility});
- };
+  };
+  useEffect(()=>{
+   registerArubaChatReroll(rerollResult);
+   return ()=>registerArubaChatReroll(null);
+  });
  return <Scope.Provider value={{user,campaign}}><SessionContext.Provider value={{
   rolls,submitLocalRoll,rerollResult,reroll:id=>{const r=rolls.find(r=>r.id===id);return r?rerollResult(r):null;},
   removeRoll:id=>setRolls(current=>current.filter(r=>r.id!==id)),clearLocalHistory:()=>setRolls([]),

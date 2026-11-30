@@ -66,10 +66,12 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default', cha
   const primary = formatPrimaryRollResult(result);
   const { getStandardAppearance } = useDiceAppearance();
   const avatarSize = variant === 'chat' ? 'h-10 w-10' : 'h-7 w-7';
+  const compactSingleDie = variant === 'chat' && result.diceGroups.reduce((count, group) => count + group.rolls.length, 0) === 1
+    && result.comparisons.length === 0 && !result.formulaId && result.origin !== 'modifier';
   return (
     <article data-dice-roll-history-card className={variant === 'chat' ? '' : 'rounded-lg border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-2 shadow-md'}>
       <div className={`flex gap-2 ${variant === 'chat' ? 'items-start' : 'items-stretch'}`}>
-        <div data-dice-player-actions className="flex self-stretch shrink-0 flex-col items-center gap-1">
+        <div data-dice-player-actions className="flex shrink-0 flex-col items-center gap-1">
           <div className={`flex ${avatarSize} shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]`}>
             {result.rollerAvatarUrl
               ? <img src={result.rollerAvatarUrl} alt="" className="h-full w-full object-cover" />
@@ -78,7 +80,7 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default', cha
           {result.origin !== 'modifier' && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <button type="button" data-dice-reroll onClick={onReroll} aria-label="Ritira" className="mt-auto rounded-md border border-[var(--dash-border)] bg-[var(--dash-surface)] p-1 text-[var(--dash-muted)] transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]">
+                <button type="button" data-dice-reroll onClick={onReroll} aria-label="Ritira" className="rounded-md border border-[var(--dash-border)] bg-[var(--dash-surface)] p-1 text-[var(--dash-muted)] transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]">
                   <RotateCcw className="h-3 w-3" />
                 </button>
               </TooltipTrigger>
@@ -89,10 +91,10 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default', cha
         <div className="min-w-0 flex-1">
           {variant === 'chat' && <div className="text-xs font-semibold text-[var(--dash-text-strong)]">{result.rollerName}</div>}
           <div className={variant === 'chat' ? 'relative mt-0.5 rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] py-2 pl-3 pr-8 text-sm text-[var(--dash-text)]' : ''}>
-            {variant === 'chat' && <Dices data-chat-roll-watermark aria-hidden="true" focusable="false" strokeWidth={1.2} className="pointer-events-none absolute bottom-1 right-1 h-14 w-14 max-h-full select-none text-[var(--dash-muted)] opacity-[0.08]" />}
+            {variant === 'chat' && <Dices data-chat-roll-watermark aria-hidden="true" focusable="false" strokeWidth={1.2} className="pointer-events-none absolute bottom-1 right-1 h-10 w-10 max-h-full select-none text-[var(--dash-muted)] opacity-[0.08]" />}
             {variant === 'chat' && chatActions}
           <div className={variant === 'chat' ? 'relative z-[1]' : ''}>
-          <div className="flex items-start justify-between gap-2">
+           <div className={`flex items-start justify-between gap-2 ${variant === 'chat' ? 'min-h-0' : ''}`}>
             <div className="min-w-0 flex-1">
               {variant !== 'chat' && <div className="break-words text-sm font-semibold leading-tight text-[var(--dash-text-strong)]">{result.rollerName}</div>}
               {(result.formulaId || result.visibility === 'secret' || result.origin === 'modifier') && (
@@ -116,14 +118,17 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default', cha
                 </div>
               )}
             </div>
-            {primary !== null && primary !== '' && (
+            {!compactSingleDie && primary !== null && primary !== '' && (
               <div className="shrink-0 text-right">
                 <div className="text-[10px] uppercase leading-none tracking-wide text-[var(--dash-muted)]">Totale</div>
                 <div className="mt-0.5 text-xl font-bold leading-none text-[var(--dash-text-strong)]">{primary}</div>
               </div>
             )}
           </div>
-          <div className="mt-1 break-words whitespace-pre-wrap rounded bg-[var(--dash-input)] px-1.5 py-0.5 font-mono text-[11px] leading-tight text-[var(--dash-text)]">{result.formulaText}</div>
+           <div className={`break-words whitespace-pre-wrap rounded bg-[var(--dash-input)] px-1.5 py-0.5 font-mono text-[11px] leading-tight text-[var(--dash-text)] ${variant === 'chat' ? 'mt-0.5' : 'mt-1'} ${compactSingleDie ? 'flex items-center justify-between gap-2' : ''}`}>
+             <span>{result.formulaText}</span>
+             {compactSingleDie && primary !== null && primary !== '' && <span className="shrink-0 font-sans text-xs font-bold text-[var(--dash-text-strong)]">Totale {primary}</span>}
+           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {result.diceGroups.flatMap((group) => group.customDieSnapshot?.resultDisplayMode === 'grouped'
               ? groupCustomDieResults(group).map((grouped) => (

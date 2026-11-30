@@ -130,7 +130,7 @@ function ChatQuoteContent({ quote }: { quote: ChatQuote }) {
 /** Avatar del mittente: condiviso dalla bolla messaggio e dalla card allegato. */
 function ChatSenderAvatar({ message }: { message: ChatMessage }) {
   return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]">
       {message.senderAvatarUrl
         ? <img src={message.senderAvatarUrl} alt="" className="h-full w-full object-cover" />
         : <span className="text-xs font-semibold text-[var(--dash-text)]">{message.senderName.slice(0, 1).toUpperCase()}</span>}
