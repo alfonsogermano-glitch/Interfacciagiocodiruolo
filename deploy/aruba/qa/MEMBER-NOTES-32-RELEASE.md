@@ -18,7 +18,18 @@ authorizes every individual Note read/write and privacy rule.
 - Archive SHA-256:
   `3c176bd4893770763b552ac31375ea4a8368b49807730c2cd3b45369547e3466`.
 - Uploaded to `/home/hgadmin/hg-member-notes-32`; remote checksum and
-  `bash -n` pass. This package has **not** been applied.
+  `bash -n` pass.
+
+## Applied
+
+The operator reported `MEMBER_NOTES_32_PREFLIGHT_OK` and
+`MEMBER_NOTES_32_RELEASE_OK` with backup
+`/opt/hollowgate/backups/20261130-member-notes-32`.
+Independent public read-only checks confirmed index SHA-256
+`abfcccb889ef6660d11f9b4002bd79e8d70f48146442f62fc3c31045954e0bf9`,
+HTTP 200 for `index-member-notes-ae1c8dec6fa468d2.js`, unchanged
+`index-BrZimaSR.css` and `/ready` reporting `database: ready`.
+Player Notes and private visibility still require live two-session acceptance.
 
 Operator:
 
@@ -26,7 +37,7 @@ Operator:
 cd ~ && sudo bash hg-member-notes-32/release-member-notes-32.sh --apply
 ```
 
-Wait for `MEMBER_NOTES_32_RELEASE_OK`; do not repeat `--apply` after a failure.
+Do not repeat `--apply` now that the release has succeeded.
 Rollback uses `sudo bash /opt/hollowgate/releases/hg-member-notes-32/release-member-notes-32.sh --rollback`.
 The script does not touch SQL, API, feature flags, or stored images.
 
