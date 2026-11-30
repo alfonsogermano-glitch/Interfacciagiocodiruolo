@@ -89,7 +89,9 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default', cha
         <div className="min-w-0 flex-1">
           {variant === 'chat' && <div className="text-xs font-semibold text-[var(--dash-text-strong)]">{result.rollerName}</div>}
           <div className={variant === 'chat' ? 'relative mt-0.5 rounded-lg rounded-tl-none border border-[var(--dash-border)] bg-[var(--dash-surface)] py-2 pl-3 pr-8 text-sm text-[var(--dash-text)]' : ''}>
+            {variant === 'chat' && <Dices data-chat-roll-watermark aria-hidden="true" focusable="false" strokeWidth={1.2} className="pointer-events-none absolute bottom-1 right-1 h-14 w-14 max-h-full select-none text-[var(--dash-muted)] opacity-[0.08]" />}
             {variant === 'chat' && chatActions}
+          <div className={variant === 'chat' ? 'relative z-[1]' : ''}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               {variant !== 'chat' && <div className="break-words text-sm font-semibold leading-tight text-[var(--dash-text-strong)]">{result.rollerName}</div>}
@@ -176,6 +178,7 @@ export function DiceRollHistoryCard({ result, onReroll, variant = 'default', cha
               );
               }))}
             {result.comparisons.map((comparison) => <CompareOutcome key={comparison.itemId} result={comparison} />)}
+          </div>
           </div>
           </div>
         </div>

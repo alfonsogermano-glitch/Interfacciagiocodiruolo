@@ -14,7 +14,7 @@ export function TooltipTrigger({children,asChild}:{children:ReactNode;asChild?:b
  }
  return <span onMouseEnter={()=>context?.setVisible(true)} onMouseLeave={()=>context?.setVisible(false)}>{children}</span>;
 }
-export function TooltipContent({children}:{children:ReactNode}){
+export function TooltipContent({children,side='top'}:{children:ReactNode;side?:'top'|'bottom'|'left'|'right'}){
  const context=useContext(Context);
- return context?.visible?<span className="aruba-tooltip-bubble" role="tooltip">{children}</span>:null;
+ return context?.visible?<span className="aruba-tooltip-bubble" data-side={side} role="tooltip">{children}</span>:null;
 }

@@ -38,7 +38,10 @@
 .aruba-character-sheet [class*="text-[#8b1e1e]"],.aruba-character-sheet [class*="text-[#8b7355]"]{color:#bda67f!important}
 .aruba-character-sheet [class*="text-[#e8d4b8]"]{color:#f1dfbf!important}
 .aruba-tooltip-root{position:relative;display:inline-flex;align-items:center}
-.aruba-tooltip-bubble{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);z-index:70;white-space:nowrap;padding:5px 8px;background:#26251e;border:1px solid #8d7045;border-radius:5px;color:#f1e2c1;font-size:11px}
+.aruba-tooltip-bubble{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);z-index:70;white-space:nowrap;padding:5px 8px;background:var(--dash-panel,#26251e);border:1px solid var(--dash-border,#8d7045);border-radius:5px;color:var(--dash-text,#f1e2c1);font-size:11px}
+.aruba-tooltip-bubble[data-side="left"]{left:auto;right:calc(100% + 8px);bottom:50%;transform:translateY(50%)}
+.aruba-tooltip-bubble[data-side="right"]{left:calc(100% + 8px);bottom:50%;transform:translateY(50%)}
+.aruba-tooltip-bubble[data-side="bottom"]{top:calc(100% + 8px);bottom:auto}
 .aruba-character-sheet-status{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 0;color:#bbaa88;font-size:12px}
 .aruba-character-sheet-status .unsaved{color:#f2b6a7}
 .aruba-character-sheet .character-panel-return{padding:8px 12px;border:1px solid #947b56;border-radius:7px;color:#e5cca4;background:#24231c}

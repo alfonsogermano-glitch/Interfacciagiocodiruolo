@@ -846,10 +846,10 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
               const showKebab = hoveredEntryId === item.key || kebabOpenId === item.key;
               const kebab = showKebab ? (
                 <div data-chat-kebab className="absolute right-1 top-1 z-40 h-5 w-5">
+                  <Tooltip><TooltipTrigger asChild>
                   <button
                     type="button"
                     aria-label="Menu azioni"
-                    title="Menu azioni"
                     onClick={(event) => {
                       event.stopPropagation();
                       setReactionPicker(null);
@@ -864,13 +864,14 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                   >
                     <MoreVertical className="h-4 w-4" />
                   </button>
+                  </TooltipTrigger><TooltipContent side="left">Menu azioni</TooltipContent></Tooltip>
                   {kebabOpenId === item.key && (
                     <div className={`absolute right-0 z-50 flex flex-col items-center gap-1 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-panel)] p-1 shadow-lg ${kebabOpensUp ? 'top-1 -mt-1 -translate-y-full' : 'top-6 mt-1'}`}>
                       {canReact && (
+                        <Tooltip><TooltipTrigger asChild>
                         <button
                           type="button"
                           aria-label="Reagisci con emoji"
-                          title="Reagisci con emoji"
                           onClick={(event) => {
                             event.stopPropagation();
                             setKebabOpenId(null);
@@ -880,12 +881,13 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                         >
                           <Smile className="h-3.5 w-3.5" />
                         </button>
+                        </TooltipTrigger><TooltipContent side="left">Reagisci con emoji</TooltipContent></Tooltip>
                       )}
                       {canQuoteAndCopy && (
+                        <Tooltip><TooltipTrigger asChild>
                         <button
                           type="button"
                           aria-label="Citazione"
-                          title="Citazione"
                           onClick={(event) => {
                             event.stopPropagation();
                             setReactionPicker(null);
@@ -896,12 +898,13 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                         >
                           <Quote className="h-3.5 w-3.5" />
                         </button>
+                        </TooltipTrigger><TooltipContent side="left">Citazione</TooltipContent></Tooltip>
                       )}
                       {canQuoteAndCopy && (
+                        <Tooltip><TooltipTrigger asChild>
                         <button
                           type="button"
                           aria-label={copiedId === item.key ? 'Copiato' : 'Copia'}
-                          title={copiedId === item.key ? 'Copiato!' : 'Copia'}
                           onClick={(event) => {
                             event.stopPropagation();
                             setReactionPicker(null);
@@ -913,20 +916,20 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
                             ? <Check className="h-3.5 w-3.5" />
                             : <Copy className="h-3.5 w-3.5" />}
                         </button>
+                        </TooltipTrigger><TooltipContent side="left">{copiedId === item.key ? 'Copiato!' : 'Copia'}</TooltipContent></Tooltip>
                       )}
-                      {canDelete && <button
+                      {canDelete && <Tooltip><TooltipTrigger asChild><button
                         type="button"
                         aria-label="Cancella"
-                        title="Cancella"
                         onClick={(event) => {
                           event.stopPropagation();
                           setReactionPicker(null);
                           setConfirmDelete(item.key);
                         }}
-                        className="rounded-full border border-[var(--dash-border)] bg-[var(--dash-panel)] p-1 text-[var(--dash-muted)] shadow-sm transition-colors hover:text-red-400"
+                        className="rounded-full border border-[var(--dash-border)] bg-[var(--dash-panel)] p-1 text-red-500 shadow-sm transition-colors hover:text-red-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>}
+                      </button></TooltipTrigger><TooltipContent side="left">Cancella</TooltipContent></Tooltip>}
                     </div>
                   )}
                 </div>
