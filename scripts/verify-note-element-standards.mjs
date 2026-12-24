@@ -203,8 +203,8 @@ assert.equal(archivioCellLines.length, 2, 'Archivio th/td cell lines not found')
 for (const line of archivioCellLines) {
   assert.match(line, /px-\[var\(--note-cell-padding-x\)\] py-1/, 'Archivio cells must keep the standard horizontal padding with a compact py-1 (tight block height, 2026-09-28)');
 }
-assert.match(lineWith(subTabs, 'min-h-[3rem]', 'NoteSubTabs editor'), /rounded-\[var\(--note-block-radius\)\]/, 'session note editor radius must be the shared standard');
-assert.match(lineWith(editor, 'DEFAULT_CONTAINER_CLASS', 'RichTextEditor'), /rounded-\[var\(--note-block-radius\)\]/, 'default editor container radius must be the shared standard');
+assert.match(lineWith(subTabs, 'min-h-[3rem]', 'NoteSubTabs editor'), /bg-transparent p-3/, 'session notes must be a free page, not a framed container');
+assert.match(lineWith(editor, 'DEFAULT_CONTAINER_CLASS', 'RichTextEditor'), /bg-transparent p-3/, 'default editor is a free page; explicit inserted boxes keep their standard radius');
 assert.match(
   lineWith(entity, 'overflow-y-auto rounded', 'EntityDetailView custom tab'),
   /rounded-\[var\(--note-block-radius\)\]/,

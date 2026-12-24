@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { MessageSquare, FileText, StickyNote, Dices, MapPinned, Swords } from 'lucide-react';
+import { ChatTextIcon as MessageSquare, FileTextIcon as FileText, NoteIcon as StickyNote, DiceFiveIcon as Dices, MapTrifoldIcon as MapPinned, SwordIcon as Swords } from '@phosphor-icons/react';
 import { SlideOverPanel } from './SlideOverPanel';
 import { SessionCharactersPanel } from './SessionCharactersPanel';
 import { SessionNotesPanel } from './SessionNotesPanel';

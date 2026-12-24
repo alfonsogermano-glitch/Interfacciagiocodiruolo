@@ -3,16 +3,19 @@ import {ArubaPortraitEntityCard} from './ArubaPortraitEntityCard';
 import {listOwnedCampaignRoster,listCharacterDrafts,listCharacterAvailability,setCharacterAvailability,
   listCharacterAssignments,setCharacterAssignment,listOwnedCharacterClaims} from './client.mjs';
 import {composeOwnedCampaignPlayerRows,validateOwnedCampaignPlayerSnapshot} from './campaign-player-rows.mjs';
+import {CampaignOnlineIndicator,useCampaignOnline} from './ArubaCampaignOnline';
+import {subscribeCampaignPresence} from './campaign-presence-stream.mjs';
 type Char={id:string;campaignId:string;ownerId:string;name:string;status:string;
- sheetData:Record<string,unknown>};
-type Member={userId:string;displayName:string;role:'gm'|'player'};
+ sheetData:Record<string,unknown>;personalOwnerId?:string};
+type Member={userId:string;displayName:string;role:'gm'|'player';avatarUrl?:string};
 type Row={userId:string;displayName:string;role:'gm'|'player';characters:Char[]};
 /** Original EntityCard + campaign member rows. Assignment changes are authoritative:
  * only a confirmed Aruba server response updates player grouping. */
-export function ArubaCampaignPlayerRows({campaignId,ownerId,revision,availabilityEnabled,assignmentsEnabled,claimsEnabled,onOpenCharacter,portraitsEnabled=false}:{
- campaignId:string;ownerId:string;revision:number;availabilityEnabled:boolean;
-  assignmentsEnabled:boolean;claimsEnabled:boolean;portraitsEnabled?:boolean;onOpenCharacter:(id:string)=>void;
-}){
+export function ArubaCampaignPlayerRows({campaignId,ownerId,revision,availabilityEnabled,assignmentsEnabled,claimsEnabled,onOpenCharacter,portraitsEnabled=false,presenceEnabled=false}:{
+  campaignId:string;ownerId:string;revision:number;availabilityEnabled:boolean;
+   assignmentsEnabled:boolean;claimsEnabled:boolean;portraitsEnabled?:boolean;presenceEnabled?:boolean;onOpenCharacter:(id:string)=>void;
+ }){
+  const onlineIds=useCampaignOnline(campaignId,presenceEnabled);
  const [members,setMembers]=useState<Member[]>([]);
  const [characters,setCharacters]=useState<Char[]>([]);
  const [busy,setBusy]=useState(true);
@@ -22,7 +25,13 @@ export function ArubaCampaignPlayerRows({campaignId,ownerId,revision,availabilit
  const [pending,setPending]=useState<string|null>(null);
  const [saveError,setSaveError]=useState<string|null>(null);
  const [error,setError]=useState<string|null>(null);
- const [retryRevision,setRetryRevision]=useState(0);
+  const [retryRevision,setRetryRevision]=useState(0);
+  useEffect(()=>{
+   if(!presenceEnabled)return;
+   return subscribeCampaignPresence(campaignId,()=>{},{
+    onChange:()=>setRetryRevision(value=>value+1),
+   });
+  },[campaignId,presenceEnabled]);
  const [snapshotKey,setSnapshotKey]=useState('');
  const currentKey=campaignId+':'+ownerId+':'+revision+':'+retryRevision;
  const instanceId=useRef<string>(crypto.randomUUID());
@@ -88,10 +97,10 @@ export function ArubaCampaignPlayerRows({campaignId,ownerId,revision,availabilit
    if(active)setError(reason instanceof Error?reason.message:'Partecipanti non disponibili');
   }).finally(()=>{if(active)setBusy(false);});
   return()=>{active=false;};
-  },[campaignId,ownerId,revision,retryRevision,availabilityEnabled,assignmentsEnabled,claimsEnabled]);
+  },[campaignId,ownerId,revision,retryRevision,availabilityEnabled,assignmentsEnabled,claimsEnabled,presenceEnabled]);
  return <section className="aruba-campaign-player-rows" data-roster-instance={instanceId.current} aria-label="Partecipanti campagna">
   <h2>Giocatori e personaggi</h2>
-  <p className="muted">Ruoli e assegnazioni verificati dal server · le schede restano di proprietà del GM.</p>
+   <p className="muted">Ruoli e appartenenze verificati dal server · i PG personali restano di proprietà del giocatore.</p>
   {(busy||snapshotKey!==currentKey&&!error)&&<p role="status">Caricamento partecipanti…</p>}
   {error&&<div role="alert"><p>{error}</p><button type="button" disabled={busy}
    onClick={()=>setRetryRevision(current=>current+1)}>Riprova caricamento partecipanti</button></div>}
@@ -101,7 +110,12 @@ export function ArubaCampaignPlayerRows({campaignId,ownerId,revision,availabilit
    className="aruba-campaign-player-row" data-campaign-member-id={row.userId}
    aria-label={'Partecipante '+row.displayName}>
    <div className="aruba-campaign-member">
-    <strong>{row.displayName}</strong><span>{row.role==='gm'?'Game Master':'Giocatore'}</span>
+     {row.avatarUrl&&<img src={row.avatarUrl} alt="" data-member-avatar
+      className="h-6 w-6 rounded-full object-cover"/>}
+     <strong>{row.displayName}</strong><span className="inline-flex items-center gap-2">
+      {row.role==='gm'?'Game Master':'Giocatore'}
+      {row.role==='player'&&presenceEnabled&&<CampaignOnlineIndicator online={onlineIds.has(row.userId)}/>}
+     </span>
    </div>
    {row.characters.length>0?
     <div className="aruba-campaign-character-grid">
@@ -112,18 +126,19 @@ export function ArubaCampaignPlayerRows({campaignId,ownerId,revision,availabilit
         onClick={()=>onOpenCharacter(c.id)}
         onKeyDown={event=>{if(event.target===event.currentTarget&&
          (event.key==='Enter'||event.key===' ')){event.preventDefault();onOpenCharacter(c.id);}}}>
-      <ArubaPortraitEntityCard campaignId={campaignId} characterId={c.id} enabled={portraitsEnabled} name={c.name}
+       <ArubaPortraitEntityCard campaignId={campaignId} characterId={c.id} enabled={portraitsEnabled} name={c.name}
+        nameIndicator={row.role==='player'&&presenceEnabled?<CampaignOnlineIndicator online={onlineIds.has(row.userId)}/>:undefined}
        subtitle={[c.sheetData.style,c.sheetData.viaggio].filter(Boolean).join(' · ')}
        secondaryText={typeof c.sheetData.description==='string'?c.sheetData.description:undefined}
         onClick={undefined}/>
       </div>
-      {availabilityEnabled&&
+       {availabilityEnabled&&!c.personalOwnerId&&
        <button type="button" className="aruba-availability-toggle"
-        aria-label={'Disponibilità di '+c.name}
+        aria-label={'Precompilato '+c.name}
         aria-pressed={availability.get(c.id)===true}
          disabled={pending!==null||!availability.has(c.id)||assignments.has(c.id)||claims.has(c.id)}
         onClick={()=>void changeAvailable(c.id,availability.get(c.id)===true)}>
-        {availability.get(c.id)===true?'Disponibile per i giocatori':'Rendi disponibile ai giocatori'}
+        {availability.get(c.id)===true?'Precompilato pubblicato':'Pubblica come precompilato'}
        </button>}
        {claims.has(c.id)?<p className="muted aruba-character-claimed">Reclamato dal giocatore · gestione assegnazione bloccata</p>:assignmentsEnabled&&availability.get(c.id)===true&&
        <label className="aruba-assignment-label">

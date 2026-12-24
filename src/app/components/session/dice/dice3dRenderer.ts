@@ -12,7 +12,11 @@ type DiceBoxInstance = {
   clearDice: () => void;
   DiceFactory?: unknown;
   getNotationVectors?: (...args: unknown[]) => unknown;
-  renderer?: { render: (scene: unknown, camera: unknown) => void };
+  renderer?: {
+    render: (scene: unknown, camera: unknown) => void;
+    dispose?: () => void;
+    forceContextLoss?: () => void;
+  };
   scene?: unknown;
   camera?: unknown;
 };
@@ -36,10 +40,32 @@ function installDice3DMotionAdapter(box: DiceBoxInstance, container: HTMLElement
 function rollDiceWithDeadline(box: DiceBoxInstance, notation: string, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let remaining = DICE_3D_ROLL_TIMEOUT_MS;
+    let startedAt = 0;
+    let timeoutId: number | null = null;
+    const clearDeadline = () => {
+      if (timeoutId === null) return;
+      window.clearTimeout(timeoutId);
+      remaining = Math.max(0, remaining - (performance.now() - startedAt));
+      timeoutId = null;
+    };
+    const startDeadline = () => {
+      if (settled || timeoutId !== null || document.visibilityState === 'hidden') return;
+      startedAt = performance.now();
+      timeoutId = window.setTimeout(() => finish(() => {
+        stop();
+        reject(new Error(`Il lancio 3D non si è fermato entro ${DICE_3D_ROLL_TIMEOUT_MS / 1000} secondi di attività.`));
+      }), remaining);
+    };
+    const visibilityChanged = () => {
+      if (document.visibilityState === 'hidden') clearDeadline();
+      else startDeadline();
+    };
     const finish = (callback: () => void) => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timeoutId);
+      clearDeadline();
+      document.removeEventListener('visibilitychange', visibilityChanged);
       signal.removeEventListener('abort', abort);
       callback();
     };
@@ -47,10 +73,8 @@ function rollDiceWithDeadline(box: DiceBoxInstance, notation: string, signal: Ab
       try { box.clearDice(); } catch { /* Presentation-only. */ }
     };
     const abort = () => finish(() => { stop(); reject(new Dice3DAbortError()); });
-    const timeoutId = window.setTimeout(() => finish(() => {
-      stop();
-      reject(new Error(`Il lancio 3D non si è fermato entro ${DICE_3D_ROLL_TIMEOUT_MS / 1000} secondi.`));
-    }), DICE_3D_ROLL_TIMEOUT_MS);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    startDeadline();
     signal.addEventListener('abort', abort, { once: true });
     if (signal.aborted) {
       abort();
@@ -211,6 +235,12 @@ export class HollowgateDice3DRenderer implements Dice3DRenderer {
 
   dispose(): void {
     this.clear();
+    // DiceBox does not release its WebGL renderer. Without an explicit
+    // release, rapidly switching windows exhausts the browser context limit
+    // and the next init() fails with the generic "3D unavailable" message.
+    const renderer = this.box?.renderer;
+    try { renderer?.dispose?.(); } catch { /* Presentation-only. */ }
+    try { renderer?.forceContextLoss?.(); } catch { /* Presentation-only. */ }
     this.box = null;
     if (this.container) this.container.replaceChildren();
     this.container = null;

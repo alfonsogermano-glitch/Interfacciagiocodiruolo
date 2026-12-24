@@ -1030,7 +1030,7 @@ export function CampaignHome({ onGoToManagement, onOpenSessionEntity, onSessionS
       items.push({
         key: 'available-for-players',
         icon: <UserCog className="h-4 w-4" />,
-        label: 'Disponibile per i giocatori',
+        label: 'Precompilato per i giocatori',
         labelClassName: ch.availableForPlayers ? undefined : 'text-[var(--dash-muted)] opacity-40',
         onClick: () => handleToggleCharacterAvailable(ch),
         keepOpenAfterClick: true,
@@ -1756,7 +1756,7 @@ export function CampaignHome({ onGoToManagement, onOpenSessionEntity, onSessionS
                     <Package className="mx-auto mb-3 h-10 w-10 text-[var(--dash-muted)]" />
                     <div className="text-xs uppercase tracking-[0.16em] text-[var(--dash-accent-2)]">Nessun personaggio precompilato disponibile</div>
                     <p className="mt-2 text-xs text-[var(--dash-muted)]">
-                      Marca un PG come "Disponibile per i giocatori" dal menu ⋮ in Personaggi per farlo comparire qui.
+                      Marca un PG come "Precompilato per i giocatori" dal menu ⋮ in Personaggi per farlo comparire qui.
                     </p>
                   </div>
                 )}

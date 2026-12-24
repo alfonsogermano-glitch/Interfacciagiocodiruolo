@@ -1,5 +1,5 @@
-  import { useState, useEffect } from 'react';
-  import { X } from 'lucide-react';
+  import { useState, useEffect, useRef } from 'react';
+  import { XIcon as X } from '@phosphor-icons/react';
   import { ImageCropUploadModal } from '../shared/ImageCropUploadModal';
   import type { Character, Stile, Viaggio, Trait, Abilita, Equipment } from '../../../types/character';
   import { STYLE_TRAITS, JOURNEY_TRAITS } from '../../../data/traits';
@@ -23,7 +23,7 @@
   
   interface CharacterCreationWizardProps {
     onClose: () => void;
-    onAdd: (character: Character & { player: string; notes: string }) => void;
+    onAdd: (character: Character & { player: string; notes: string }) => void | Promise<void>;
     existingCharacters: Array<{ id: string; name: string }>;
     initialCharacter?: (Character & { player: string; notes: string }) | null;
   }
@@ -158,6 +158,9 @@
     initialCharacter
   }: CharacterCreationWizardProps) {
     const [step, setStep] = useState(1);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    const submittingRef = useRef(false);
     const totalSteps = 8;
   
     // Step 1-2: Info Base
@@ -505,7 +508,7 @@
     };
   
     const handleSubmit = async () => {
-      if (!canProceed()) return;
+      if (!canProceed() || submittingRef.current) return;
   
       // Costruisci il personaggio completo
       const tratti = selectedStyleTrait ? [selectedStyleTrait, ...selectedJourneyTraits] : selectedJourneyTraits;
@@ -615,14 +618,26 @@ const equipment: Equipment[] = [
 
       };
   
-      onAdd(character);
-      onClose();
+      submittingRef.current = true;
+      setIsSubmitting(true);
+      setSubmitError(null);
+      try {
+        await onAdd(character);
+        onClose();
+      } catch (error) {
+        setSubmitError(error instanceof Error ? error.message : 'Salvataggio non riuscito. La bozza è ancora qui: riprova.');
+      } finally {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+      }
     };
   
    
     return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--dash-border)] bg-[var(--dash-bg)] shadow-2xl">
+      <fieldset disabled={isSubmitting} aria-busy={isSubmitting} className="flex min-w-0 max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--dash-border)] bg-[var(--dash-bg)] shadow-2xl">
+        {submitError && <p role="alert" className="px-6 py-3 text-red-300">{submitError}</p>}
+        {isSubmitting && <p role="status" className="px-6 py-3">Salvataggio personaggio in corso…</p>}
         {/* Header */}
         <div className="border-b border-[var(--dash-border)] bg-gradient-to-r from-[var(--dash-panel)] via-[var(--dash-panel)] to-[var(--dash-panel)] px-6 py-5">
           <div className="flex items-start justify-between gap-4">
@@ -1797,7 +1812,7 @@ const equipment: Equipment[] = [
     </button>
   )}
         </div>
-      </div>
+      </fieldset>
     </div>
   );
   }

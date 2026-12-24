@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { Plus, Type } from 'lucide-react';
+import { PlusIcon as Plus, TextTIcon as Type } from '@phosphor-icons/react';
 import { usePortalContainer } from '../../ui/portal-container';
 import {
   NOTE_COMMANDS,
@@ -620,41 +620,52 @@ export function NoteRowGutter({
 
   const applySecondary = useCallback(
     (state: GutterMenuState, value: NoteSecondaryValue) => {
-      // I picker secondari si applicano al testo/bordo della riga, non ai
-      // blocchi: su un anchor blocco si chiude e basta.
+      // Inline icons need the same paragraph-in-row preparation as the
+      // other inline elements. Never show an enabled picker that silently
+      // discards the user's choice on a structural-block anchor.
       if (state.blockPos !== null) {
+        let applied=false;
+        if (value.commandId === 'inlineIcon') {
+          const ok = editor.commands.addBlockToRow({ kind: 'paragraph', side: state.side, pos: state.blockPos });
+          if (ok) applied=runSecondaryNoteCommand(editor, value);
+        }
         setMenu(null);
         setOpenSecondaryId(null);
-        return;
+        return applied;
       }
       const rows = resolveMenuEdge(state);
       if (!rows) {
         setMenu(null);
-        return;
+        return false;
       }
       const edge = state.side === 'left' ? rows.paraStart : rows.paraEnd;
       try {
         editor.chain().focus().setTextSelection({ from: edge, to: edge }).run();
       } catch {
         setMenu(null);
-        return;
+        return false;
       }
-      runSecondaryNoteCommand(editor, value);
+      const applied=runSecondaryNoteCommand(editor, value);
       setMenu(null);
       setOpenSecondaryId(null);
+      return applied;
     },
     [editor, resolveMenuEdge],
   );
 
   const renderCommand = useCallback(
     (command: NoteCommandDescriptor, index: number, state: GutterMenuState) => {
-      const disabled = !canRunNoteCommand(editor, command);
+      // Images are block nodes, not supported blockRow children. Keep
+      // this explicit rather than offering a no-op or lifting an image
+      // out of the row against the original containment rules.
+      const disabled = !canRunNoteCommand(editor, command) ||
+        (state.blockPos !== null && command.id === 'image');
       const button = gutterMenuButton(
         command.label,
         command.icon,
         disabled,
         selectedIndex === index && !disabled,
-        () => choose(command, state),
+        () => { if (!command.secondaryPicker) choose(command, state); },
         () => setSelectedIndex(disabled ? -1 : index),
       );
       if (disabled || !command.secondaryPicker) return button;

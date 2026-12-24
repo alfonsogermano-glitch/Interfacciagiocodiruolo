@@ -35,6 +35,32 @@ test('Aruba notes client preserves original custom tab fields and cookie session
  },campaign,character,id);
  assert.equal(archived,id);assert.equal(request.options.method,'DELETE');
 });
+test('tab lists reject duplicate IDs, unrelated parents and malformed order before rendering',async()=>{
+ for(const notes of [
+  [note,note],
+  [{...note,parent_note_id:character}],
+  [{...note,tab_order:[id,id]}],
+  [{...note,tab_order:['invalid']}],
+  [{...note,position:-1}],
+  [{...note,tab_name:' '}],
+ ]){
+  await assert.rejects(()=>listArubaEntityNotes(async()=>response({notes}),campaign,character));
+ }
+ await assert.rejects(()=>createArubaEntityNote(
+  async()=>response({note:{...note,parent_note_id:character}}),campaign,character,'Tab'));
+});
+test('invalid or oversized tab edits never reach the API',async()=>{
+ let calls=0;
+ const fetcher=async()=>{calls++;return response({note});};
+ for(const patch of [
+  {tab_name:'x'.repeat(121)},{position:-1},{hidden:'yes'},
+  {content:'x'.repeat(32769)},{content_rich:[]},
+  {content_rich:{text:'x'.repeat(1024*1024)}},
+ ]){
+  await assert.rejects(()=>saveArubaEntityNote(fetcher,campaign,character,id,{...note,...patch}));
+ }
+ assert.equal(calls,0);
+});
 test('Aruba notes client rejects cross-object mismatches, bad IDs and HTML fallback',async()=>{
  await assert.rejects(()=>listArubaEntityNotes(async()=>{},campaign,'malformed'));
  await assert.rejects(()=>createArubaEntityNote(async()=>{},campaign,character,''));

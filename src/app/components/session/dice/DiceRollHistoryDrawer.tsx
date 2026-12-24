@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Dices, Trash2, X } from 'lucide-react';
+import { DiceFiveIcon as Dices, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { useDiceSession } from './DiceSessionContext';
 import { DiceRollHistoryCard } from './DiceRollHistoryCard';
 import { Dice3DOverlay } from './Dice3DOverlay';
 import { DiceQuickRollFloating } from './DiceQuickRollFloating';
-const SCROLLBAR_TRACK_INSET_PX=4; const MIN_SCROLLBAR_THUMB_PX=28; const SCROLLBAR_GUTTER_WIDEN_PX=10;
+const SCROLLBAR_TRACK_INSET_PX=8; const MIN_SCROLLBAR_THUMB_PX=28; const SCROLLBAR_GUTTER_WIDEN_PX=0;
 interface DiceHistoryScrollbarState{visible:boolean;thumbHeight:number;thumbTop:number}
 interface DiceHistoryScrollbarDragState{pointerId:number;startY:number;startScrollTop:number}
 export function DiceRollHistoryDrawer(){

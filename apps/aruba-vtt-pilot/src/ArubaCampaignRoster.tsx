@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {listOwnedCampaignRoster} from './client.mjs';
-type Member={userId:string;displayName:string;role:'gm'|'player';joinedAt?:string};
+type Member={userId:string;displayName:string;role:'gm'|'player';joinedAt?:string;avatarUrl?:string};
 /** No membership writes, roles are established by PostgreSQL, not browser. */
 export function ArubaCampaignRoster({campaignId}:{campaignId:string}){
  const [members,setMembers]=useState<Member[]>([]);
@@ -20,6 +20,8 @@ export function ArubaCampaignRoster({campaignId}:{campaignId:string}){
   {busy&&<p role="status">Caricamento partecipanti…</p>}
   {error&&<p role="alert">{error}</p>}
   {!busy&&!error&&members.map(m=><div className="aruba-campaign-member" key={m.userId}>
+   {m.avatarUrl&&<img src={m.avatarUrl} alt="" data-member-avatar
+    className="h-6 w-6 rounded-full object-cover"/>}
    <span>{m.displayName}</span><strong>{m.role==='gm'?'Game Master':'Giocatore'}</strong>
   </div>)}
  </section>;

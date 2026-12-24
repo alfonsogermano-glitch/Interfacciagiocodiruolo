@@ -31,7 +31,7 @@ test('session PNG and monster cards open the original detail with serialized Aru
 test('narrative media reuses original crop and frame UI through authenticated Aruba assets',()=>{
  assert.match(app,/visualAssetsEnabled=\{user\.visualAssetsEnabled\}/);
  assert.match(detail,/visualAssetsEnabled\?<ArubaNarrativeImageEditor/);
- assert.match(detail,/Asset grafici Aruba non abilitati/);
+  assert.match(detail,/Asset grafici non abilitati/);
  assert.match(media,/ImageCropCore/);
  assert.match(media,/EntityImageExtras/);
  assert.match(media,/visualAssetsStorage\.upsert/);

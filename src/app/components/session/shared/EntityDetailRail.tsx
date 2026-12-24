@@ -1,4 +1,4 @@
-import { FileText, Image as ImageIcon, Circle } from 'lucide-react';
+import { FileTextIcon as FileText, ImageIcon, CircleIcon as Circle } from '@phosphor-icons/react';
 
 export type EntityDetailRailSection = 'scheda' | 'immagine' | 'token';
 

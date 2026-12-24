@@ -3,7 +3,7 @@ import {isBroadcastEvent} from '../../../src/services/realtime/campaignChannelCo
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const entries=new Map();
 const clone=value=>JSON.parse(JSON.stringify(value));
-const createEntry=campaignId=>({campaignId,send:null,ready:false,closed:false,eventListeners:new Map(),stateListeners:new Set()});
+const createEntry=campaignId=>({campaignId,send:null,ready:false,closed:false,eventListeners:new Map(),stateListeners:new Set(),sceneSequence:0,lastScene:null});
 const maybeDelete=entry=>{
  if(entry.send===null&&entry.stateListeners.size===0&&[...entry.eventListeners.values()].every(listeners=>listeners.size===0))
   entries.delete(entry.campaignId);
@@ -28,11 +28,12 @@ export function installCampaignChannelTransport({campaignId,send}){
   receive(event,payload){
    if(entry.closed||entry.send===null||!entry.ready||!isBroadcastEvent(event)||!payload||typeof payload!=='object'||Array.isArray(payload))return false;
    let safe;try{safe=clone(payload);}catch{return false;}
+   if(event==='active_scene_change'){entry.sceneSequence+=1;entry.lastScene=safe;}
    for(const listener of entry.eventListeners.get(event)??[]){try{listener({event,payload:clone(safe)});}catch{/* isolate consumers */}}
    return true;
   },
   close(){
-   if(entry.closed||entry.send===null)return;const wasReady=entry.ready;entry.closed=true;entry.ready=false;entry.send=null;if(wasReady)notify(entry);maybeDelete(entry);
+   if(entry.closed||entry.send===null)return;const wasReady=entry.ready;entry.closed=true;entry.ready=false;entry.send=null;entry.lastScene=null;entry.sceneSequence+=1;if(wasReady)notify(entry);maybeDelete(entry);
   },
  });
 }
@@ -48,6 +49,18 @@ export function subscribeCampaignChannel(campaignId,{onBroadcast,onReady}){
  }
  entry.stateListeners.add(onReady);onReady(entry.ready);
  let active=true;
+ // A player workspace can mount after the verified host already sent its
+ // initial active scene (the app opens the map only after channel readiness).
+ // Replay the latest verified scene once to this late listener, unless a
+ // newer scene was already delivered live after the subscription.
+ const sceneListener=typeof onBroadcast?.active_scene_change==='function'?onBroadcast.active_scene_change:null;
+ if(sceneListener&&entry.lastScene!==null&&entry.send!==null&&!entry.closed){
+  const sequence=entry.sceneSequence;
+  queueMicrotask(()=>{
+   if(!active||entry.closed||entry.send===null||entry.sceneSequence!==sequence||entry.lastScene===null)return;
+   try{sceneListener({event:'active_scene_change',payload:clone(entry.lastScene)});}catch{/* isolate consumers */}
+  });
+ }
  return Object.freeze({
   get ready(){return active&&entry.ready;},
   async send(event,payload){

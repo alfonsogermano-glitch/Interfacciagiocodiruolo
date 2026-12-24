@@ -4,7 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(value,label){if(typeof value!=='string'||!UUID.test(value))throw new CampaignRejected(`${label} non valido`,400);return value;}
 function mapRow(row){return {id:row.id,campaignId:row.campaign_id,ownerProfileId:row.owner_id,name:row.name,items:Array.isArray(row.items)?row.items:[],isSecret:row.is_secret,iconName:row.icon_name,folderId:row.folder_id,sortOrder:row.sort_order,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString()};}
 
-export function createDiceFormulaService({pool}){
+export function createDiceFormulaService({pool,libraryEnabled=false}){
   async function list(userId,campaignId){
     id(userId,'Utente');id(campaignId,'Campagna');
     const result=await pool.query('SELECT * FROM hollowgate_vtt.list_dice_formulas($1,$2)',[userId,campaignId]);
@@ -16,7 +16,18 @@ export function createDiceFormulaService({pool}){
     if(typeof body.name!=='string'||body.name.length<1||body.name.length>200)throw new CampaignRejected('Nome formula non valido',400);
     if(!Array.isArray(body.items))throw new CampaignRejected('Elementi formula non validi',400);
     const icon=body.iconName===undefined||body.iconName===null?null:(typeof body.iconName==='string'&&body.iconName.length>=1&&body.iconName.length<=100?body.iconName:null);
-    const result=await pool.query('SELECT hollowgate_vtt.create_dice_formula($1,$2,$3,$4::jsonb,$5,$6) AS id',[userId,campaignId,body.name.trim(),JSON.stringify(body.items),body.isSecret===true,icon]);
+    const folder=body.folderId??null;
+    if(folder!==null){id(folder,'Cartella');if(!libraryEnabled)throw new CampaignRejected('Cartelle dadi non abilitate',409);}
+    let result;
+    try{
+      result=folder===null?
+        await pool.query('SELECT hollowgate_vtt.create_dice_formula($1,$2,$3,$4::jsonb,$5,$6) AS id',[userId,campaignId,body.name.trim(),JSON.stringify(body.items),body.isSecret===true,icon]):
+        await pool.query('SELECT hollowgate_vtt.create_dice_formula_in_folder($1,$2,$3,$4::jsonb,$5,$6,$7) AS id',[userId,campaignId,body.name.trim(),JSON.stringify(body.items),body.isSecret===true,icon,folder]);
+    }catch(error){
+      if(error.code==='42501'&&error.message.includes('Dice library destination not authorized'))
+        throw new CampaignRejected('Cartella non disponibile o non autorizzata',404);
+      throw error;
+    }
     const formulaId=result.rows[0]?.id;
     if(!formulaId)throw new CampaignRejected('Campagna non autorizzata',404);
     const rows=await pool.query('SELECT * FROM hollowgate_vtt.list_dice_formulas($1,$2) WHERE id=$3',[userId,campaignId,formulaId]);

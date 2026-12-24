@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent, type PointerEvent } from 'react';
-import { ChevronDown, ChevronRight, Folder, FolderPlus, MoreVertical, Pencil, Shapes, Trash2 } from 'lucide-react';
+import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight, FolderIcon as Folder, FolderPlusIcon as FolderPlus, DotsThreeVerticalIcon as MoreVertical, PencilIcon as Pencil, ShapesIcon as Shapes, TrashIcon as Trash2 } from '@phosphor-icons/react';
 import {
   DropdownMenu,
   DropdownMenuContent,

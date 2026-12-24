@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+const base='http://127.0.0.1:'+(process.env.PORT||3000);
+const origin=process.env.AUTH_ORIGIN;
+const owner='a1550000-0000-4000-8000-000000000001';
+const invitee='a1550000-0000-4000-8000-000000000002';
+const stranger='a1550000-0000-4000-8000-000000000003';
+const campaign='a1550000-0000-4000-8000-000000000010';
+const ownerToken='C'.repeat(43),inviteeToken='E'.repeat(43),strangerToken='F'.repeat(43);
+async function call(path,{token,method='GET',body}={}){
+ const headers={};
+ if(token)headers.cookie='__Host-hg_session='+token;
+ if(method!=='GET')headers.origin=origin;
+ if(body){headers['content-type']='application/json';body=JSON.stringify(body);}
+ const response=await fetch(base+path,{method,headers,body});
+ let data=null;
+ try{data=await response.json();}catch{}
+ return {status:response.status,data};
+}
+let ready=false;
+for(let i=0;i<30&&!ready;i++){
+ try{ready=(await call('/ready')).data?.database==='ready';}catch{}
+ if(!ready)await new Promise(resolve=>setTimeout(resolve,1000));
+}
+assert.ok(ready,'Candidate not ready');
+assert.equal((await call('/vtt/campaign-invites')).status,401);
+assert.equal((await call('/vtt/campaign-invitees?q=invitee155')).status,401);
+assert.equal((await call('/vtt/campaign-invites',{token:'B'.repeat(43)})).status,401);
+
+const search=await call('/vtt/campaign-invitees?q=invitee155',{token:ownerToken});
+assert.equal(search.status,200);
+assert.deepEqual(search.data.users.map(user=>user.id),[invitee]);
+const noCampaignOwner=await call('/vtt/campaign-invitees?q=invitee155',{token:strangerToken});
+assert.deepEqual(noCampaignOwner.data.users,[],'search is limited to campaign owners');
+
+assert.equal((await call(`/vtt/campaigns/${campaign}/invite-account`,{token:ownerToken,
+ method:'POST',body:{inviteeId:stranger}})).status,403,'only the campaign owner invites');
+const sent=await call(`/vtt/campaigns/${campaign}/invite-account`,{token:ownerToken,
+ method:'POST',body:{inviteeId:invitee}});
+assert.equal(sent.status,200);
+assert.equal(sent.data.invite.status,'pending');
+assert.equal(sent.data.invite.inviteeId,invitee);
+const inviteId=sent.data.invite.id;
+
+const inbox=await call('/vtt/campaign-invites',{token:inviteeToken});
+assert.equal(inbox.status,200);
+assert.equal(inbox.data.invites.length,1);
+assert.equal(inbox.data.invites[0].campaignId,campaign);
+assert.equal(inbox.data.invites[0].status,'pending');
+assert.equal((await call('/vtt/campaign-invites',{token:strangerToken})).data.invites.length,0);
+assert.equal((await call('/vtt/campaign-invites/respond',{token:strangerToken,
+ method:'POST',body:{id:inviteId,action:'accept'}})).status,404,'only the invitee responds');
+const accepted=await call('/vtt/campaign-invites/respond',{token:inviteeToken,
+ method:'POST',body:{id:inviteId,action:'accept'}});
+assert.equal(accepted.status,200);
+assert.equal(accepted.data.invite.status,'accepted');
+assert.equal((await call('/vtt/campaign-invites/respond',{token:inviteeToken,
+ method:'POST',body:{id:inviteId,action:'accept'}})).status,404,'one response per invite');
+assert.equal((await call('/vtt/campaign-invites',{token:inviteeToken})).data.invites[0].status,'accepted');
+
+await call(`/vtt/campaigns/${campaign}/invite-account`,{token:ownerToken,
+ method:'POST',body:{inviteeId:stranger}});
+const second=await call('/vtt/campaign-invites',{token:strangerToken});
+const declined=await call('/vtt/campaign-invites/respond',{token:strangerToken,
+ method:'POST',body:{id:second.data.invites[0].id,action:'decline'}});
+assert.equal(declined.data.invite.status,'declined');
+console.log('TARGETED_INVITES_155_CLONE_OK: owner send, inbox, accept joins, decline, one response');

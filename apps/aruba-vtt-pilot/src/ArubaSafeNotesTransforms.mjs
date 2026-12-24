@@ -32,9 +32,9 @@ export function maskArubaSessionNotesTrashHeader(source){
   '                extraAction={\n                  openSections.trash && trash.count > 0 ? (',
   '\n                }',
   'Original trash header restore-all/empty actions');
- result=result.replace('                onToggle={() => toggleSection(\'trash\')}',
-  '                onToggle={() => toggleSection(\'trash\')}\n                extraAction={undefined}');
- if(!result.includes('extraAction={undefined}'))
+  result=result.replace('                onToggle={() => toggleSection(\'trash\')}',
+   '                onToggle={() => toggleSection(\'trash\')}\n                extraAction={<ArubaCampaignTrashMenu trash={trash}/>}');
+  if(!result.includes('extraAction={<ArubaCampaignTrashMenu trash={trash}/>}'))
   throw Error('Original trash header not safely remapped');
  result=removeOnce(result,
   '      {confirmEmptyTrash && (',
@@ -48,7 +48,7 @@ export function maskArubaSessionNotesTrashHeader(source){
   result.includes('onConfirm={() => {\n            setConfirmEmptyTrash(false);')||
   result.includes('onClick={() => setConfirmEmptyTrash(true)}'))
   throw Error('Destructive/global trash controls remain');
- return result;
+  return "import {ArubaCampaignTrashMenu} from 'aruba-campaign-trash-menu';\n"+result;
 }
 
 /** In Aruba the trash list omits TipTap contents for privacy/size reasons.

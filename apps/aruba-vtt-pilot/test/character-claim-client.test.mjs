@@ -17,17 +17,25 @@ test('claimable list and claim use cookie-only bounded endpoints',async()=>{
  const result=await claimAvailableCharacter(async(url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({characterId:character,campaignId:campaign})};},character);
  assert.equal(result.campaignId,campaign);assert.equal(calls[1][0],`/vtt/player-characters/${character}/claim`);assert.equal(calls[1][1].body,undefined);
 });
+test('release accepts the actual server response without campaignId and rejects wrong identity',async()=>{
+ const release=async()=>({ok:true,json:async()=>({characterId:character})});
+ assert.equal((await claimAvailableCharacter(release,character,'release')).characterId,character);
+ await assert.rejects(()=>claimAvailableCharacter(release,character,'claim'),/Conferma richiesta/);
+ await assert.rejects(()=>claimAvailableCharacter(async()=>({
+  ok:true,json:async()=>({characterId:player})
+ }),character,'release'),/Conferma richiesta/);
+});
 test('current claim is authoritative, campaign scoped and validated',async()=>{
  const calls=[];const claim=await getCurrentCharacterClaim(async(url,options)=>{calls.push([url,options]);return {ok:true,json:async()=>({claim:{characterId:character,claimedAt:'2026-11-16T00:00:00.000Z'}})};},campaign);
  assert.equal(claim.characterId,character);assert.equal(calls[0][0],'/vtt/player-character-claim?campaignId='+campaign);assert.equal(calls[0][1].credentials,'same-origin');
  assert.equal(await getCurrentCharacterClaim(async()=>({ok:true,json:async()=>({claim:null})}),campaign),null);
  await assert.rejects(()=>getCurrentCharacterClaim(async()=>({ok:true,json:async()=>({claim:{characterId:'bad',claimedAt:'today'}})}),campaign),/Claim personaggio non valido/);
 });
-test('assigned panel releases only the authoritative current claim and reloads state',()=>{
+test('assigned panel releases only a verified character claim and reloads state',()=>{
  const source=readFileSync(new URL('../src/ArubaAssignedCharacterPanel.tsx',import.meta.url),'utf8');
- assert.match(source,/claimedCharacterId===c\.id/);
+  assert.match(source,/claimedCharacterIds\.has\(c\.id\)/);
  assert.match(source,/claimAvailableCharacter\(fetch,characterId,'release'\)/);
- assert.match(source,/Promise\.all\(\[listAssignedPlayerCharacters\(fetch,campaignId\),getCurrentCharacterClaim\(fetch,campaignId\)\]\)/);
+    assert.match(source,/listPlayerCharacterClaims\(fetch,campaignId\),listClaimableCharacters\(fetch,campaignId\)/);
  assert.match(source,/Rilascia al GM/);
 });
 test('claimed sheet save sends no browser identity and validates authoritative row',async()=>{
@@ -47,13 +55,14 @@ test('claimed sheet save strips Aruba-managed portrait binaries and never sends 
  assert.equal(body.sheetData.portraitSourceImageUrl,undefined);
  assert.equal(calls[0][1].body.includes('data:image/'),false);
 });
-test('claimed editor is enabled only for current claim and serializes saves before release',()=>{
+ test('claimed editor is enabled only for each verified claim and serializes saves before release',()=>{
  const source=readFileSync(new URL('../src/ArubaAssignedCharacterPanel.tsx',import.meta.url),'utf8');
- assert.match(source,/canEdit=\{claimsEnabled&&claimedCharacterId===selected\.id&&!releasing\}/);
+   assert.match(source,/canEdit=\{editable&&\(selected\.canEditPersonal\|\|claimsEnabled&&claimedCharacterIds\.has\(selected\.id\)\)&&!releasing\}/);
+  assert.match(source,/personalRevisions\.current\.get\(characterId\)/);
  assert.match(source,/saveQueue\.current=saveQueue\.current\.catch\(\(\)=>\{\}\)\.then/);
  assert.match(source,/await saveQueue\.current;\s*await claimAvailableCharacter\(fetch,characterId,'release'\)/);
  assert.match(source,/saveClaimedCharacterSheet\(fetch,campaign,characterId,next,ownerId\)/);
- assert.match(source,/claimedCharacterId===selected\.id&&portraitsEnabled\?\s*<ArubaClaimedCharacterPortrait/);
+  assert.match(source,/claimedCharacterIds\.has\(selected\.id\)&&portraitsEnabled\?\s*<ArubaClaimedCharacterPortrait/);
 });
 test('claimed portrait editor stores no GM-only source or shared visual asset',()=>{
  const source=readFileSync(new URL('../src/ArubaClaimedCharacterPortrait.tsx',import.meta.url),'utf8');

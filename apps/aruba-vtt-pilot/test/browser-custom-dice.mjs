@@ -46,6 +46,7 @@ try{
     if(method==='GET'&&path.endsWith('/dice-formulas'))return send(route,200,{formulas:[]});
    }
    if(path===`/vtt/campaigns/${campaign}/dice-appearance`)return send(route,200,{styles:{}});
+   if(path===`/vtt/campaigns/${otherCampaign}/chat`&&method==='GET')return send(route,200,{messages:[]});
    if(path===`/vtt/campaigns/${campaign}/chat`){
     if(method==='GET')return send(route,200,{messages});
     if(method==='POST'){
@@ -54,7 +55,7 @@ try{
     }
    }
    if(path.endsWith('/chat/participants')&&(path.startsWith(`/vtt/campaigns/${campaign}/`)||path.startsWith(`/vtt/campaigns/${otherCampaign}/`)))return send(route,200,{participants:[{id:user,name:'GM Dadi',isGm:true,isOnline:true}]});
-   if(path===`/vtt/campaigns/${campaign}/chat/private`)return send(route,200,{messages:[]});
+   if(path===`/vtt/campaigns/${campaign}/chat/private`||path===`/vtt/campaigns/${otherCampaign}/chat/private`)return send(route,200,{messages:[]});
    if(path===`/vtt/campaigns/${campaign}/dice-formulas`){
     if(method==='POST'){
      const formula={...body,id:randomUUID(),campaignId:campaign,ownerProfileId:user,folderId:body.folderId??null,sortOrder:formulas.size,...timestamps};
@@ -257,7 +258,7 @@ try{
   assert.equal(requests.filter(r=>r.path.endsWith('/chat')&&r.method==='POST').length,3);
   await page.locator('[data-dice-history-toggle]').click();
   if(await palette.isVisible())await page.locator('[data-dice-quick-toggle]').click();
-  await page.getByRole('button',{name:'Chat',exact:true}).click();
+   await page.locator('.session-rail-link[aria-label="Chat"]').click();
   await page.locator('[data-chat-online-count]').filter({hasText:'1'}).waitFor();
   assert.match(await page.locator('[data-chat-online-count]').innerText(),/1/);
   const chatRoll=page.locator('[data-dice-roll-history-card]').filter({hasText:'1d6'});
@@ -275,6 +276,18 @@ try{
   assert.equal(quote.quote.diceFaces[0].face.visual.kind,'image');
   const quoteImage=page.locator('img[src="'+quote.quote.diceFaces[0].face.visual.publicUrl+'"]');
   assert.ok(await quoteImage.count()>0);
+  // The mounted original history (not the unused ArubaQuickDice component)
+  // must ingest another member's authorized public roll, newest at the bottom.
+  const publicRoll=messages.find(message=>message.kind==='roll');
+  assert.ok(publicRoll?.roll);
+  const remoteId=randomUUID();
+  messages.push({...publicRoll,id:remoteId,senderId:randomUUID(),senderName:'Altro giocatore',
+   roll:{...publicRoll.roll,id:remoteId,rollerId:randomUUID(),rollerName:'Altro giocatore',
+    createdAt:Date.now()+60000}});
+  await page.locator('[data-dice-history-toggle]').click();
+  await history.locator('[data-dice-roll-history-card]').filter({hasText:'Altro giocatore'}).waitFor({timeout:10000});
+  assert.match(await history.locator('[data-dice-roll-history-card]').last().innerText(),/Altro giocatore/);
+  await page.locator('[data-dice-history-toggle]').click();
   if(process.argv.includes('--with-3d')){
    await page.locator('[data-dice-history-toggle]').click();
    await page.locator('[data-dice-3d-toggle]').click();
@@ -296,7 +309,7 @@ try{
    await page.locator('[data-dice-history-toggle]').click();
    if(await palette.isVisible())await page.locator('[data-dice-quick-toggle]').click();
   }
-  await page.getByRole('button',{name:'Chat',exact:true}).click();
+   await page.locator('.session-rail-link[aria-label="Chat"]').click();
   // Escape from the quick selector also closes the slide-over: reopen as needed.
   if(!await panel.isVisible())await page.getByRole('button',{name:'Dadi',exact:true}).click();
  const uploadFile={name:'face.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};

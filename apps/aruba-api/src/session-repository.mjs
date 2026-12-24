@@ -3,7 +3,7 @@ import { hashSessionToken } from './session-token.mjs';
 // Authenticated session queries are bound to the PostgreSQL database clock.
 // Never trust user IDs or roles sent by a browser or a stale JWT.
 const FIND = `
-SELECT u.id, u.email, u.display_name, COALESCE(r.role, 'standard') AS role
+SELECT u.id, u.email, u.display_name, u.avatar_url, COALESCE(r.role, 'standard') AS role
 FROM hollowgate_auth.sessions s
 JOIN hollowgate_auth.users u ON u.id = s.user_id
 LEFT JOIN hollowgate_auth.user_roles r ON r.user_id = u.id
@@ -37,6 +37,8 @@ export function createSessionRepository({pool}) {
         id: row.id,
         email: row.email,
         displayName: row.display_name,
+        // Recovered legacy avatar; data URLs stay bounded by the migration.
+        ...(typeof row.avatar_url === 'string' && row.avatar_url ? { avatarUrl: row.avatar_url } : {}),
         role: row.role === 'admin' ? 'admin' : 'standard',
       };
     },

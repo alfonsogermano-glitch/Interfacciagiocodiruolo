@@ -1,4 +1,4 @@
-import { Plus, StickyNote } from 'lucide-react';
+import { PlusIcon as Plus, NoteIcon as StickyNote } from '@phosphor-icons/react';
 import { useEntityTabs, type EntityCustomTab } from './useEntityTabs';
 import { EntityTabBar } from './EntityTabBar';
 import { NoteUndoScope } from './noteUndoScope';
@@ -78,6 +78,7 @@ export function NoteSubTabs({ note, campaignId, accessToken, canEdit, onPersistS
       <EntityTabBar
         canEdit={canEdit}
         tabs={nestedTabs}
+        sharedNoteMenu
         deleteConfirmMessage={(tabName) => `"${tabName}" verrà spostata nel Cestino - potrai ripristinarla in seguito.`}
         deleteConfirmTitle="Spostare questa tab nel cestino?"
         deleteConfirmLabel="Sposta nel cestino"
@@ -95,11 +96,12 @@ export function NoteSubTabs({ note, campaignId, accessToken, canEdit, onPersistS
           key={selectedSubTab.id}
           legacyContent={selectedSubTab.content}
           richContent={selectedSubTab.content_rich}
+          noteImageUpload={nestedTabs.getNoteImageUploader?.(selectedSubTab.id)}
           onChangeRich={(json) => nestedTabs.handleCustomTabRichContentChange(selectedSubTab.id, json)}
           peerContents={nestedTabs.customTabs.filter((tab) => tab.id !== selectedSubTab.id).map((tab) => tab.content_rich)}
           disabled={!canEdit}
           placeholder="Scrivi qui..."
-          className="min-h-[3rem] rounded-[var(--note-block-radius)] border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] p-3"
+          className="min-h-[3rem] bg-transparent p-3"
           autoFocusOnSelect={nestedTabs.pendingFocusTabId === selectedSubTab.id}
           onAutoFocusConsumed={() => nestedTabs.clearPendingFocusTab(selectedSubTab.id)}
         />

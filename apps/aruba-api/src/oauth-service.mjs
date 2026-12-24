@@ -74,9 +74,12 @@ export function createOAuthService({pool,origin,providers,getSessionUser,hmacKey
           [item.link_session_digest,item.link_user_id]);
         if(active.rowCount!==1)throw new Error('Linking session expired');
       }
-      const identity=await exchange({provider,origin,clientId:config.clientId,
-        clientSecret:config.clientSecret,code,codeVerifier:item.code_verifier,
-        nonce:item.nonce});
+       const identity=await exchange({provider,origin,clientId:config.clientId,
+         clientSecret:config.clientSecret,code,codeVerifier:item.code_verifier,
+         nonce:item.nonce});
+       const blocked=await pool.query('SELECT hollowgate_auth.oauth_identity_blocked($1,$2) AS blocked',
+         [provider,identity.subject]);
+       if(blocked.rows[0]?.blocked)throw new Error('Account momentaneamente bloccato');
       const client=await pool.connect();
       try{
         await client.query('BEGIN');

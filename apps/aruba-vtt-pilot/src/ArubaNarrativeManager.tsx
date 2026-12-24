@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
-import {Ghost,Lightbulb,Plus,Scroll,Search,Swords,Trash2,X} from 'lucide-react';
+import {GhostIcon as Ghost,LightbulbIcon as Lightbulb,PlusIcon as Plus,ScrollIcon as Scroll,MagnifyingGlassIcon as Search,SwordIcon as Swords,TrashIcon as Trash2,XIcon as X} from '@phosphor-icons/react';
 import {deleteArubaNarrativeContent,listArubaNarrativeContent,saveArubaNarrativeContent} from './client.mjs';
 
 type Kind='npcs'|'monsters'|'clues'|'events';

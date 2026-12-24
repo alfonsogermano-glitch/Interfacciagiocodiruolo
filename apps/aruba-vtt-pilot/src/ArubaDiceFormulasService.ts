@@ -64,7 +64,8 @@ export async function createDiceFormula(input: CreateDiceFormulaInput): Promise<
       name: input.name,
       items: input.items,
       isSecret: input.isSecret ?? false,
-      iconName: input.iconName ?? null,
+       iconName: input.iconName ?? null,
+       folderId: input.folderId ?? null,
     }),
   });
   return canonical(result.formula,input.campaignId);

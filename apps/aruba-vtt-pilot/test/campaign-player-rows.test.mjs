@@ -1,17 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {composeOwnedCampaignPlayerRows,validateOwnedCampaignPlayerSnapshot} from '../src/campaign-player-rows.mjs';
+import {composeOwnedCampaignPlayerRows,validateOwnedCampaignPlayerSnapshot,validateCampaignPresenceClaims} from '../src/campaign-player-rows.mjs';
 const owner='4a3465ec-47d7-4021-9f0d-e70da8cbd001';
 const player='4a3465ec-47d7-4021-9f0d-e70da8cbd002';
 const members=[{userId:owner,displayName:'GM',role:'gm'},
  {userId:player,displayName:'Giocatore',role:'player'}];
 const active={id:'c1',ownerId:owner,name:'Mara',status:'active',sheetData:{style:'Jock'}};
+test('claimant presence follows verified claim, never GM physical ownership',()=>{
+ const claims=new Map([[active.id,player]]);
+ assert.equal(validateCampaignPresenceClaims(members,[active],claims).get(active.id),player);
+ for(const bad of [
+  new Map([[active.id,owner]]),new Map([[active.id,'unknown']]),new Map([['missing',player]]),
+ ])assert.throws(()=>validateCampaignPresenceClaims(members,[active],bad));
+ assert.throws(()=>validateCampaignPresenceClaims(members,[{...active,personalOwnerId:player}],claims));
+});
 test('GM-owned character is grouped under GM, player with no PG stays visible',()=>{
  const rows=composeOwnedCampaignPlayerRows(members,[active],owner);
  assert.equal(rows.length,2);
  assert.equal(rows[0].characters[0].id,'c1');
  assert.deepEqual(rows[1].characters,[]);
+});
+test('recovered member avatar survives grouping and invalid values fail closed',()=>{
+ for(const good of ['data:image/jpeg;base64,AAAA',
+  '/vtt/user-avatar/4a3465ec-47d7-4021-9f0d-e70da8cbd001/content',
+  'https://lh3.googleusercontent.com/a/x']){
+  const rows=composeOwnedCampaignPlayerRows([{...members[0],avatarUrl:good},members[1]],[active],owner);
+  assert.equal(rows[0].avatarUrl,good);
+  assert.equal('avatarUrl' in rows[1],false);
+ }
+ for(const bad of ['javascript:alert(1)','http://insecure.example/a.jpg','data:text/html,x',
+  '/vtt/user-avatar/not-a-uuid/content'])
+  assert.throws(()=>composeOwnedCampaignPlayerRows([{...members[0],avatarUrl:bad},members[1]],[active],owner));
 });
 test('only active characters appear, and no phantom player ownership is inferred',()=>{
  const rows=composeOwnedCampaignPlayerRows(members,[{...active,status:'draft'}],owner);
@@ -33,7 +53,7 @@ test('campaign character opener does not wrap the availability button',()=>{
  const source=readFileSync(new URL('../src/ArubaCampaignPlayerRows.tsx',import.meta.url),'utf8');
  assert.match(source,/<div role="button" tabIndex=\{0\} className="aruba-campaign-character-open"/);
  assert.match(source,/aria-label=\{'Apri scheda campagna di '\+c\.name\}\s*onClick=\{\(\)=>onOpenCharacter\(c\.id\)\}/);
- assert.match(source,/onClick=\{undefined\}\/>\s*<\/div>\s*\{availabilityEnabled&&\s*<button/);
+ assert.match(source,/onClick=\{undefined\}\/>\s*<\/div>\s*\{availabilityEnabled&&!c\.personalOwnerId&&\s*<button/);
 });
 
 test('confirmed server assignment groups a GM-owned card beneath its player exactly once',()=>{

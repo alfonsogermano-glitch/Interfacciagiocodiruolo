@@ -203,7 +203,7 @@ export function SessionWorkspace({
   const channelWasReadyRef = useRef(false);
   const [connectionLost, setConnectionLost] = useState(false);
   useEffect(() => {
-    if (channelReady) {
+   if (publicationReady) {
       channelWasReadyRef.current = true;
       setConnectionLost(false);
       return;
@@ -214,7 +214,7 @@ export function SessionWorkspace({
     }
     const timer = setTimeout(() => setConnectionLost(true), 5000);
     return () => clearTimeout(timer);
-  }, [channelReady]);
+  }, [publicationReady]);
   const [remoteTokenPositions, setRemoteTokenPositions] = useState<Record<string, TokenPosition>>({});
   const [remotePoiPositions, setRemotePoiPositions] = useState<Record<string, TokenPosition>>({});
   const [remoteDrawingPositions, setRemoteDrawingPositions] = useState<Record<string, TokenPosition>>({});

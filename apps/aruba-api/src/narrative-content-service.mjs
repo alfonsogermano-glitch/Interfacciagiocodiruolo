@@ -12,8 +12,25 @@ export function createNarrativeContentService({pool}){
  async function list(ownerId,campaignId,contentKind){
   contentKind=kind(contentKind);await assertOwner(ownerId,campaignId);
   const result=await pool.query('SELECT id,kind,campaign_id,payload FROM hollowgate_vtt.list_owned_narrative_content($1,$2,$3)',[ownerId,campaignId,contentKind]);
-  return {items:result.rows.map(row=>({...row.payload,id:row.id,campaignId:row.campaign_id}))};
- }
+   return {items:result.rows.map(row=>({...row.payload,id:row.id,campaignId:row.campaign_id,
+    ...(['npcs','monsters'].includes(contentKind)?{
+     visibleToPlayers:Object.hasOwn(row.payload,'visibleToPlayers')?
+      row.payload.visibleToPlayers===true:row.payload.visible_to_players===true
+    }:{})}))};
+  }
+  async function setVisibility(ownerId,campaignId,contentKind,itemId,body){
+   if(!['npcs','monsters'].includes(contentKind)||!body||
+    typeof body!=='object'||Array.isArray(body)||
+    Object.keys(body).join(',')!=='visibleToPlayers'||
+    typeof body.visibleToPlayers!=='boolean')
+    throw new NarrativeContentRejected('Visibilità non valida');
+   id(ownerId,'Utente');id(campaignId,'Campagna');id(itemId,'Contenuto');
+   const result=await pool.query(
+    'SELECT hollowgate_vtt.set_owned_narrative_visibility($1,$2,$3,$4,$5) AS id',
+    [ownerId,campaignId,contentKind,itemId,body.visibleToPlayers]);
+   if(result.rows[0]?.id!==itemId)throw new NarrativeContentRejected('Contenuto non autorizzato',404);
+   return {id:itemId,visibleToPlayers:body.visibleToPlayers};
+  }
  async function save(ownerId,campaignId,contentKind,draft){
   contentKind=kind(contentKind);const item=validateNarrativeContentDraft(campaignId,contentKind,draft);await assertOwner(ownerId,campaignId);
   const result=await pool.query('SELECT hollowgate_vtt.save_owned_narrative_content($1,$2,$3,$4,$5::jsonb) AS id',
@@ -27,5 +44,5 @@ export function createNarrativeContentService({pool}){
   if(result.rows[0]?.id!==itemId)throw new NarrativeContentRejected('Contenuto non trovato',404);
   return {deleted:true};
  }
- return {list,save,remove};
+  return {list,save,remove,setVisibility};
 }

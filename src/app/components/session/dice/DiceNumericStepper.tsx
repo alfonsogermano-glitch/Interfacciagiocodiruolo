@@ -1,4 +1,4 @@
-import { Minus, Plus } from 'lucide-react';
+import { MinusIcon as Minus, PlusIcon as Plus } from '@phosphor-icons/react';
 
 export function DiceNumericStepper({ value, onChange, min, max, integer = false, fullWidth = false, ariaLabel }: {
   value: number;

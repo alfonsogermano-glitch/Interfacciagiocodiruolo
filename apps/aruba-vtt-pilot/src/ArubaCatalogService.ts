@@ -3,6 +3,8 @@
 // Missing migrations fail explicitly instead of issuing the wrong mutation.
 import {createCatalogClient,catalogData,originalCatalogEntity,unavailableCatalogAction} from './catalog-client.mjs';
 import {createLogicalCharacterCatalogClient} from './logical-character-catalog-client.mjs';
+import {resetWizardImageScope,wizardMediaPayload} from './wizard-image-drafts.mjs';
+import {readCharacterPortrait} from './client.mjs';
 import type {NPC,Monster} from '../../../src/services/supabase/entitiesService';
 export type {NPC,Monster};
 const client=createCatalogClient((...args:Parameters<typeof fetch>)=>fetch(...args),{native:true});
@@ -13,7 +15,7 @@ let actorId:string|null=null;
 function actor(){
  const user=(globalThis as any).__HG_ARUBA_TOPBAR_IDENTITY__;
  if(!user?.id)throw Error('Sessione catalogo Aruba mancante');
- if(actorId!==user.id){entries.clear();duplicatedNotes.clear();actorId=user.id;}
+  if(actorId!==user.id){entries.clear();duplicatedNotes.clear();actorId=user.id;resetWizardImageScope(user.id);}
  return user.id as string;
 }
 async function json(url:string,method='GET',body?:unknown){
@@ -33,10 +35,20 @@ function observed(kind:string,id:string){
  return row;
 }
 function rememberLogical(row:any){
- if(row.logicalOwnerId!==actor())throw Error('Sessione catalogo cambiata');
+  const custodian=row.catalogCustodian===true&&row.ownerId===actor()&&row.requestedBy===row.logicalOwnerId;
+  if(row.logicalOwnerId!==actor()&&!custodian)throw Error('Sessione catalogo cambiata');
  entries.set(row.id,{...row,kind:'characters',storage:'logical'});
- return {...row.sheetData,id:row.id,name:row.name,campaignId:row.campaignId,
-  ownerProfileId:row.logicalOwnerId,originalOwnerProfileId:row.originalOwnerId,
+  const media=row.personalMedia;
+  const mediaUrl=(role:string)=>`/vtt/catalog/logical-characters/${row.id}/media/${role}/content#${media?.[role]}`;
+  return {...row.sheetData,...(media?{
+   _arubaPersonalMediaEnabled:true,
+   ...(media.portrait?{portraitImageUrl:mediaUrl('portrait')}:{}),
+   ...(media.source?{portraitSourceImageUrl:mediaUrl('source')}:{}),
+   ...(media.cover?{coverImageUrl:mediaUrl('cover')}:{}),
+  }:{}),id:row.id,name:row.name,campaignId:row.campaignId,
+    ownerProfileId:custodian?row.ownerId:row.logicalOwnerId,originalOwnerProfileId:row.originalOwnerId,
+    _arubaCatalogCustodian:custodian,requestedBy:row.requestedBy,requestedByName:row.requestedByName,
+   _arubaPersonalAttachment:row.personalAttachment===true,
   availableForPlayers:row.availableForPlayers,claimableOrigin:row.claimableOrigin,
   ruleset:row.ruleset,createdAt:row.createdAt,updatedAt:row.updatedAt,_arubaRevision:row.revision};
 }
@@ -76,10 +88,25 @@ async function copy(kind:string,id:string,targetCampaignId:string){
 export async function loadCharactersByOwner(ownerId:string){
  if(ownerId!==actor())throw Error('Proprietario catalogo non coerente');
  const native=await nativeList('characters',ownerId);
- const characters=(await logicalClient.list(ownerId)).map(rememberLogical);
- if(new Set([...characters,...native].map(row=>row.id)).size!==characters.length+native.length)
+  const characters=(await logicalClient.list(ownerId)).map(rememberLogical);
+  const custody=(await json('/vtt/catalog/claimed-custody')).characters;
+  if(!Array.isArray(custody))throw Error('Elenco precompilati richiesti non valido');
+  const retained=custody.map(rememberLogical);
+  if(new Set([...characters,...native,...retained].map(row=>row.id)).size!==characters.length+native.length+retained.length)
   throw Error('Identità personaggio ambigua');
- return [...characters,...native];
+  return [...characters,...native,...retained];
+}
+export async function reclaimCharacter(id:string){
+ const source=observed('characters',id);
+ if(source.catalogCustodian!==true||source.ownerId!==actor())throw Error('Recupero non autorizzato');
+ const result=await json(`/vtt/catalog/claimed-custody/${id}/reclaim`,'POST',{revision:source.revision});
+ return rememberLogical(result.character);
+}
+export function isPersonalCharacterMediaEnabled(id:string){
+ try{actor();}catch{return false;}
+ const row=entries.get(id);
+ return row?.storage==='logical'&&row?.logicalOwnerId===actorId&&
+  row?.personalMedia!==undefined&&row?.status==='active';
 }
 export async function saveCharacter(_campaignId:string|null,character:any,ownerId:string,ruleset?:string){
  if(ownerId!==actor())throw Error('Proprietario catalogo non coerente');
@@ -88,14 +115,19 @@ export async function saveCharacter(_campaignId:string|null,character:any,ownerI
  const source=entries.get(character.id);
  if(source?.status==='archived')throw Error('Personaggio archiviato: nessuna modifica eseguita.');
  if(source?.storage==='native')return saveNative('characters',character,ruleset);
- const body={name:character.name,ruleset:source?source.ruleset:ruleset??character.ruleset,sheetData:catalogData(character)};
- const saved=source?await logicalClient.save(ownerId,source.id,{...body,revision:source.revision}):
-  await logicalClient.create(ownerId,body);
+  const body={name:character.name,ruleset:source?source.ruleset:ruleset??character.ruleset,sheetData:catalogData(character)};
+  const draftMedia=wizardMediaPayload(character,source?.personalMedia??{});
+  const saved=draftMedia?
+   await logicalClient.saveWizard(ownerId,source?.id??null,{...body,...draftMedia,...(source?{revision:source.revision}:{})}):
+   source?await logicalClient.save(ownerId,source.id,{...body,revision:source.revision}):
+    await logicalClient.create(ownerId,body);
  return rememberLogical(saved);
 }
 export async function deleteCharacter(id:string){
- const ownerId=actor(),source=observed('characters',id);
- if(source.storage==='native')return archiveNative('characters',id);
+  const ownerId=actor(),source=observed('characters',id);
+  if(source.originalOwnerId&&source.originalOwnerId!==ownerId&&source.claimableOrigin)
+   throw Error('Un personaggio richiesto va restituito con «Rilascia al GM», non eliminato.');
+  if(source.storage==='native')return archiveNative('characters',id);
  const archived=await logicalClient.archive(ownerId,id,source.revision);
  if(actor()!==ownerId)throw Error('Sessione catalogo cambiata');
  entries.set(id,{...archived,kind:'characters',storage:'logical'});
@@ -109,7 +141,10 @@ export async function assignCharacterToCampaign(id:string,_base:string,_token:st
  return {campaignId:result.assignment.campaignId};
 }
 export async function unassignCharacterFromCampaign(id:string,base:string,token:string){
- await assignCharacterToCampaign(id,base,token,{campaignId:null});
+  const source=observed('characters',id);
+  if(source.originalOwnerId&&source.originalOwnerId!==actor()&&source.claimableOrigin)
+   throw Error('Un personaggio richiesto va restituito con «Rilascia al GM», non rimosso dalla campagna.');
+  await assignCharacterToCampaign(id,base,token,{campaignId:null});
 }
 export async function duplicateCharacter(id:string,ownerId:string){
  if(ownerId!==actor())throw Error('Proprietario catalogo non coerente');
@@ -133,7 +168,15 @@ export async function loadAvailableCharactersInCampaigns(campaignIds:string[]){
  for(const id of new Set(campaignIds)){
   const page=await json('/vtt/player-character-claims?campaignId='+encodeURIComponent(id));
   if(!Array.isArray(page.characters))throw Error('Elenco personaggi richiedibili non valido');
-  for(const row of page.characters)result.push({...row.sheetData,...row,ownerProfileId:row.ownerId});
+   const cards=await Promise.all(page.characters.map(async(row:any)=>{
+    // Claimable character sheets intentionally omit binary media. Read each
+    // portrait through its authorized endpoint instead of relying on legacy
+    // sheetData URLs (which are deliberately not persisted).
+    const portrait=row.hasPortrait===true?await readCharacterPortrait(fetch,id,row.id):null;
+    return {...row.sheetData,...row,ownerProfileId:row.ownerId,
+     portraitImageUrl:portrait??undefined,portraitSourceImageUrl:undefined};
+   }));
+   result.push(...cards);
  }
  return result;
 }
@@ -145,7 +188,8 @@ export async function releaseCharacter(id:string){
  actor();await json(`/vtt/player-characters/${id}/release`,'POST');
 }
 export function isLastActiveCharacterForOwner<T extends {id:string;ownerProfileId?:string|null}>(
- campaignCharacters:T[],characterId:string,ownerId:string|null|undefined){
+  campaignCharacters:T[],characterId:string,ownerId:string|null|undefined){
+ if((campaignCharacters.find(row=>row.id===characterId) as (T&{_arubaPersonalAttachment?:boolean})|undefined)?._arubaPersonalAttachment)return false;
  return !!ownerId&&!campaignCharacters.some(row=>row.id!==characterId&&row.ownerProfileId===ownerId);
 }
 export const loadNPCsByOwner=(ownerId:string)=>nativeList('npcs',ownerId);

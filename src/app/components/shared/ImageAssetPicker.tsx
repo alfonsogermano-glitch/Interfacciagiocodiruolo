@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Images, Loader2, X } from 'lucide-react';
+import { ImagesIcon as Images, CircleNotchIcon as Loader2, XIcon as X } from '@phosphor-icons/react';
 import { SourceCroppedImage } from './SourceCroppedImage';
 import type { CropAreaPercent } from './SourceCroppedImage';
 import {

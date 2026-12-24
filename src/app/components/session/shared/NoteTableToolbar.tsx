@@ -2,17 +2,17 @@ import { useCallback, useEffect, useState, type ReactNode, type RefObject } from
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import {
-  BetweenHorizontalEnd,
-  BetweenHorizontalStart,
-  BetweenVerticalEnd,
-  BetweenVerticalStart,
-  Eye,
-  EyeOff,
-  PanelLeft,
-  PanelTop,
-  Trash2,
-} from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+  RowsPlusBottomIcon as BetweenHorizontalEnd,
+  RowsPlusTopIcon as BetweenHorizontalStart,
+  ColumnsPlusRightIcon as BetweenVerticalEnd,
+  ColumnsPlusLeftIcon as BetweenVerticalStart,
+  EyeIcon as Eye,
+  EyeSlashIcon as EyeOff,
+  SidebarIcon as PanelLeft,
+  LayoutIcon as PanelTop,
+  TrashIcon as Trash2,
+  CopyIcon as Copy,
+} from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { usePortalContainer } from '../../ui/portal-container';
 import { findActiveTable, type ActiveNoteTable } from './tiptapNoteTable';

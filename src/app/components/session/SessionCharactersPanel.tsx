@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, FolderPlus, X } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
-import { UserMinus, UserX, Eye, EyeOff, Search, Trash2 } from 'lucide-react';
+import { CircleNotchIcon as Loader2, FolderPlusIcon as FolderPlus, XIcon as X } from '@phosphor-icons/react';
+import { CopyIcon as Copy } from '@phosphor-icons/react';
+import { UserMinusIcon as UserMinus, UserCircleMinusIcon as UserX, EyeIcon as Eye, EyeSlashIcon as EyeOff, MagnifyingGlassIcon as Search, TrashIcon as Trash2 } from '@phosphor-icons/react';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { SectionHeader } from './shared/SectionHeader';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';

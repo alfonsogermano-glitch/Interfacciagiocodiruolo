@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreVertical, Plus, Pencil, EyeOff, Eye, Trash2, Lock, AlertTriangle } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+import { DotsThreeVerticalIcon as MoreVertical, PlusIcon as Plus, PencilIcon as Pencil, EyeSlashIcon as EyeOff, EyeIcon as Eye, TrashIcon as Trash2, LockIcon as Lock, WarningIcon as AlertTriangle, CopyIcon as Copy } from '@phosphor-icons/react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { usePortalContainer } from '../../ui/portal-container';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { NoteUndoButton } from './NoteUndoButton';
 import { useScopedNoteEditor } from './noteUndoScope';
+import { EntityKebabMenu } from './EntityKebabMenu';
 import type { UseEntityTabsResult } from './useEntityTabs';
 
 interface EntityTabBarProps {
   canEdit: boolean;
-  tabs: UseEntityTabsResult;
+  tabs: UseEntityTabsResult & {error?: string | null; retryFailedWrites?: () => void;
+    exportConflictedDraft?: () => void; canToggleTabVisibility?: (id: string) => boolean};
   /** Icone di stato per tab base, per id (es. "origins": lucchetto quando il
    *  personaggio è già in una campagna, punto esclamativo quando manca un
    *  campo obbligatorio). Le due icone coesistono se entrambe vere. */
@@ -39,6 +40,8 @@ interface EntityTabBarProps {
    *  di una nota (NoteSubTabs.tsx) passano "Sposta nel cestino", stesso
    *  principio di deleteConfirmMessage sopra. */
   deleteMenuLabel?: string;
+  /** Note subtabs share the exact menu presentation of their parent Note. */
+  sharedNoteMenu?: boolean;
 }
 
 export function EntityTabBar({
@@ -50,6 +53,7 @@ export function EntityTabBar({
   deleteConfirmTitle = 'Eliminare questa tab?',
   deleteConfirmLabel = 'Elimina',
   deleteMenuLabel = 'Elimina',
+  sharedNoteMenu = false,
 }: EntityTabBarProps) {
   const portalContainer = usePortalContainer();
   // Il menu ⋮ e' portato fuori dal DOM locale con position:fixed alle
@@ -120,6 +124,17 @@ export function EntityTabBar({
 
   return (
     <>
+      {tabs.error && <div role="alert" className="mb-3 text-sm text-[var(--dash-danger-text)]">
+        <p>{tabs.error}</p>
+        {tabs.exportConflictedDraft && <button type="button" onClick={tabs.exportConflictedDraft}
+          className="mt-1 rounded-md border border-[var(--dash-border)] px-3 py-1">
+          Scarica bozza prima di ricaricare
+        </button>}
+        {tabs.retryFailedWrites && <button type="button" onClick={tabs.retryFailedWrites}
+          className="mt-1 rounded-md border border-[var(--dash-border)] px-3 py-1">
+          Riprova operazione tab
+        </button>}
+      </div>}
       {/* La barra riserva (pr-10 = 32px dell'Annulla + 8px di gap) lo slot
           a fine della PRIMA riga e l'Annulla lo occupa in absolute: e'
           quindi un punto di riferimento fisso per l'utente e non wrappa
@@ -127,6 +142,8 @@ export function EntityTabBar({
           c'e' davvero un editor (la barra su una tab base non ha Annulla). */}
       <div
         ref={tabsContainerRef}
+        data-entity-tab-bar="true"
+        style={{ position: 'relative', width: '100%', paddingRight: canEdit && scopeEditor ? 40 : undefined }}
         className={`mb-4 flex flex-wrap items-center gap-2 border-b border-[var(--dash-border-soft)] pb-3 relative ${
           canEdit && scopeEditor ? 'pr-10 ' : ''
         }${draggedTabId ? 'pointer-events-none select-none' : ''}`}
@@ -182,12 +199,29 @@ export function EntityTabBar({
                     dall'overflow-hidden del contenitore di EntityDetailView. */}
                 {tab.isCustom && canEdit && renamingTabId !== tab.id && (
                   <div className="absolute right-1 top-1/2 -translate-y-1/2">
-                    <button
+                    {sharedNoteMenu ? <EntityKebabMenu
+                      colors={{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'}}
+                      buttonClassName="flex h-6 w-6 items-center justify-center rounded text-[var(--dash-text-strong)]"
+                      onOpen={() => tabs.setCurrentTab(tab.id)}
+                      items={[
+                        {key:'rename',icon:<Pencil className="h-4 w-4" />,label:'Rinomina',
+                          onClick:()=>{setRenamingTabId(tab.id);setRenameDraft(tab.label);}},
+                        ...(tabs.canToggleTabVisibility?.(tab.id) !== false ? [{
+                          key:'visibility',icon:tab.hidden?<Eye className="h-4 w-4" />:<EyeOff className="h-4 w-4" />,
+                          label:tab.hidden?'Mostra':'Nascondi',onClick:()=>handleToggleHideCustomTab(tab.id),
+                        }] : []),
+                        {key:'duplicate',icon:<Copy className="h-4 w-4" />,label:'Duplica',
+                          onClick:()=>{void handleDuplicateCustomTab(tab.id);}},
+                        {key:'delete',icon:<Trash2 className="h-4 w-4" />,label:deleteMenuLabel,danger:true,
+                          onClick:()=>setConfirmDeleteTabId(tab.id)},
+                      ]}
+                    /> : <button
                       data-no-drag
                       data-menu-dots="true"
                       aria-expanded={openMenuTabId === tab.id}
                       onClick={(e) => {
                         e.stopPropagation();
+                        tabs.setCurrentTab(tab.id);
                         const rect = e.currentTarget.getBoundingClientRect();
                         setMenuAnchorRect({ top: rect.bottom, right: window.innerWidth - rect.right });
                         setOpenMenuTabId(prev => (prev === tab.id ? null : tab.id));
@@ -195,7 +229,7 @@ export function EntityTabBar({
                       className="cursor-default rounded p-0.5 text-[var(--dash-text-strong)] transition-colors"
                     >
                       <MoreVertical className="h-3.5 w-3.5" />
-                    </button>
+                    </button>}
                   </div>
                 )}
               </div>
@@ -234,7 +268,7 @@ export function EntityTabBar({
         {canEdit && <NoteUndoButton />}
       </div>
 
-      {openMenuTabId && menuAnchorRect && (() => {
+      {!sharedNoteMenu && openMenuTabId && menuAnchorRect && (() => {
         const openTab = orderedTabs.find(t => t.id === openMenuTabId);
         if (!openTab) return null;
         return createPortal(
@@ -253,7 +287,7 @@ export function EntityTabBar({
             >
               <Pencil className="h-3.5 w-3.5" /> Rinomina
             </button>
-            <button
+            {tabs.canToggleTabVisibility?.(openTab.id) !== false && <button
               onClick={() => {
                 handleToggleHideCustomTab(openTab.id);
                 setOpenMenuTabId(null);
@@ -265,7 +299,7 @@ export function EntityTabBar({
               ) : (
                 <><EyeOff className="h-3.5 w-3.5" /> Nascondi</>
               )}
-            </button>
+            </button>}
             <button
               onClick={() => {
                 handleDuplicateCustomTab(openTab.id);

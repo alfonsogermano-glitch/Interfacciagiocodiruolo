@@ -40,12 +40,14 @@ test('size, mime and ids reject before any binary transmission',async()=>{
 });
 test('portrait capability checks explicit dependencies and the original cropper retains legacy transport by default',()=>{
  const source=readFileSync(new URL('../../../src/app/components/shared/ImageCropCore.tsx',import.meta.url),'utf8');
- assert.match(source,/uploadCropped \? await uploadCropped\(blob\) : await uploadContentAsset/);
+ assert.match(source,/uploadCropped \? await uploadCropped\(blob,[\s\S]*?: await uploadContentAsset/);
  assert.match(source,/selectedFile && preserveSource && !uploadSource && !uploadCropped/);
  assert.match(source,/selectedFile && preserveSource && uploadSource/);
  const panel=readFileSync(new URL('../src/ArubaCharacterDetailPanel.tsx',import.meta.url),'utf8');
  const editor=readFileSync(new URL('../src/ArubaCharacterImageEditor.tsx',import.meta.url),'utf8');
- assert.match(panel,/arubaPortraitEditor=\{visualAssetsEnabled\?/);
+ assert.match(panel,/arubaPortraitEditor=\{draft\.personalOwnerId\?/);
+ assert.match(panel,/Modifica|Foto e scheda sono gestite dal proprietario/);
+ assert.match(panel,/:visualAssetsEnabled\?/);
  assert.match(panel,/<ArubaCharacterImageEditor/);
  assert.match(editor,/<ArubaGMCharacterPortrait/);
  assert.doesNotMatch(panel,/section==='immagine'/);

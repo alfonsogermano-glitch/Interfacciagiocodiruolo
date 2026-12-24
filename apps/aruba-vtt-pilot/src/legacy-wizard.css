@@ -1,12 +1,18 @@
 /* Original widgets require Tailwind theme variables, especially --spacing.
    Without theme their padding, height, width and gaps collapse. Do not
    import preflight: the pilot has its own site-wide CSS reset. */
-@import "tailwindcss/theme";
-@import "tailwindcss/utilities" source(none);
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities) source(none);
 @source "../../../src/app/components/gm/CharacterCreationWizard.tsx";
-/* This unlayered utility bundle also emits grid-cols-1. Include the new
-   campaign home's responsive variant so it cannot override its md grid. */
+@source "../../../src/app/layout";
+@source "../../../src/app/components";
+/* Keep utility bundles in the SAME cascade layer. An unlayered fallback
+   pointer-events-none/opacity-0 otherwise overrides Notes hover variants,
+   making visible Archive cell menus impossible to click. */
 @source "./ArubaCampaignHome.tsx";
+@source "./ArubaCampaignInvites.tsx";
+@source "./ArubaOriginalChapterManager.tsx";
+@source "./ArubaOriginalChapterScenesEditor.tsx";
 /* Specific palette variables of the already-approved black/gold Hollowgate. */
 .aruba-original-wizard{
  --dash-bg:#0e1214;--dash-panel:#181c1c;--dash-surface:#30291d;

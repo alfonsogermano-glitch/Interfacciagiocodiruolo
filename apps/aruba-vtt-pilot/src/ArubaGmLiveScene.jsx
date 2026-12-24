@@ -5,6 +5,9 @@ import {createVerifiedPlayerCampaignChannelBinding} from './ArubaVerifiedPlayerC
 import {createArubaVerifiedGmMapDispatch} from './ArubaVerifiedGmMapDispatch.mjs';
 import {getGmWorkspaceRuntime} from './ArubaGmWorkspaceRuntime.mjs';
 import {projectOriginalMapForPlayer} from './ArubaOriginalMapRevisionProjection.mjs';
+import {createArubaLiveRetry} from './ArubaLiveConnectionRetry.mjs';
+
+const PERMANENT_LIVE_ERROR=/accesso alla campagna non valido|Credenziali TURN scadute o non valide|Nessun relay TURN disponibile|Invalid TURN|Invalid ICE|Configurazione ICE/;
 
 // Shared non-map traffic is safe to relay without inspecting private map state.
 // Map requests remain denied until SessionWorkspace supplies its current-state
@@ -23,11 +26,12 @@ function visibleSceneEvent(campaignId,event,payload){
 }
 
 /** Explicit membership-scoped opt-in using the verified WSS/WebRTC client. */
-export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChannelReady=()=>{}}){
+export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChannelReady=()=>{},onHostDisconnected=()=>{},onConnectFailed=()=>{}}){
  const session=useRef(null);
  const [state,setState]=useState('idle');
  const [error,setError]=useState('');
- const generation=useRef(0);
+  const generation=useRef(0);
+  const playerWasConnected=useRef(false);
  const membership=bootstrap.campaignMemberships?.find(member=>member.userId===bootstrap.id&&member.campaignId===campaign.id);
  const expectedRole=campaign.ownerId===bootstrap.id?'gm':'player';
  const authorized=membership?.role===expectedRole;
@@ -36,8 +40,9 @@ export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChann
   generation.current++;
   session.current?.close();session.current=null;onChannelReady(false);
  },[campaign.id]);
- function stop(){
-  generation.current++;
+  function stop(){
+   generation.current++;
+   playerWasConnected.current=false;
   const previous=session.current;session.current=null;
    previous?.close();onChannelReady(false);setState('idle');setError('');
  }
@@ -48,20 +53,58 @@ export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChann
   const attempt=++generation.current;
    setError('');
    try{
-    let binding=null;
+    let binding=null,transport=null,signalingReady=false,open=true;
     const reportError=value=>{if(generation.current===attempt){setError(value instanceof Error?value.message:'Connessione non disponibile');}};
+    const isCurrent=()=>open&&generation.current===attempt&&transport!==null&&session.current===transport;
+    const retryPolicy=createArubaLiveRetry({connect:()=>connectOnce(),onExhausted:()=>{
+     if(!isCurrent())return;
+     setState('disconnected');onChannelReady(false);
+     if(expectedRole==='player')onConnectFailed();
+     reportError(new Error(expectedRole==='player'
+      ?`Nessuna sessione del GM nella campagna «${campaign.name}». Verifica che il GM abbia avviato la sessione nella stessa campagna, poi riprova.`
+      :'Connessione alla sessione non riuscita. Verifica la rete e riprova.'));
+    }});
+    function closeTransport(){open=false;retryPolicy.cancel();client.disconnect();binding?.close();binding=null;}
+    function connectOnce(){
+     if(!isCurrent())return;
+     signalingReady=false;setState('connecting');
+     void client.connectWithTurn(window.fetch.bind(window)).catch(error=>{
+      if(!isCurrent())return;
+      if(error instanceof Error&&PERMANENT_LIVE_ERROR.test(error.message)){
+       transport.close();if(session.current===transport)session.current=null;
+       onChannelReady(false);setState('idle');reportError(error);
+       if(expectedRole==='player')onConnectFailed();return;
+      }
+      retryPolicy.schedule();
+     });
+    }
     const client=createArubaWebRtcSignalingClient({campaignId:campaign.id,
      role:expectedRole==='gm'?'host':'player',origin:window.location.origin,
      WebSocketCtor:window.WebSocket,PeerConnectionCtor:window.RTCPeerConnection,
-     onState:event=>{if(generation.current===attempt){setState(event.state);
-      if(['disconnected','connection-error'].includes(event.state)||(expectedRole==='player'&&['peer-left','peer-failed'].includes(event.state)))onChannelReady(false);
-     }},onError:reportError,
+      onState:event=>{if(open&&generation.current===attempt){setState(event.state);
+       if(event.state==='ready'){signalingReady=true;retryPolicy.reset();setError('');}
+       if(expectedRole==='player'&&event.state==='peer-connected')playerWasConnected.current=true;
+       if(['disconnected','connection-error'].includes(event.state)||(expectedRole==='player'&&['peer-left','peer-failed'].includes(event.state)))onChannelReady(false);
+       if(expectedRole==='player'&&playerWasConnected.current&&
+        ['peer-left','peer-failed','disconnected'].includes(event.state)){
+        retryPolicy.cancel();
+        playerWasConnected.current=false;
+        onHostDisconnected();
+        return;
+       }
+       if(event.state==='disconnected'){
+        if(expectedRole==='player'&&signalingReady){
+         // The room was joined and then closed before WebRTC attached: the GM left.
+         retryPolicy.cancel();playerWasConnected.current=false;onHostDisconnected();
+        }else retryPolicy.schedule();
+       }
+      }},onError:reportError,
      onVerifiedPeer:proof=>binding?.onVerifiedPeer(proof),
      onPeerRevoked:proof=>{binding?.onPeerRevoked(proof);onChannelReady(expectedRole==='gm'&&binding?.attachedCount>0);},
      onDataChannel:({peerId,channel})=>{
       if(generation.current!==attempt){channel.close();return;}
       if(expectedRole==='gm'){
-       if(!binding?.attachChannel(peerId,channel)){channel.close();return;}onChannelReady(true);
+       if(!binding?.attachChannel(peerId,channel)){channel.close();return;}onChannelReady(true);retryPolicy.reset();
        const current=getGmWorkspaceRuntime(campaign.id)?.getCurrentMapContext();
        if(current?.state)try{
         const projected=projectOriginalMapForPlayer(current.state);
@@ -73,7 +116,7 @@ export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChann
       try{binding=createVerifiedPlayerCampaignChannelBinding({campaignId:campaign.id,
        userId:bootstrap.id,ownerId:campaign.ownerId,channel,onError:reportError,onClosed:()=>onChannelReady(false)});}
       catch(error){channel.close();reportError(error);}
-      if(binding)onChannelReady(true);
+      if(binding){retryPolicy.reset();onChannelReady(true);}
      },
     });
     if(expectedRole==='gm'){
@@ -98,13 +141,9 @@ export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChann
       :mapDispatcher()?.receiveFromPlayer(message)===true,
     });
     }
-    const transport={close(){client.disconnect();binding?.close();binding=null;}};
+    transport={close(){closeTransport();}};
     session.current=transport;setState('connecting');
-    void client.connectWithTurn(window.fetch.bind(window)).catch(error=>{
-     if(generation.current!==attempt)return;
-     transport.close();if(session.current===transport)session.current=null;
-     onChannelReady(false);setState('idle');reportError(error);
-    });
+    connectOnce();
    }catch(e){if(generation.current===attempt){setError(e instanceof Error?e.message:'Connessione non disponibile');setState('idle');}}
  }
  useEffect(()=>{
@@ -114,7 +153,7 @@ export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChann
   if(!visible)return null;
   return <section className="selected-campaign" aria-label={`Sessione multiplayer ${roleLabel}`}>
    <div className="overline">CONNESSIONE MULTIPLAYER · {roleLabel}</div>
-   <p className="muted">Canale multiplayer autorizzato. Le azioni mappa restano bloccate finché il workspace originale non è collegato.</p>
+   <p className="muted">Campagna «{campaign.name}» · Canale multiplayer autorizzato. Le azioni mappa restano bloccate finché il workspace originale non è collegato.</p>
   <p role="status">Stato: {state}</p>
   {error&&<p className="error" role="alert">{error}</p>}
    {active===undefined&&(session.current?<button type="button" onClick={stop}>Chiudi connessione</button>:

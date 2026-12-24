@@ -1,6 +1,6 @@
 import { useRef, type DragEvent, type PointerEvent } from 'react';
-import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+import { DotsThreeVerticalIcon as MoreVertical, PencilIcon as Pencil, TrashIcon as Trash2 } from '@phosphor-icons/react';
+import { CopyIcon as Copy } from '@phosphor-icons/react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../ui/dropdown-menu';
 import { CustomDieLibraryIcon } from './CustomDieLibraryIcon';
 import type { SavedCustomDie } from './diceTypes.ts';

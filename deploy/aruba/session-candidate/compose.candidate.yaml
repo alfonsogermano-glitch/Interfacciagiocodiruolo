@@ -1,0 +1,140 @@
+# Isolated Session candidate on Aruba.
+#
+# This project owns its PostgreSQL clone, API and loopback-only edge. It never
+# joins the public gateway, the production API or the active staging project.
+# The staging database is only read with pg_dump by apply-candidate.sh; the
+# shared staging certificate volume is mounted read-only.
+#
+# Manual-only: restart is "no" so a host reboot never brings the candidate up
+# silently. Use the scripts in ./scripts instead of running compose directly.
+name: hollowgate-session-candidate
+
+services:
+  postgres:
+    image: postgres:17
+    restart: "no"
+    environment:
+      POSTGRES_USER: hollowgate
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_owner_password
+    secrets:
+      - postgres_owner_password
+      # Read only by the root psql client that sets the API login password;
+      # the postgres server process runs as another user and cannot read it.
+      - candidate_db_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hollowgate -d hollowgate_auth_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: ./api
+    image: hollowgate-session-candidate-api:local
+    restart: "no"
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    env_file:
+      - ./candidate-flags.env
+    environment:
+      PORT: "3000"
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: hollowgate_auth_staging_app
+      PGDATABASE: hollowgate_auth_test
+      POSTGRES_PASSWORD_FILE: /run/secrets/candidate_db_password
+      AUTH_RATE_LIMIT_KEY_FILE: /run/secrets/auth_rate_limit_key
+      GOOGLE_OAUTH_CLIENT_ID: ${HG_STAGING_GOOGLE_CLIENT_ID:?Set the staging Google OAuth client ID}
+      DISCORD_OAUTH_CLIENT_ID: ${HG_STAGING_DISCORD_CLIENT_ID:?Set the staging Discord OAuth client ID}
+      GOOGLE_OAUTH_CLIENT_SECRET_FILE: /run/secrets/staging_google_oauth_secret
+      DISCORD_OAUTH_CLIENT_SECRET_FILE: /run/secrets/staging_discord_oauth_secret
+      RESEND_API_KEY_FILE: /run/secrets/resend_api_key
+    secrets:
+      - candidate_db_password
+      - auth_rate_limit_key
+      - staging_google_oauth_secret
+      - staging_discord_oauth_secret
+      - resend_api_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      edge:
+        aliases:
+          - aruba-auth-staging
+      db: {}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  edge:
+    image: caddy:2.10.2-alpine
+    restart: "no"
+    ports:
+      - "127.0.0.1:${HG_CANDIDATE_EDGE_PORT:-8543}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./auth-web:/srv/auth-preview:ro
+      - ./vtt:/srv/vtt-pilot:ro
+      - shared_staging_certs:/origin-cert:ro
+    secrets:
+      - auth_trial_hash
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - edge
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only: true
+    tmpfs:
+      - /data:rw,noexec,nosuid,size=8m
+      - /config:rw,noexec,nosuid,size=1m
+      - /tmp:rw,noexec,nosuid,size=8m
+
+secrets:
+  postgres_owner_password:
+    file: ${HG_CANDIDATE_SECRETS_DIR:-./secrets}/postgres_owner_password
+  candidate_db_password:
+    file: ${HG_CANDIDATE_SECRETS_DIR:-./secrets}/candidate_db_password
+  auth_rate_limit_key:
+    file: ${HG_CANDIDATE_SECRETS_DIR:-./secrets}/auth_rate_limit_key
+  auth_trial_hash:
+    file: ${HG_STAGING_CONFIG_DIR:-/opt/hollowgate/config}/auth_trial_hash
+  staging_google_oauth_secret:
+    file: ${HG_STAGING_CONFIG_DIR:-/opt/hollowgate/config}/staging_google_oauth_secret
+  staging_discord_oauth_secret:
+    file: ${HG_STAGING_CONFIG_DIR:-/opt/hollowgate/config}/staging_discord_oauth_secret
+  resend_api_key:
+    file: ${HG_STAGING_CONFIG_DIR:-/opt/hollowgate/config}/resend_api_key
+
+volumes:
+  postgres_data:
+    name: hollowgate-session-candidate-postgres
+  shared_staging_certs:
+    external: true
+    name: hollowgate-staging-edge_caddy_data
+
+networks:
+  edge:
+    name: hollowgate-session-candidate-edge
+  db:
+    name: hollowgate-session-candidate-db
+    internal: true

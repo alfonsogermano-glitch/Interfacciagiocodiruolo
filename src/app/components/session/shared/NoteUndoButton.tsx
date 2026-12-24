@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Undo2 } from 'lucide-react';
+import { ArrowCounterClockwiseIcon as Undo2 } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { useScopedNoteEditor } from './noteUndoScope';
 
@@ -36,6 +36,8 @@ export function NoteUndoButton() {
 
   const disabled = !canUndo;
   return (
+    <div data-note-undo-slot="true"
+      style={{ position: 'absolute', right: 0, top: 0, width: 32, height: 32, display: 'flex' }}>
     <Tooltip>
       <TooltipTrigger asChild>
         <button
@@ -45,12 +47,14 @@ export function NoteUndoButton() {
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.chain().focus().undo().run()}
-          className={`absolute right-0 top-0 flex h-8 w-8 items-center justify-center rounded-md border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-muted)] shadow-sm transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text-strong)] ${disabled ? 'cursor-not-allowed opacity-35' : ''}`}
+          style={{ width: 32, height: 32 }}
+          className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-muted)] shadow-sm transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text-strong)] ${disabled ? 'cursor-not-allowed opacity-35' : ''}`}
         >
           <Undo2 className="h-3.5 w-3.5" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">Annulla</TooltipContent>
     </Tooltip>
+    </div>
   );
 }

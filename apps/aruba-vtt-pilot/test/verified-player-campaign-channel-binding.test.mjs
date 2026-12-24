@@ -19,6 +19,18 @@ test('player accepts a fresh revision epoch then closes on gaps or regression',(
  channel.receive({event:'active_scene_change',payload:{activeScene:{id:'b'},arubaMapRevision:14}});
  assert.equal(channel.readyState,'closed');assert.equal(local.ready,false);assert.deepEqual(states,[false,true,false]);local.close();
 });
+test('player binding retains the first verified active scene for a workspace mounted later',async()=>{
+ const channel=new Channel();
+ const binding=createVerifiedPlayerCampaignChannelBinding({campaignId:campaign,userId:user,ownerId:owner,channel});
+ channel.receive({event:'active_scene_change',payload:{activeScene:{id:'scene-initial'},arubaMapRevision:1}});
+ const seen=[];
+ const late=subscribeCampaignChannel(campaign,{onReady:()=>{},onBroadcast:{active_scene_change:message=>seen.push(message.payload)}});
+ await Promise.resolve();
+ assert.deepEqual(seen,[{activeScene:{id:'scene-initial'},arubaMapRevision:1}]);
+ channel.receive({event:'active_scene_change',payload:{activeScene:{id:'scene-live'},arubaMapRevision:2}});
+ assert.deepEqual(seen.map(message=>message.activeScene.id),['scene-initial','scene-live']);
+ binding.close();assert.equal(late.ready,false);late.close();
+});
 test('player binding rejects owner impersonation and unopened channels',()=>{
  assert.throws(()=>createVerifiedPlayerCampaignChannelBinding({campaignId:campaign,userId:owner,ownerId:owner,channel:new Channel()}),/Verified player/);
  const channel=new Channel();channel.readyState='connecting';assert.throws(()=>createVerifiedPlayerCampaignChannelBinding({campaignId:campaign,userId:user,ownerId:owner,channel}),/Verified player/);

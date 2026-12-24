@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent, type PointerEvent } from 'react';
-import { Dices, Eye, EyeOff, MoreVertical, Pencil, Shapes, Trash2 } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+import { DiceFiveIcon as Dices, EyeIcon as Eye, EyeSlashIcon as EyeOff, DotsThreeVerticalIcon as MoreVertical, PencilIcon as Pencil, ShapesIcon as Shapes, TrashIcon as Trash2 } from '@phosphor-icons/react';
+import { CopyIcon as Copy } from '@phosphor-icons/react';
 import {
   DropdownMenu,
   DropdownMenuContent,

@@ -5,24 +5,24 @@ import type { EditorView } from '@tiptap/pm/view';
 import { usePortalContainer } from '../../ui/portal-container';
 import { placeFloatingNoteUI } from './noteFloatingPosition';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  Clipboard,
-  Cog,
-  Dices,
-  Eye,
-  EyeOff,
-  Gauge,
-  MoreVertical,
-  Pencil,
-  Plus,
-  SquareCheckBig,
-  Trash2,
-  Type,
-} from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+  ArrowDownIcon as ArrowDown,
+  ArrowLeftIcon as ArrowLeft,
+  ArrowRightIcon as ArrowRight,
+  ArrowUpIcon as ArrowUp,
+  ClipboardIcon as Clipboard,
+  CopyIcon as Copy,
+  GearIcon as Cog,
+  DiceFiveIcon as Dices,
+  EyeIcon as Eye,
+  EyeSlashIcon as EyeOff,
+  SpeedometerIcon as Gauge,
+  DotsThreeVerticalIcon as MoreVertical,
+  PencilIcon as Pencil,
+  PlusIcon as Plus,
+  CheckSquareIcon as SquareCheckBig,
+  TrashIcon as Trash2,
+  TextTIcon as Type,
+} from '@phosphor-icons/react';
 import { DiceNumericStepper } from '../dice/DiceNumericStepper';
 import {
   ARCHIVIO_CELL_MIN_WIDTH,

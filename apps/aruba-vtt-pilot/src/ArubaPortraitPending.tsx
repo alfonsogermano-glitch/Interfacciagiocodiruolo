@@ -1,4 +1,4 @@
-import {UserRound} from 'lucide-react';
+import {UserIcon as UserRound} from '@phosphor-icons/react';
 import type {ReactNode} from 'react';
 /** The original EntityCard layout is reused unchanged. Only its
  * Supabase-dependent draggable image/token renderer is deferred. */

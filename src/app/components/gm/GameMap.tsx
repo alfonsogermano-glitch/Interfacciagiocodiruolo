@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Map, MapPin, Plus, X } from 'lucide-react';
+import { MapTrifoldIcon as Map, MapPinIcon as MapPin, PlusIcon as Plus, XIcon as X } from '@phosphor-icons/react';
 import { generateUUID } from '../../../lib/uuid';
 import { useCampaignDocument } from '../shared/useCampaignDocument';
 

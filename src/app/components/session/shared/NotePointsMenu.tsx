@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { Ban, Clipboard, Eye, EyeOff, Gauge, Pencil, Trash2, Type } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+import { ProhibitIcon as Ban, ClipboardIcon as Clipboard, CopyIcon as Copy, EyeIcon as Eye, EyeSlashIcon as EyeOff, SpeedometerIcon as Gauge, PencilIcon as Pencil, TrashIcon as Trash2, TextTIcon as Type } from '@phosphor-icons/react';
 import { usePortalContainer } from '../../ui/portal-container';
 import { placeFloatingNoteUI } from './noteFloatingPosition';
 import {

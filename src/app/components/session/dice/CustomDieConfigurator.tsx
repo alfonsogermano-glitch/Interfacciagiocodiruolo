@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { Save, Shapes, Type, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FloppyDiskIcon as Save, ShapesIcon as Shapes, TextTIcon as Type, XIcon as X } from '@phosphor-icons/react';
 import { ImageSun } from '../../IconeImmagine';
 import { toast } from 'sonner';
 import { NoteIconGrid, NoteIconGlyph } from '../shared/NoteIconGrid';
@@ -12,6 +12,7 @@ import { DiceNumericStepper } from './DiceNumericStepper';
 import { copyCustomDieFaceVisual, expectedCustomDieFaceCount, getCustomDieQuickRollMax, isCustomDieImageAssetUsed, MAX_CUSTOM_DIE_SIDES, MIN_CUSTOM_DIE_SIDES, normalizeCustomDieDefinitionMode, normalizeCustomDieFaceTextInput, validateCustomDieDefinition } from './diceCustomDie.ts';
 import { ensureCustomDieLibraryIconDefaults, toggleCustomDieLibraryIconFace } from './diceCustomDieLibraryIcon.ts';
 import { DICE_SKINS } from './diceSkins.ts';
+import { useDiceCapabilities } from './DiceCapabilitiesContext';
 import { MAX_DICE_TEXTURE_SCALE, MIN_DICE_TEXTURE_SCALE, normalizeDiceTextureScale } from './diceTextureScale.ts';
 import { removeDiceFaceAsset, uploadDiceFaceAsset } from '../../../../services/supabase/diceFaceAssetService';
 import type { CustomDieDefinitionMode, CustomDieFace, CustomDieFaceVisual, CustomDieResultMode, CustomDieSides, DiceSkinId, SavedCustomDie, StandardDieSides } from './diceTypes.ts';
@@ -33,7 +34,21 @@ export function CustomDieConfigurator({ campaignId, ownerProfileId, initial, onS
   onSave: (draft: { id: string; name: string; sides: CustomDieSides; quickRollQuantity: number; definitionMode: CustomDieDefinitionMode; resultDisplayMode: CustomDieResultMode; faces: CustomDieFace[]; bodyColor: string; symbolColor: string; skinId: DiceSkinId; effectsEnabled: boolean; textureScale: number }) => Promise<void>;
   onCancel: () => void;
 }) {
+  const capabilities = useDiceCapabilities();
   const pendingAssets = useRef(new Set<string>());
+  const pendingReleases = useRef(new Map<string,Set<()=>Promise<void>>>());
+  const active = useRef(true);
+  const uploads = useRef(0);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      // Native callbacks release only leases, never saved/shared bytes.
+      for (const releases of pendingReleases.current.values())
+        for (const release of releases) void release().catch(console.error);
+      pendingReleases.current.clear();
+    };
+  }, []);
   const [id] = useState(() => initial?.id ?? crypto.randomUUID());
   const [name, setName] = useState(initial?.name ?? 'Nuovo dado Custom');
   const [sides, setSides] = useState<CustomDieSides>(initial?.sides ?? 6);
@@ -57,8 +72,44 @@ export function CustomDieConfigurator({ campaignId, ownerProfileId, initial, onS
   const hasImageFaces = faces.some((face) => face.visual.kind === 'image');
   const appearance = { bodyColor, symbolColor, skinId, effectsEnabled, textureScale };
 
-  const removePending = async (path: string) => { if (!pendingAssets.current.has(path)) return; pendingAssets.current.delete(path); try { await removeDiceFaceAsset(path); } catch (error) { console.error(error); } };
-  const cancel = () => { for (const path of pendingAssets.current) void removeDiceFaceAsset(path); pendingAssets.current.clear(); onCancel(); };
+  const removePending = async (path: string) => {
+    if (!pendingAssets.current.has(path)) return;
+    const releases = pendingReleases.current.get(path);
+    try {
+      if (releases) {
+        for (const release of [...releases]) { await release(); releases.delete(release); }
+        pendingReleases.current.delete(path);
+      } else await removeDiceFaceAsset(path);
+      pendingAssets.current.delete(path);
+    } catch (error) { console.error(error); }
+  };
+  const cancel = () => { active.current = false; for (const path of pendingAssets.current) void removePending(path); onCancel(); };
+  const uploadFace = async (pos: number, file: File) => {
+    if (!capabilities.library || !capabilities.faceImages) return;
+    const target = facesRef.current[pos];
+    uploads.current++;
+    setBusy(true);
+    try {
+      const uploaded = await uploadDiceFaceAsset({ campaignId, ownerProfileId, customDieId: id, file }) as {assetPath:string;publicUrl:string;release?:()=>Promise<void>};
+      if (!active.current || facesRef.current[pos] !== target) {
+        if (uploaded.release) await uploaded.release();
+        else await removeDiceFaceAsset(uploaded.assetPath);
+        return;
+      }
+      pendingAssets.current.add(uploaded.assetPath);
+      if (uploaded.release) {
+        const releases = pendingReleases.current.get(uploaded.assetPath) ?? new Set<()=>Promise<void>>();
+        releases.add(uploaded.release); pendingReleases.current.set(uploaded.assetPath,releases);
+      }
+      // Never put a lease/callback into persisted face definitions.
+      replaceFaceVisual(pos, { kind: 'image', assetPath:uploaded.assetPath, publicUrl:uploaded.publicUrl });
+      setIconFace(null);
+    } catch (error) {
+      if (active.current) {
+        console.error(error); toast.error(error instanceof Error ? error.message : 'Impossibile caricare l’immagine.');
+      }
+    } finally { uploads.current--; if (active.current) setBusy(uploads.current > 0); }
+  };
   const changeSides = (next: CustomDieSides, nextMode: CustomDieDefinitionMode) => { if (next === sides && nextMode === definitionMode) return true; const becomingNumeric = nextMode === 'numeric' && faces.some((face) => face.visual.kind === 'image' || (face.visual.kind === 'text' && face.visual.text.trim() !== '') || (face.visual.kind === 'icon' && face.visual.iconName !== 'Star') || (face.label ?? '') !== '' || face.numericValue != null || face.resultGroup != null); const changingFaceGeometry = nextMode === 'faces' && faces.some((face) => face.visual.kind === 'image'); if (becomingNumeric && !confirm('Passare a Numeri Standard rimuoverà le personalizzazioni delle facce. Continuare?')) return false; if (!becomingNumeric && changingFaceGeometry && !confirm('Cambiare geometria rimuoverà le immagini già assegnate alle facce. Continuare?')) return false; for (const face of faces) if (face.visual.kind === 'image') void removePending(face.visual.assetPath); const nextFaces = nextMode === 'numeric' ? [] : blankFaces(next); facesRef.current = nextFaces; setSides(next); setDefinitionMode(nextMode); if (nextMode === 'numeric') setResultDisplayMode('single'); setQuickRollQuantity((value) => Math.min(value, getCustomDieQuickRollMax({ sides: next, definitionMode: nextMode }))); setFaces(nextFaces); return true; };
   const changeCustomSides = (next: number) => { const normalized = Math.min(MAX_CUSTOM_DIE_SIDES, Math.max(MIN_CUSTOM_DIE_SIDES, Math.round(next))); changeSides(normalized, normalized > 20 ? 'numeric' : definitionMode); };
   const patchFace = (pos: number, patch: Partial<CustomDieFace>) => setFaces((current) => { const next = current.map((face, index) => index === pos ? { ...face, ...patch } : face); facesRef.current = next; return next; });
@@ -84,7 +135,7 @@ export function CustomDieConfigurator({ campaignId, ownerProfileId, initial, onS
       <div className="mb-2 flex items-center justify-between"><div className="flex min-w-0 items-center gap-1.5"><Tooltip><TooltipTrigger asChild><button type="button" role="radio" aria-checked={face.isLibraryIcon === true} aria-label={face.isLibraryIcon ? `Rimuovi ${faceLabel} come icona del dado Custom` : `Usa ${faceLabel} come icona del dado Custom`} data-custom-die-library-icon-radio onClick={() => toggleLibraryIconFace(pos)} className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${face.isLibraryIcon ? 'border-[var(--dash-accent)]' : 'border-[var(--dash-border)]'} hover:border-[var(--dash-accent)]`}>{face.isLibraryIcon && <span className="h-2 w-2 rounded-full bg-[var(--dash-accent)]" />}</button></TooltipTrigger><TooltipContent>{face.isLibraryIcon ? 'Rimuovi questa faccia come icona del dado Custom' : 'Usa questa faccia come icona del dado Custom nella libreria'}</TooltipContent></Tooltip><span className="truncate text-xs font-semibold text-[var(--dash-text-strong)]">{faceLabel}</span></div>
       <Tooltip><TooltipTrigger asChild><span draggable data-custom-die-face-drag-source onDragStart={(event) => { dragSourceFace.current = pos; setDragTargetFace(null); event.dataTransfer.effectAllowed = 'copy'; event.dataTransfer.setData('text/plain', String(pos)); }} onDragEnd={() => { dragSourceFace.current = null; setDragTargetFace(null); }} className="h-8 w-8 cursor-grab active:cursor-grabbing"><DiceSkinSurface appearance={appearance} className="flex h-full w-full items-center justify-center overflow-hidden rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)]"><span className="relative z-10 flex h-full w-full items-center justify-center" style={{ color: symbolColor }}>{face.visual.kind === 'icon' ? <NoteIconGlyph name={face.visual.iconName} className="h-5 w-5 drop-shadow-[0_0_2px_rgba(255,255,255,0.65)]" /> : face.visual.kind === 'text' ? <CustomDieTextFace text={face.visual.text} color={symbolColor} className="h-full w-full drop-shadow-[0_0_2px_rgba(255,255,255,0.65)]" /> : <img draggable={false} data-custom-die-image-preview data-custom-die-image-untinted src={face.visual.publicUrl} className="h-full w-full object-contain p-0.5 drop-shadow-[0_0_2px_rgba(255,255,255,0.65)]" />}</span></DiceSkinSurface></span></TooltipTrigger><TooltipContent>Trascina su un’altra faccia per copiare immagine, icona o testo</TooltipContent></Tooltip></div>
       <div className="flex gap-1"><Popover open={iconFace === pos} onOpenChange={(popoverOpen) => setIconFace(popoverOpen ? pos : null)}><Tooltip><TooltipTrigger asChild><span className="flex flex-1"><PopoverTrigger asChild><button type="button" aria-label="Scegli icona" className={faceVisualButtonClass(face.visual.kind === 'icon')}><Shapes className="h-4 w-4" /></button></PopoverTrigger></span></TooltipTrigger><TooltipContent>Scegli icona</TooltipContent></Tooltip><PopoverContent data-custom-die-icon-picker side="bottom" align="start" sideOffset={6} collisionPadding={12} className="z-[1300] max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto border-[var(--dash-border)] bg-[var(--dash-panel)] p-2 text-[var(--dash-text)] shadow-2xl"><NoteIconGrid selectedName={face.visual.kind === 'icon' ? face.visual.iconName : null} onChoose={(iconName) => { replaceFaceVisual(pos, { kind: 'icon', iconName }); setIconFace(null); }} /></PopoverContent></Popover>
-      <Tooltip><TooltipTrigger asChild><label aria-label="Carica immagine" className={`${faceVisualButtonClass(face.visual.kind === 'image')} cursor-pointer`}><ImageSun className="h-4 w-4" /><input data-custom-die-upload type="file" accept="image/*" className="hidden" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; setBusy(true); try { const uploaded = await uploadDiceFaceAsset({ campaignId, ownerProfileId, customDieId: id, file }); pendingAssets.current.add(uploaded.assetPath); replaceFaceVisual(pos, { kind: 'image', ...uploaded }); setIconFace(null); } catch (error) { console.error(error); toast.error(error instanceof Error ? error.message : 'Impossibile caricare l’immagine.'); } finally { setBusy(false); event.currentTarget.value = ''; } }} /></label></TooltipTrigger><TooltipContent>Carica immagine</TooltipContent></Tooltip>
+      <Tooltip><TooltipTrigger asChild><label aria-label="Carica immagine" aria-disabled={!capabilities.faceImages} className={`${faceVisualButtonClass(face.visual.kind === 'image')} ${capabilities.faceImages ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}><ImageSun className="h-4 w-4" /><input data-custom-die-upload type="file" accept="image/*" disabled={!capabilities.library || !capabilities.faceImages} className="hidden" onChange={async (event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) await uploadFace(pos,file); }} /></label></TooltipTrigger><TooltipContent>{capabilities.faceImages ? 'Carica immagine' : 'Immagini delle facce non abilitate'}</TooltipContent></Tooltip>
       <Tooltip><TooltipTrigger asChild><button type="button" aria-label="Inserisci testo" data-custom-die-text-select onClick={() => { setIconFace(null); replaceFaceVisual(pos, { kind: 'text', text: face.visual.kind === 'text' ? face.visual.text : '' }); }} className={faceVisualButtonClass(face.visual.kind === 'text')}><Type className="h-4 w-4" /></button></TooltipTrigger><TooltipContent>Inserisci testo</TooltipContent></Tooltip></div>
       {face.visual.kind === 'text' && <textarea data-custom-die-text-input rows={2} placeholder="Testo faccia" value={face.visual.text} onKeyDown={(event) => { if (event.key === 'Enter' && event.currentTarget.value.includes('\n')) event.preventDefault(); }} onChange={(event) => replaceFaceVisual(pos, { kind: 'text', text: normalizeCustomDieFaceTextInput(event.target.value) })} className="mt-2 block h-12 w-full resize-none rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)] px-2 py-1.5 text-center text-xs leading-4 text-[var(--dash-text)] [caret-color:auto]" />}
       <input placeholder="Etichetta" value={face.label ?? ''} onChange={(event) => patchFace(pos, { label: event.target.value })} className="mt-2 w-full rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)] px-2 py-1.5 text-xs text-[var(--dash-text)] [caret-color:auto]" />

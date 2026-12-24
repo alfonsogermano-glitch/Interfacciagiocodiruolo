@@ -13,12 +13,13 @@ import {ArubaSheetBoundary} from './ArubaSheetBoundary';
 import {withoutCharacterPortraitPresentation} from './character-portrait-presentation.mjs';
 
 type HscCharacter=Character & {player:string;notes:string};
-type Draft={id:string;campaignId:string;ownerId:string;name:string;status:'draft'|'active';sheetData:Record<string,unknown>};
+type Draft={id:string;campaignId:string;ownerId:string;name:string;status:'draft'|'active';sheetData:Record<string,unknown>;personalOwnerId?:string;personalOwnerDisplayName?:string;personalCoverUrl?:string};
 
-export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerDisplayName,notesEnabled,portraitsEnabled,visualAssetsEnabled,onClose,onChanged,onArchived,embedded=false,registerLeaveGuard}:{
+export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerDisplayName,notesEnabled,portraitsEnabled,visualAssetsEnabled,onClose,onChanged,onArchived,embedded=false,registerLeaveGuard,requestedAction,onActionConsumed}:{
  characterId:string;campaignId:string;ownerId:string;ownerDisplayName?:string;notesEnabled:boolean;portraitsEnabled:boolean;visualAssetsEnabled:boolean;
   onClose:()=>void;onChanged:(saved?:Draft)=>void;onArchived:()=>void;
   embedded?:boolean;registerLeaveGuard?:(guard:(()=>Promise<void>)|null)=>void;
+  requestedAction?:{action:'rename'|'visibility';requestId:number};onActionConsumed?:(id:number)=>void;
 }){
  const [draft,setDraft]=useState<Draft|null>(null);
  const [error,setError]=useState<string|null>(null);
@@ -27,7 +28,16 @@ export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerD
  const [closing,setClosing]=useState(false);
  const [closeError,setCloseError]=useState<string|null>(null);
  const [notesError,setNotesError]=useState<string|null>(null);
- const closeGuard=useRef<()=>Promise<void>>(async()=>{});
+  const closeGuard=useRef<()=>Promise<void>>(async()=>{});
+  const detailRoot=useRef<HTMLDivElement|null>(null);
+  const consumedAction=useRef<number|null>(null);
+  useEffect(()=>{
+   if(!requestedAction||loading||!draft||consumedAction.current===requestedAction.requestId)return;
+   consumedAction.current=requestedAction.requestId;
+   onActionConsumed?.(requestedAction.requestId);
+   const input=detailRoot.current?.querySelector<HTMLInputElement>('input[aria-label="Nome personaggio"]');
+   input?.focus();input?.select();
+  },[requestedAction,loading,draft]);
   const registerCloseGuard=useCallback((guard:()=>Promise<void>)=>{closeGuard.current=guard;},[]);
   useEffect(()=>{
    registerLeaveGuard?.(async()=>{
@@ -58,8 +68,8 @@ export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerD
   .finally(()=>{if(alive)setLoading(false);});
   return ()=>{alive=false;};
  },[characterId,campaignId,ownerId]);
-  if(embedded)return <ArubaNotesProvider enabled={notesEnabled} campaignId={campaignId} characterId={characterId}>
-   <div data-session-sheet-detail="pg" data-campaign-id={campaignId} data-entity-id={characterId}>
+   if(embedded)return <ArubaNotesProvider enabled={notesEnabled&&!draft?.personalOwnerId} campaignId={campaignId} characterId={characterId}>
+    <div ref={detailRoot} data-session-sheet-detail="pg" data-campaign-id={campaignId} data-entity-id={characterId}>
     {notesError&&<p className="error" role="alert">Note non salvate: {notesError}</p>}
      {loading?<p role="status">Caricamento della scheda…</p>:
      error?<p role="alert" className="error">{error}</p>:
@@ -68,7 +78,7 @@ export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerD
        section="scheda" sessionDetail portraitsEnabled={portraitsEnabled} visualAssetsEnabled={visualAssetsEnabled}/>:null}
    </div>
   </ArubaNotesProvider>;
-  return <ArubaNotesProvider enabled={notesEnabled} campaignId={campaignId} characterId={characterId}><div className="aruba-entity-overlay" data-entity-context="characters-detail">
+   return <ArubaNotesProvider enabled={notesEnabled&&!draft?.personalOwnerId} campaignId={campaignId} characterId={characterId}><div className="aruba-entity-overlay" data-entity-context="characters-detail">
   <div className="aruba-entity-backdrop" role="presentation" onClick={()=>void requestClose()}/>
   <SlideOverPanel isOpen onClose={()=>void requestClose()} rightOffset="80px" widthClassName="w-full max-w-6xl">
     <div className="aruba-entity-slide-content">
@@ -101,7 +111,8 @@ function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchive
 }){
  const campaignId=draft.campaignId;
  const [working,setWorking]=useState<HscCharacter>(()=>({
-  ...draft.sheetData,id:draft.id,name:draft.name,
+   ...draft.sheetData,id:draft.id,name:draft.name,
+   ...(draft.personalCoverUrl?{coverImageUrl:draft.personalCoverUrl}:{}),
   player:'',notes:String(draft.sheetData.notes??''),
  } as HscCharacter));
  // The portrait is deliberately kept out of persistent character JSON.
@@ -122,7 +133,7 @@ function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchive
  const revision=useRef(0);
  useEffect(()=>{registerCloseGuard(()=>queue.current);},[registerCloseGuard]);
   function update(next:HscCharacter){
-   if(archiving||busy.current)return;
+   if(draft.personalOwnerId||archiving||busy.current)return;
    next=withoutCharacterPortraitPresentation(next,working) as HscCharacter;
   const currentRevision=++revision.current;
   setWorking(next);setSaving(true);setError(null);
@@ -141,7 +152,7 @@ function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchive
    void queue.current.catch(()=>{});
  }
  async function archive(){
-  if(busy.current)return;
+   if(draft.personalOwnerId||busy.current)return;
   busy.current=true;setArchiving(true);setError(null);
   try{
    await queue.current;
@@ -157,13 +168,14 @@ function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchive
   </div>}
    <ArubaSheetBoundary><EntityDetailView
     entityType="character" entity={{...working,
-     ownerDisplayName,
+     ownerDisplayName:draft.personalOwnerDisplayName??ownerDisplayName,
      portraitImageUrl:portrait??undefined,portraitSourceImageUrl:undefined,portraitCropArea:null}}
-    onUpdate={update} canEdit={true}
+    onUpdate={update} canEdit={!draft.personalOwnerId} arubaReadOnlyMedia={!!draft.personalOwnerId}
     campaignId={campaignId} accessToken={null} isHSC={true}
      showOwnerRow={true} showRail={!sessionDetail}
      activeSection={section} onActiveSectionChange={onSectionChange}
-    arubaPortraitEditor={visualAssetsEnabled?
+    arubaPortraitEditor={draft.personalOwnerId?
+     <p role="status">PG personale di {draft.personalOwnerDisplayName}. Foto e scheda sono gestite dal proprietario in Personaggi.</p>:visualAssetsEnabled?
      <ArubaCharacterImageEditor entity={{...working,
        portraitImageUrl:portrait??undefined,portraitSourceImageUrl:undefined,portraitCropArea:null}}
       campaignId={campaignId} characterId={draft.id} name={working.name}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MapPin, KeyRound, Loader2, X } from 'lucide-react';
+import { MapPinIcon as MapPin, KeyIcon as KeyRound, CircleNotchIcon as Loader2, XIcon as X } from '@phosphor-icons/react';
 import { PALETTE_COLORS, DEFAULT_PALETTE_COLORS, type PaletteId } from '../../ui/paletteColors';
 
 function getCurrentPaletteColors() {

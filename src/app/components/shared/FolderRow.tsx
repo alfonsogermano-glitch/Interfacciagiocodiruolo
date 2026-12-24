@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, ChevronRight, Pencil } from 'lucide-react';
+import { TrashIcon as Trash2, CaretRightIcon as ChevronRight, PencilIcon as Pencil } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { type Folder } from '../../../services/supabase/foldersService';
 import { getFolderIconComponent } from './folderIconCatalog';

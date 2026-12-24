@@ -11,16 +11,22 @@ import {createSignupService} from './signup-service.mjs';
 import {createOAuthService} from './oauth-service.mjs';
 import {createCampaignService} from './campaign-service.mjs';
 import {createCampaignInviteService} from './campaign-invite-service.mjs';
+import {createCampaignInviteNotificationService} from './campaign-invite-notification-service.mjs';
 import {createChapterService} from './chapter-service.mjs';
+import {createChapterMapService} from './chapter-map-service.mjs';
 import {createSceneService} from './scene-service.mjs';
 import {createNarrativeContentService} from './narrative-content-service.mjs';
 import {createEquipmentCatalogService} from './equipment-catalog-service.mjs';
 import {createCampaignDocumentService} from './campaign-document-service.mjs';
 import {createCampaignChatService} from './campaign-chat-service.mjs';
+import {createCampaignChangeBus} from './campaign-change-bus.mjs';
+import {withCatalogEvents} from './catalog-event-http.mjs';
 import {createDiceFormulaService} from './dice-formula-service.mjs';
+import {createDiceLibraryCore,createDiceFaceImageGate} from './dice-library-core-gate.mjs';
 import {createVisualAssetService} from './visual-asset-service.mjs';
 import {createCampaignRosterService} from './campaign-roster-service.mjs';
 import {createCharacterService} from './character-service.mjs';
+import {configurePersonalCampaignAttachments} from './personal-campaign-attachment-service.mjs';
 import {createCharacterAvailabilityService} from './character-availability-service.mjs';
 import {createCharacterAssignmentService} from './character-assignment-service.mjs';
 import {createPlayerCharacterService} from './player-character-service.mjs';
@@ -31,9 +37,15 @@ import {configureLogicalCharacterCatalog,requireLogicalCharacterSafety} from './
 import {configureHistoricalCatalog} from './historical-catalog-startup.mjs';
 import {createGameSessionBootstrap} from './game-session-bootstrap.mjs';
 import {createCharacterPortraitService} from './character-portrait-service.mjs';
+import {createUserAvatarService} from './user-avatar-service.mjs';
+import {createNewsService} from './news-service.mjs';
+import {createBugReportService} from './bug-report-service.mjs';
+import {createAccountAdminService} from './account-admin-service.mjs';
+import {createAccountProfileService} from './account-profile-service.mjs';
 import {createEntityNotesService} from './entity-notes-service.mjs';
 import {createNarrativeEntityNotesService} from './narrative-entity-notes-service.mjs';
 import {createCampaignNotesService} from './campaign-notes-service.mjs';
+import {createNoteImageService} from './note-image-service.mjs';
 import {createCampaignFoldersService} from './campaign-folders-service.mjs';
 import {createSignalingIdentityService} from './signaling-identity-service.mjs';
 import {createSignalingWebSocketGateway} from './signaling-websocket-gateway.mjs';
@@ -68,6 +80,14 @@ async function main() {
   let authHandler = null;
   let signalingIdentity = null;
   let turnCredentials = null;
+  let noteImageMaintenance = null;
+  let campaignChangeBus = null;
+   let catalogChangeBus = null;
+   let notificationChangeBus = null;
+   let notificationEventPool = null;
+  let chatChangeBus = null;
+  let privateChatChangeBus = null;
+  let chatEventPool = null;
   const stagingEnabled=process.env.AUTH_STAGING_ENABLED === 'true';
   const productionEnabled=process.env.AUTH_PRODUCTION_ENABLED==='true';
   if(stagingEnabled&&productionEnabled)throw new Error('Select exactly one auth runtime mode');
@@ -127,13 +147,25 @@ async function main() {
     const campaignsFlag=process.env.AUTH_VTT_CAMPAIGNS_ENABLED;
     if (campaignsFlag && campaignsFlag !== 'false' && campaignsFlag !== 'true')
       throw new Error('Unsupported AUTH_VTT_CAMPAIGNS_ENABLED value');
-    const campaigns=campaignsFlag==='true'?createCampaignService({pool}):null;
+    const deleteFlag=process.env.AUTH_VTT_CAMPAIGN_DELETE_ENABLED;
+    if(deleteFlag&&!['true','false'].includes(deleteFlag))
+      throw new Error('Unsupported AUTH_VTT_CAMPAIGN_DELETE_ENABLED value');
+    if(deleteFlag==='true'&&campaignsFlag!=='true')
+      throw new Error('Campaign deletion requires campaigns');
+    const campaigns=campaignsFlag==='true'?createCampaignService({pool,
+      deletionEnabled:deleteFlag==='true'}):null;
     const invitesFlag=process.env.AUTH_VTT_CAMPAIGN_INVITES_ENABLED;
     if(invitesFlag&&!['true','false'].includes(invitesFlag))
       throw new Error('Unsupported AUTH_VTT_CAMPAIGN_INVITES_ENABLED value');
     if(invitesFlag==='true'&&!campaigns)throw new Error('Campaign invites require staging campaigns');
     // Requires migration 033 and remains disabled until its SQL regression passes.
     const campaignInvites=invitesFlag==='true'?createCampaignInviteService({pool}):null;
+    const targetedInvitesFlag=process.env.AUTH_VTT_CAMPAIGN_TARGETED_INVITES_ENABLED;
+    if(targetedInvitesFlag&&!['true','false'].includes(targetedInvitesFlag))
+      throw new Error('Unsupported AUTH_VTT_CAMPAIGN_TARGETED_INVITES_ENABLED value');
+    // Requires migration 078 and its rehearsal; stays inactive on live until enabled.
+    const campaignInviteNotifications=targetedInvitesFlag==='true'&&campaignInvites
+      ?createCampaignInviteNotificationService({pool}):null;
     const chaptersFlag=process.env.AUTH_VTT_CHAPTERS_ENABLED;
     if(chaptersFlag&&!['true','false'].includes(chaptersFlag))
       throw new Error('Unsupported AUTH_VTT_CHAPTERS_ENABLED value');
@@ -141,6 +173,7 @@ async function main() {
       throw new Error('Chapters require staging campaigns');
     // Requires chapter_documents SQL and an explicit staging opt-in.
     const chapters=chaptersFlag==='true'?createChapterService({pool}):null;
+    const chapterMaps=chapters?createChapterMapService({pool}):null;
     const scenesFlag=process.env.AUTH_VTT_SCENES_ENABLED;
     if(scenesFlag&&!['true','false'].includes(scenesFlag))
       throw new Error('Unsupported AUTH_VTT_SCENES_ENABLED value');
@@ -165,11 +198,27 @@ async function main() {
     const chatFlag=process.env.AUTH_VTT_CAMPAIGN_CHAT_ENABLED;
     if(chatFlag&&!['true','false'].includes(chatFlag))throw new Error('Unsupported AUTH_VTT_CAMPAIGN_CHAT_ENABLED value');
     if(chatFlag==='true'&&!campaigns)throw new Error('Campaign chat requires staging campaigns');
-    const campaignChat=chatFlag==='true'?createCampaignChatService({pool}):null;
+     if(chatFlag==='true')campaignChangeBus=createCampaignChangeBus({connect:()=>pool.connect()});
+     if(chatFlag==='true'){
+      // LISTEN holds a connection indefinitely: do not exhaust the query pool.
+       // pg keeps the password non-enumerable in pool.options; spreading it
+       // silently omits credentials and leaves LISTEN reconnecting forever.
+       chatEventPool=new Pool({...pool.options,password,max:2});
+      chatEventPool.on('error',()=>{});
+      chatChangeBus=createCampaignChangeBus({connect:()=>chatEventPool.connect(),channel:'hollowgate_chat_changed'});
+      privateChatChangeBus=createCampaignChangeBus({connect:()=>chatEventPool.connect(),channel:'hollowgate_private_chat_changed'});
+     }
+     const campaignChat=chatFlag==='true'?createCampaignChatService({pool,changes:campaignChangeBus,
+      chatChanges:chatChangeBus,privateChanges:privateChatChangeBus}):null;
     const diceFormulaFlag=process.env.AUTH_VTT_DICE_FORMULAS_ENABLED;
     if(diceFormulaFlag&&!['true','false'].includes(diceFormulaFlag))throw new Error('Unsupported AUTH_VTT_DICE_FORMULAS_ENABLED value');
     if(diceFormulaFlag==='true'&&!campaigns)throw new Error('Dice formulas require staging campaigns');
-    const diceFormulas=diceFormulaFlag==='true'?createDiceFormulaService({pool}):null;
+    const diceFormulas=diceFormulaFlag==='true'?createDiceFormulaService({pool,
+      libraryEnabled:process.env.AUTH_VTT_DICE_LIBRARY_CORE_ENABLED==='true'}):null;
+    const diceCore=await createDiceLibraryCore({flag:process.env.AUTH_VTT_DICE_LIBRARY_CORE_ENABLED,
+      pool,campaigns,diceFormulas});
+    const diceFaceImages=await createDiceFaceImageGate({flag:process.env.AUTH_VTT_DICE_FACE_IMAGES_ENABLED,
+      pool,core:diceCore});
     const visualAssetFlag=process.env.AUTH_VTT_VISUAL_ASSETS_ENABLED;
     if(visualAssetFlag&&!['true','false'].includes(visualAssetFlag))throw new Error('Unsupported AUTH_VTT_VISUAL_ASSETS_ENABLED value');
     if(visualAssetFlag==='true'&&!campaigns)throw new Error('Visual assets require staging campaigns');
@@ -239,6 +288,24 @@ async function main() {
     // Requires 031: opt-in after disposable PostgreSQL security tests.
     const characterPortraits=portraitsFlag==='true'?
       createCharacterPortraitService({pool}):null;
+    // Recovered legacy user avatars; requires 070 for the authorized read.
+    const userAvatars=createUserAvatarService({pool});
+    const news=createNewsService({pool});
+    const bugMailFlag=process.env.AUTH_BUG_REPORT_EMAIL_ENABLED;
+    if(bugMailFlag&&!['true','false'].includes(bugMailFlag))
+      throw new Error('Unsupported AUTH_BUG_REPORT_EMAIL_ENABLED value');
+    let bugMailer=null;
+    if(bugMailFlag==='true'){
+      const key=(await readFile(required('BUG_REPORT_RESEND_API_KEY_FILE'),'utf8')).trim();
+      bugMailer=createTransactionalMailer({apiKey:key});
+    }
+    const bugReports=createBugReportService({pool,mailer:bugMailer});
+    const accountAdmin=process.env.AUTH_ACCOUNT_ADMIN_ENABLED==='true'?createAccountAdminService({pool}):null;
+    if(process.env.AUTH_ACCOUNT_ADMIN_ENABLED&&!['true','false'].includes(process.env.AUTH_ACCOUNT_ADMIN_ENABLED))
+      throw new Error('Unsupported AUTH_ACCOUNT_ADMIN_ENABLED value');
+    const accountProfile=process.env.AUTH_ACCOUNT_PROFILE_ENABLED==='true'?createAccountProfileService({pool}):null;
+    if(process.env.AUTH_ACCOUNT_PROFILE_ENABLED&&!['true','false'].includes(process.env.AUTH_ACCOUNT_PROFILE_ENABLED))
+      throw new Error('Unsupported AUTH_ACCOUNT_PROFILE_ENABLED value');
     const entityNotesFlag=process.env.AUTH_VTT_ENTITY_NOTES_ENABLED;
     if(entityNotesFlag && !['true','false'].includes(entityNotesFlag))
       throw new Error('Unsupported AUTH_VTT_ENTITY_NOTES_ENABLED value');
@@ -255,7 +322,36 @@ async function main() {
       throw new Error('Unsupported AUTH_VTT_CAMPAIGN_NOTES_ENABLED value');
     if(campaignNotesFlag==='true' && !campaigns)
       throw new Error('Campaign notes require staging campaigns');
-    const campaignNotes=campaignNotesFlag==='true'?createCampaignNotesService({pool}):null;
+    const trashEmptyFlag=process.env.AUTH_VTT_CAMPAIGN_TRASH_EMPTY_ENABLED;
+    if(trashEmptyFlag&&!['true','false'].includes(trashEmptyFlag))
+      throw new Error('Unsupported AUTH_VTT_CAMPAIGN_TRASH_EMPTY_ENABLED value');
+    if(trashEmptyFlag==='true'&&campaignNotesFlag!=='true')
+      throw new Error('Trash empty requires campaign Notes');
+    if(trashEmptyFlag==='true'){
+      const {rows}=await pool.query("SELECT to_regprocedure('hollowgate_vtt.empty_owned_campaign_trash(uuid,uuid)') IS NOT NULL AS installed");
+      if(rows[0]?.installed!==true)throw new Error('Trash empty requires SQL 041 before activation');
+    }
+    const trashRestoreAllFlag=process.env.AUTH_VTT_CAMPAIGN_TRASH_RESTORE_ALL_ENABLED;
+    if(trashRestoreAllFlag&&!['true','false'].includes(trashRestoreAllFlag))
+      throw new Error('Unsupported AUTH_VTT_CAMPAIGN_TRASH_RESTORE_ALL_ENABLED value');
+    if(trashRestoreAllFlag==='true'&&campaignNotesFlag!=='true')
+      throw new Error('Trash restore-all requires campaign Notes');
+    if(trashRestoreAllFlag==='true'){
+      const {rows}=await pool.query("SELECT to_regprocedure('hollowgate_vtt.restore_all_owned_campaign_trash(uuid,uuid)') IS NOT NULL AS installed");
+      if(rows[0]?.installed!==true)throw new Error('Trash restore-all requires SQL 042 before activation');
+    }
+     const noteRevisionFlag=process.env.AUTH_VTT_CAMPAIGN_NOTE_REVISIONS_ENABLED;
+     if(noteRevisionFlag&&!['true','false'].includes(noteRevisionFlag))
+       throw new Error('Unsupported AUTH_VTT_CAMPAIGN_NOTE_REVISIONS_ENABLED value');
+     if(noteRevisionFlag==='true'){
+       if(campaignNotesFlag!=='true')throw new Error('Note revisions require campaign Notes');
+       const {rows}=await pool.query(
+        "SELECT to_regprocedure('hollowgate_vtt.save_member_campaign_note_if_revision(uuid,uuid,uuid,bigint,text,jsonb,integer,text)') IS NOT NULL AS installed");
+       if(rows[0]?.installed!==true)throw new Error('Note revisions require SQL 083 before activation');
+     }
+     const campaignNotes=campaignNotesFlag==='true'?createCampaignNotesService({
+       pool,trashEmptyEnabled:trashEmptyFlag==='true',trashRestoreAllEnabled:trashRestoreAllFlag==='true',
+       revisionGuardEnabled:noteRevisionFlag==='true'}):null;
     const campaignFoldersFlag=process.env.AUTH_VTT_CAMPAIGN_NOTE_FOLDERS_ENABLED;
     if(campaignFoldersFlag && !['true','false'].includes(campaignFoldersFlag))
       throw new Error('Unsupported AUTH_VTT_CAMPAIGN_NOTE_FOLDERS_ENABLED value');
@@ -268,6 +364,31 @@ async function main() {
     if(notesPanelFlag==='true' && (!campaignNotes||!campaignFolders))
       throw new Error('Original Notes panel requires campaign Notes and folders');
     const notesPanelEnabled=notesPanelFlag==='true';
+    const noteImagesFlag=process.env.AUTH_VTT_NOTE_IMAGES_ENABLED;
+    if(noteImagesFlag&&!['true','false'].includes(noteImagesFlag))
+      throw new Error('Unsupported AUTH_VTT_NOTE_IMAGES_ENABLED value');
+    if(noteImagesFlag==='true'&&!notesPanelEnabled)throw new Error('Note images require authenticated Notes panel');
+    if(noteImagesFlag==='true'){
+      const {rows}=await pool.query("SELECT to_regprocedure('hollowgate_vtt.upload_member_note_image(uuid,uuid,uuid,text,integer,integer,bytea)') IS NOT NULL AND to_regprocedure('hollowgate_vtt.read_member_note_image(uuid,uuid,uuid)') IS NOT NULL AND to_regprocedure('hollowgate_vtt.cancel_member_note_image(uuid,uuid,uuid,uuid,uuid)') IS NOT NULL AND to_regprocedure('hollowgate_vtt.collect_expired_note_images()') IS NOT NULL AND to_regprocedure('hollowgate_vtt.save_member_campaign_note_before_images_045(uuid,uuid,uuid,text,jsonb,integer,text)') IS NOT NULL AS installed");
+      if(rows[0]?.installed!==true)throw new Error('Note images require SQL 045 before activation');
+    }
+    const noteImages=noteImagesFlag==='true'?createNoteImageService({pool}):null;
+    const noteImageMapFlag=process.env.AUTH_VTT_NOTE_IMAGE_MAP_ENABLED;
+    if(noteImageMapFlag&&!['true','false'].includes(noteImageMapFlag))
+      throw new Error('Unsupported AUTH_VTT_NOTE_IMAGE_MAP_ENABLED value');
+    const noteImageMapEnabled=noteImageMapFlag==='true';
+    if(noteImageMapEnabled){
+      if(!noteImages||!campaignDocuments)throw new Error('Map Note images require Note images and campaign documents');
+      const {rows}=await pool.query("SELECT to_regprocedure('hollowgate_vtt.read_member_map_note_image(uuid,uuid,uuid)') IS NOT NULL AND to_regprocedure('hollowgate_vtt.save_owned_campaign_document_before_images_046(uuid,uuid,text,jsonb)') IS NOT NULL AS installed");
+      if(rows[0]?.installed!==true)throw new Error('Map Note images require SQL 046 before activation');
+    }
+    noteImageMaintenance=noteImages||diceFaceImages?async()=>{
+      const results=await Promise.allSettled([
+        ...(noteImages?[noteImages.collectExpired()]:[]),
+        ...(diceFaceImages?[diceFaceImages.images.collectExpired()]:[]),
+      ]);
+      if(results.some(result=>result.status==='rejected'))throw new Error('Image maintenance failed');
+    }:null;
     // Staging-only WebRTC signaling: opt-in, not game data transport.
     const signalingFlag=process.env.AUTH_VTT_SIGNALING_ENABLED;
     if(signalingFlag&&!['true','false'].includes(signalingFlag))
@@ -283,6 +404,9 @@ async function main() {
       throw new Error('Game sessions require authenticated signaling');
     const gameSessionBootstrap=gameSessionFlag==='true'?
       createGameSessionBootstrap({campaigns,playerCharacters,pool}):null;
+    if(logicalCharacters?.catalog)logicalCharacters.personalAttachments=await configurePersonalCampaignAttachments({
+      pool,characters,playerCharacters,characterAssignments,characterPortraits,
+    });
     const turnFlag=process.env.AUTH_VTT_TURN_ENABLED;
     if(turnFlag&&!['true','false'].includes(turnFlag))
       throw new Error('Unsupported AUTH_VTT_TURN_ENABLED value');
@@ -296,8 +420,19 @@ async function main() {
         identity:signalingIdentity,sharedSecret:secret,urls,
       });
     }
-    authHandler = createAuthHttpHandler({origin, login, getSessionUser, revokeSession, oauth,passwordReset,signupService,campaigns,campaignInvites,chapters,scenes,narrativeContent,equipmentCatalog,campaignDocuments,campaignChat,diceFormulas,visualAssets,characters,entityNotes,narrativeEntityNotes,campaignNotes,campaignFolders,notesPanelEnabled,campaignRoster,characterAvailability,characterAssignments,playerCharacters,characterClaims,characterPortraits,logicalCharacters,unassignedCatalog,unassignedCatalogNotes,nativeCatalog,nativeCatalogNotes,storicoPngMostri,nativeCampaignCatalog,turnCredentials,gameSessionBootstrap});
-  } else if (process.env.AUTH_VTT_NATIVE_CATALOG_ENABLED === 'true') {
+       authHandler = createAuthHttpHandler({diceCore,diceFaceImages,origin, login, getSessionUser, revokeSession, oauth,passwordReset,signupService,campaigns,campaignInvites,campaignInviteNotifications,chapters,chapterMaps,scenes,narrativeContent,equipmentCatalog,campaignDocuments,campaignChat,diceFormulas,visualAssets,characters,entityNotes,narrativeEntityNotes,campaignNotes,campaignFolders,noteImages,noteImageMapEnabled,notesPanelEnabled,campaignRoster,characterAvailability,characterAssignments,playerCharacters,characterClaims,characterPortraits,userAvatars,news,bugReports,accountAdmin,accountProfile,logicalCharacters,unassignedCatalog,unassignedCatalogNotes,nativeCatalog,nativeCatalogNotes,storicoPngMostri,nativeCampaignCatalog,turnCredentials,gameSessionBootstrap});
+      if(campaignInviteNotifications){
+       notificationEventPool=new Pool({...pool.options,password,max:1});
+       notificationEventPool.on('error',()=>{});
+       notificationChangeBus=createCampaignChangeBus({connect:()=>notificationEventPool.connect(),channel:'hollowgate_notification_changed'});
+       authHandler=withCatalogEvents({fallback:authHandler,getSessionUser,changes:notificationChangeBus,
+        path:'/vtt/notifications/events',eventName:'notifications-changed'});
+      }
+     if(logicalCharacters?.catalog||nativeCatalog){
+      catalogChangeBus=createCampaignChangeBus({connect:()=>pool.connect(),channel:'hollowgate_catalog_changed'});
+      authHandler=withCatalogEvents({fallback:authHandler,getSessionUser,changes:catalogChangeBus});
+     }
+   } else if (process.env.AUTH_VTT_NATIVE_CATALOG_ENABLED === 'true') {
     throw new Error('Native catalog requires authenticated runtime');
   } else if (process.env.AUTH_VTT_CHARACTER_CATALOG_ENABLED === 'true') {
     throw new Error('Character catalog requires authenticated runtime');
@@ -325,10 +460,22 @@ async function main() {
     throw new Error('Character logical ownership requires dedicated auth staging');
   } else if (process.env.AUTH_VTT_CAMPAIGN_ROSTER_ENABLED === 'true') {
     throw new Error('Campaign roster requires dedicated auth staging');
+  } else if (process.env.AUTH_VTT_DICE_FACE_IMAGES_ENABLED === 'true') {
+    throw new Error('Dice face images require authenticated runtime and the library core');
+  } else if (process.env.AUTH_VTT_DICE_LIBRARY_CORE_ENABLED === 'true') {
+    throw new Error('Dice library core requires authenticated runtime');
+  } else if (process.env.AUTH_VTT_NOTE_IMAGES_ENABLED === 'true') {
+    throw new Error('Note images require authenticated runtime');
+  } else if (process.env.AUTH_VTT_NOTE_IMAGE_MAP_ENABLED === 'true') {
+    throw new Error('Map Note images require authenticated runtime');
   } else if (process.env.AUTH_VTT_ORIGINAL_NOTES_PANEL_ENABLED === 'true') {
     throw new Error('Original Notes panel requires dedicated auth staging');
   } else if (process.env.AUTH_VTT_CAMPAIGN_NOTE_FOLDERS_ENABLED === 'true') {
     throw new Error('Campaign Note folders require dedicated staging');
+  } else if (process.env.AUTH_VTT_CAMPAIGN_TRASH_RESTORE_ALL_ENABLED === 'true') {
+    throw new Error('Trash restore-all requires authenticated runtime');
+  } else if (process.env.AUTH_VTT_CAMPAIGN_TRASH_EMPTY_ENABLED === 'true') {
+    throw new Error('Trash empty requires authenticated runtime');
   } else if (process.env.AUTH_VTT_CAMPAIGN_NOTES_ENABLED === 'true') {
     throw new Error('Campaign notes require dedicated staging');
   } else if (process.env.AUTH_VTT_NARRATIVE_ENTITY_NOTES_ENABLED === 'true') {
@@ -359,10 +506,27 @@ async function main() {
     app.listen(port, process.env.API_BIND_HOST??'0.0.0.0', () => console.log('Hollowgate API listening'));
 
   let closing = false;
+  let imageMaintenanceRunning=false;
+  const imageMaintenanceTimer=noteImageMaintenance?setInterval(async()=>{
+    if(imageMaintenanceRunning||closing)return;
+    imageMaintenanceRunning=true;
+    try{await noteImageMaintenance();}
+    catch{console.error('Image maintenance failed; retry scheduled');}
+    finally{imageMaintenanceRunning=false;}
+  },300000):null;
+  imageMaintenanceTimer?.unref();
   const shutdown = () => {
     if (closing) return;
     closing = true;
-    signalingGateway?.close();
+    if(imageMaintenanceTimer)clearInterval(imageMaintenanceTimer);
+     signalingGateway?.close();
+     campaignChangeBus?.close();
+      catalogChangeBus?.close();
+      notificationChangeBus?.close();
+      void notificationEventPool?.end();
+     chatChangeBus?.close();
+     privateChatChangeBus?.close();
+     void chatEventPool?.end();
     const deadline = setTimeout(() => process.exit(1), 10000);
     deadline.unref();
     app.close(async () => {

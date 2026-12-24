@@ -20,6 +20,7 @@ function harness(){
         link_user_id:saved[5],link_session_digest:saved[6]}]};
     }
     if(sql.includes('FROM hollowgate_auth.sessions s'))return {rowCount:sessionActive?1:0,rows:[]};
+    if(sql.includes('oauth_identity_blocked'))return {rows:[{blocked:false}]};
     if(sql.includes('finish_oauth'))return {rows:[{id:USER_ID}]};
     if(sql.includes('INSERT INTO hollowgate_auth.sessions')){
       if(failInsert)throw new Error('Simulated session failure');

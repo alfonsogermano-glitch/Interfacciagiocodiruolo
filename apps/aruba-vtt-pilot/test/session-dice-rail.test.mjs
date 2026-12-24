@@ -35,7 +35,7 @@ test('original dice tools are scoped to the authenticated current campaign',()=>
  const rail=read('../src/ArubaSessionRightRail.tsx');
  const dice=read('../src/ArubaDiceTools.tsx');
  const main=read('../src/main.tsx');
- assert.match(main,/<ArubaSessionRightRail campaignId=\{activeCampaign\.id\}/);
+  assert.match(main,/<ArubaSessionRightRail campaignId=\{activeCampaign\.id\} userId=\{user\.id\}/);
  assert.match(main,/campaign=\{activeCampaign\} user=\{user\}/);
  assert.match(dice,/previous.campaignId!==campaign.id\|\|previous.rollerId!==user.id/);
  assert.doesNotMatch(rail,/dispatchEvent/);
@@ -43,12 +43,16 @@ test('original dice tools are scoped to the authenticated current campaign',()=>
 
 test('dice engine remounts when authenticated player or active campaign changes',()=>{
  const main=read('../src/main.tsx');
- assert.match(main,/<ArubaDiceToolsProvider key=\{activeCampaign\.id\+':'\+user\.id\}/);
+ assert.match(main,/<ArubaSessionDiceBoundary/);
+ assert.match(read('../src/ArubaDiceTools.tsx'),/<ArubaDiceToolsProvider key=\{campaign\.id\+':'\+user\.id\}/);
+ assert.ok(main.indexOf('<ArubaSessionDiceBoundary')<main.indexOf('<ArubaNotesRoute'));
+ assert.ok(main.indexOf('</ArubaSessionDiceBoundary>')>main.indexOf('<ArubaOriginalDiceFloating'));
 });
 
 test('session dice palette does not leak into campaign management or home views',()=>{
  const main=read('../src/main.tsx');
- assert.match(main,/\{\(section==='session'\|\|section==='map'\)&&activeCampaign&&<ArubaDiceToolsProvider key=/);
+ assert.match(main,/<ArubaSessionDiceBoundary enabled=\{section==='session'\|\|section==='map'\}/);
+ assert.match(read('../src/ArubaDiceTools.tsx'),/if\(!enabled\|\|!campaign\)return <>\{children\}<\/>/);
  assert.doesNotMatch(main,/\{activeCampaign&&<ArubaDiceToolsProvider/);
 });
 

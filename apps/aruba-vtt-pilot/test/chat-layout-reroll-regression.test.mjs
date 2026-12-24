@@ -34,7 +34,8 @@ test('quick-roll history reads public campaign rolls and local clear does not de
  assert.match(quick,/loadChatMessages\(campaignId\)/);
  assert.match(quick,/message\.kind==='roll'&&message\.roll\?\.visibility==='public'/);
  assert.match(quick,/setHiddenHistoryIds\(new Set\(visibleHistory\.map/);
- assert.match(quick,/window\.setInterval\(\(\)=>void refresh\(\),3000\)/);
+  assert.match(quick,/subscribeChatRefresh\(campaignId,refresh\)/);
+  assert.doesNotMatch(quick,/setInterval/);
  assert.match(quick,/\.sort\(\(left,right\)=>left\.createdAt-right\.createdAt/);
 });
 
@@ -45,5 +46,16 @@ test('session rail shows authorized private unread messages and player sheets op
  assert.match(rail,/isPrivateChatUnread\(message,userId\)/);
  assert.match(rail,/id==='chat'&&privateUnread/);
  assert.match(app,/user\.campaignNoteFoldersEnabled&&activeCampaign\)/);
- assert.match(app,/!activeCampaignOwned&&user\.playerCharactersEnabled&&\s*<SlideOverPanel isOpen/);
+  assert.match(app,/!activeCampaignOwned&&user\.playerCharactersEnabled&&\s*<ArubaPlayerSessionSheetsPanel/);
+});
+
+test('the mounted original dice history receives authorized public campaign rolls',()=>{
+ const main=source('../src/main.tsx');
+ const provider=source('../src/ArubaDiceTools.tsx');
+ assert.match(main,/<ArubaOriginalDiceFloating\/>/);
+ assert.match(provider,/loadChatMessages\(campaign\.id\)/);
+ assert.match(provider,/message\.kind==='roll'&&message\.roll\?\.visibility==='public'/);
+ assert.match(provider,/rolls:visibleRolls/);
+ assert.match(provider,/\.sort\(\(left,right\)=>left\.createdAt-right\.createdAt/);
+ assert.match(provider,/clearLocalHistory:\(\)=>\{setHiddenRollIds/);
 });

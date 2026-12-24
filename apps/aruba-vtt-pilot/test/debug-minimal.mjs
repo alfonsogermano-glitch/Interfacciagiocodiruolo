@@ -1,0 +1,14 @@
+import {chromium} from 'playwright-core';
+const user='d4df2562-a83d-4d8d-92d4-e49b19c7810e';
+const caps={campaigns:{read:true,write:true},characters:{read:true,write:true},chapters:{read:true,write:true},scenes:{read:true,write:true},narrativeContent:{read:true,write:true},campaignNotes:{read:true,write:true},campaignNoteFolders:{read:true,write:true},originalNotesPanel:{read:true,write:true},diceFormulas:{read:true,write:true},campaignDocuments:{read:true,write:true},gameSession:false};
+const browser=await chromium.launch({headless:true,channel:'chrome'});
+const page=await browser.newPage({viewport:{width:1440,height:900}});
+page.on('pageerror',error=>console.log('PAGEERROR',error.message,error.stack?.slice(0,600)));
+page.on('console',message=>{if(message.type()==='error')console.log('CONSOLE',message.text());});
+await page.route('**/vtt/bootstrap',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({user:{id:user,email:'qa@example.invalid',displayName:'QA',role:'standard'},backend:'aruba-staging',capabilities:caps})}));
+await page.route('**/vtt/campaigns',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({campaigns:[]})}));
+await page.goto('http://127.0.0.1:4188/vtt/',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(1200);
+console.log('BODY',(await page.locator('body').innerText()).slice(0,400));
+console.log('CAMPAGNE',await page.getByRole('button',{name:'Campagne',exact:true}).count());
+await browser.close();

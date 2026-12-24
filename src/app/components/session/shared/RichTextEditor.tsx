@@ -33,6 +33,9 @@ import { NoteContainerNotice } from './NoteContainerNotice';
 import { flattenRemovedLayoutNodes } from './tiptapLegacyMigration';
 import type { NoteContainerRejection } from './noteContainerPolicy';
 import './noteEditorViewport.css';
+import {NoteImageUploadProvider,type NativeNoteImageUploader} from './NoteImageUploadContext';
+import {NoteImageMenu} from './NoteImageMenu';
+import {NotePasteMenu} from './NotePasteMenu';
 
 interface RichTextEditorProps {
   legacyContent: string;
@@ -47,6 +50,7 @@ interface RichTextEditorProps {
   /** Documenti delle altre tab della stessa nota: i Modificatori referenziabili
    *  dalle formule vivono anche li' (la lista nomi e la risoluzione li usano). */
   peerContents?: Array<JSONContent | null>;
+  noteImageUpload?: NativeNoteImageUploader;
 }
 
 function legacyToTipTapDoc(content: string): JSONContent {
@@ -158,7 +162,7 @@ function NoteViewportFrame({ enabled, children }: { enabled: boolean; children: 
   );
 }
 
-function TipTapEditor({ richContent, onChangeRich, editable, canToggleInlineCheckbox, autoFocus, onBlurEditor, onClickText, containerClassName, fillViewport, peerContents }: {
+function TipTapEditor({ richContent, onChangeRich, editable, canToggleInlineCheckbox, autoFocus, onBlurEditor, onClickText, containerClassName, fillViewport, peerContents, noteImageUpload }: {
   richContent: JSONContent;
   onChangeRich: (json: JSONContent) => void;
   editable: boolean;
@@ -169,6 +173,7 @@ function TipTapEditor({ richContent, onChangeRich, editable, canToggleInlineChec
   containerClassName: string;
   fillViewport: boolean;
   peerContents?: Array<JSONContent | null>;
+  noteImageUpload?: NativeNoteImageUploader;
 }) {
   const [initialContent] = useState(() => flattenRemovedLayoutNodes(migrateHeadingsToFontSize(richContent)));
   const editorShellRef = useRef<HTMLDivElement>(null);
@@ -309,6 +314,7 @@ function TipTapEditor({ richContent, onChangeRich, editable, canToggleInlineChec
   if (!editor) return null;
 
   return (
+    <NoteImageUploadProvider value={noteImageUpload??null}>
     <div ref={editorShellRef} className={`group relative max-w-full ${fillViewport ? 'h-full' : ''}`}>
       <div
         onClick={!editable ? onClickText : undefined}
@@ -335,27 +341,35 @@ function TipTapEditor({ richContent, onChangeRich, editable, canToggleInlineChec
       <NoteModifierMenu editor={editor} editable={editable} />
       <NoteDiceMenu editor={editor} editable={editable} canPersist={canToggleInlineCheckbox} />
       <NotePointsMenu editor={editor} editable={editable} />
+      {/* Image actions depend on write permission, not temporary typing/focus mode. */}
+      <NoteImageMenu editor={editor} canDelete={canToggleInlineCheckbox} />
+      <NotePasteMenu editor={editor} canPaste={editable && canToggleInlineCheckbox} />
       <NoteModifierTitleMenu editable={editable} />
       <NoteModifierRollBridge editor={editor} />
       <NoteSelectionToolbar editor={editor} editable={editable} />
       <NoteTableToolbar editor={editor} editable={editable} shellRef={editorShellRef} />
       <NoteContainerNotice reason={containerRejection} anchor={editorShellRef.current} />
     </div>
+    </NoteImageUploadProvider>
   );
 }
 
-const DEFAULT_CONTAINER_CLASS = 'min-h-[3rem] rounded-[var(--note-block-radius)] border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3';
+const DEFAULT_CONTAINER_CLASS = 'min-h-[3rem] bg-transparent p-3';
 
-export function RichTextEditor({ legacyContent, richContent, onChangeRich, disabled, placeholder, className, fillViewport = true, autoFocusOnSelect, onAutoFocusConsumed, peerContents }: RichTextEditorProps) {
+export function RichTextEditor({ legacyContent, richContent, onChangeRich, disabled, placeholder, className, fillViewport = true, autoFocusOnSelect, onAutoFocusConsumed, peerContents, noteImageUpload }: RichTextEditorProps) {
   const [isEditing, setIsEditing] = useState(() => !!autoFocusOnSelect && !disabled);
-  useEffect(() => { if (autoFocusOnSelect) onAutoFocusConsumed?.(); }, []);
+  useEffect(() => {
+    if (!autoFocusOnSelect || disabled) return;
+    setIsEditing(true);
+    onAutoFocusConsumed?.();
+  }, [autoFocusOnSelect, disabled]);
   const hasLegacyToProtect = richContent === null && legacyContent.trim() !== '';
   const containerClassName = className ?? DEFAULT_CONTAINER_CLASS;
 
   if (richContent !== null) {
     return (
       <NoteViewportFrame enabled={fillViewport}>
-        <TipTapEditor richContent={richContent} onChangeRich={onChangeRich} editable={!disabled && isEditing} canToggleInlineCheckbox={!disabled} autoFocus={isEditing} onBlurEditor={() => setIsEditing(false)} onClickText={!disabled ? () => setIsEditing(true) : undefined} containerClassName={containerClassName} fillViewport={fillViewport} peerContents={peerContents} />
+        <TipTapEditor noteImageUpload={noteImageUpload} richContent={richContent} onChangeRich={onChangeRich} editable={!disabled && isEditing} canToggleInlineCheckbox={!disabled} autoFocus={isEditing} onBlurEditor={() => setIsEditing(false)} onClickText={!disabled ? () => setIsEditing(true) : undefined} containerClassName={containerClassName} fillViewport={fillViewport} peerContents={peerContents} />
       </NoteViewportFrame>
     );
   }
@@ -382,7 +396,7 @@ export function RichTextEditor({ legacyContent, richContent, onChangeRich, disab
 
   return (
     <NoteViewportFrame enabled={fillViewport}>
-        <TipTapEditor richContent={{ type: 'doc', content: [{ type: 'paragraph' }] }} onChangeRich={onChangeRich} editable canToggleInlineCheckbox autoFocus onBlurEditor={() => setIsEditing(false)} containerClassName={containerClassName} fillViewport={fillViewport} peerContents={peerContents} />
+        <TipTapEditor noteImageUpload={noteImageUpload} richContent={{ type: 'doc', content: [{ type: 'paragraph' }] }} onChangeRich={onChangeRich} editable canToggleInlineCheckbox autoFocus onBlurEditor={() => setIsEditing(false)} containerClassName={containerClassName} fillViewport={fillViewport} peerContents={peerContents} />
     </NoteViewportFrame>
   );
 }

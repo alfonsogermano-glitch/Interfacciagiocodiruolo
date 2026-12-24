@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
-import { EyeOff } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
+import { EyeSlashIcon as EyeOff } from '@phosphor-icons/react';
 import { DraggablePortrait } from './DraggablePortrait';
+import {PolaroidPortrait} from '../../shared/PolaroidPortrait';
+import {Tooltip,TooltipContent,TooltipTrigger} from '../../ui/tooltip';
 import type { CropAreaPercent } from '../../shared/SourceCroppedImage';
 import type { TokenBorderStyle, TokenBorderThickness } from '../../../../types/tokenStyle';
 
@@ -14,6 +16,16 @@ interface EntityCardProps {
    *  EntityPortraitImage). Assenti = comportamento invariato. */
   photoSourceUrl?: string | null;
   photoCropArea?: CropAreaPercent | null;
+  /** Opt-in only for the Aruba Personaggi and campaign cards. */
+  polaroidFrameUrl?: string;
+  polaroidTexturedFrameUrl?: string;
+  polaroidInfoBackgroundUrl?: string;
+  polaroidListBackgroundUrl?: string;
+  /** Fixed decoration over the PG polaroid, never over the notebook text. */
+  paperDecorationUrl?: string;
+   paperDecorationKind?: 'magnifier' | 'key' | 'stamp';
+  pgCoffeeRingUrl?: string;
+  paperStainUrl?: string;
   onClick?: () => void;
   hiddenBadge?: boolean;
   /** Badge extra dopo la descrizione, accanto alla campagna (es. RulesetTag). */
@@ -21,6 +33,7 @@ interface EntityCardProps {
   /** Indicatore compatto mostrato accanto al nome (es. stato online). */
   nameIndicator?: ReactNode;
   cornerAction?: ReactNode;
+  cornerActionWide?: boolean;
   children?: ReactNode;
   /** Bordo/sfondo accent-colorato al posto del neutro standard - per
    *  distinguere a colpo d'occhio card che rappresentano un'azione diversa
@@ -48,11 +61,20 @@ export function EntityCard({
   photoUrl,
   photoSourceUrl,
   photoCropArea,
+  polaroidFrameUrl,
+  polaroidTexturedFrameUrl,
+  polaroidInfoBackgroundUrl,
+  polaroidListBackgroundUrl,
+  paperDecorationUrl,
+  paperDecorationKind,
+  pgCoffeeRingUrl,
+  paperStainUrl,
   onClick,
   hiddenBadge,
   badge,
   nameIndicator,
   cornerAction,
+  cornerActionWide = false,
   children,
   variant = 'grid',
   accent = false,
@@ -66,16 +88,25 @@ export function EntityCard({
   const shellClass = accent
     ? 'border-[var(--dash-accent)]/50 bg-[var(--dash-accent)]/[0.06]'
     : 'border-[var(--dash-border-soft)] bg-[var(--dash-surface)]';
+  const paperStyle = polaroidFrameUrl && polaroidInfoBackgroundUrl ? {
+    backgroundImage: `url("${polaroidInfoBackgroundUrl}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    '--dash-text-strong': 'var(--dash-bg)',
+    '--dash-muted': 'var(--dash-surface)',
+  } as CSSProperties : undefined;
 
   if (variant === 'list') {
     return (
       <div
         onClick={onClick}
-        className={`group flex items-center gap-3 rounded-xl border ${shellClass} py-2 pl-2 pr-3 transition-colors hover:border-[var(--dash-accent)] ${
+        className={`group flex items-center ${polaroidFrameUrl ? '' : 'gap-3 rounded-xl py-2 pl-2 pr-3'} border ${shellClass} transition-colors hover:border-[var(--dash-accent)] ${
           onClick ? 'cursor-pointer' : ''
         }`}
       >
         <div className="relative shrink-0">
+           {polaroidFrameUrl?<PolaroidPortrait frameUrl={polaroidFrameUrl} texturedFrameUrl={polaroidTexturedFrameUrl} size={56}
+            name={name} url={photoUrl} sourceImageUrl={photoSourceUrl} cropArea={photoCropArea}/>:
           <DraggablePortrait
             url={photoUrl ?? undefined}
             sourceImageUrl={photoSourceUrl}
@@ -96,27 +127,41 @@ export function EntityCard({
             tokenBorderThickness={tokenBorderThickness}
             tokenBorderVisible={tokenBorderVisible}
             tokenBorderLabel={tokenBorderLabel}
-          />
+          />}
 
           {hiddenBadge && (
-            <div className="absolute -bottom-1 -right-1 z-[3] flex h-4 w-4 items-center justify-center rounded-full border border-white/20 bg-black/75 text-white">
-              <EyeOff className="h-2.5 w-2.5" />
+            <div className="absolute right-0.5 top-0.5 z-[3]">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                   <span tabIndex={0} aria-label="Nascosto" className="flex h-[22px] w-[22px] items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-text-strong)] shadow-sm">
+                     <EyeOff weight="bold" className="h-4 w-4" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="right">Nascosto</TooltipContent>
+              </Tooltip>
             </div>
           )}
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center justify-between gap-4">
-          <div className="min-w-0 max-w-xs shrink-0">
+          <div data-polaroid-info={paperStyle ? '' : undefined}
+           style={paperStyle ? {
+             ...paperStyle,
+             backgroundImage: `url("${polaroidListBackgroundUrl ?? polaroidInfoBackgroundUrl}")`,
+           } : undefined}
+            className={`relative flex min-w-0 flex-1 items-center justify-between gap-4 overflow-hidden ${paperStyle ? 'self-stretch py-2 pl-[max(32px,10.5%)] pr-3' : ''}`}>
+           {paperStyle && paperStainUrl && <img src={paperStainUrl} alt="" aria-hidden="true"
+             className="pointer-events-none absolute bottom-0 right-1 h-20 w-20 object-contain opacity-35" />}
+           <div className="relative z-[1] min-w-0 max-w-xs shrink-0">
             <div className="flex min-w-0 items-center gap-1.5"><h3 className="truncate font-serif text-sm font-semibold text-[var(--dash-text-strong)]">{name || 'Senza nome'}</h3>{nameIndicator}</div>
             {subtitle && <p className="truncate text-xs text-[var(--dash-muted)]">{subtitle}</p>}
           </div>
 
           {secondaryText && (
-            <p className="hidden min-w-0 max-w-md flex-1 truncate text-xs text-[var(--dash-muted)] lg:block">{secondaryText}</p>
+             <p className="relative z-[1] hidden min-w-0 max-w-md flex-1 truncate text-xs text-[var(--dash-muted)] lg:block">{secondaryText}</p>
           )}
 
           {(badge || children) && (
-            <div className="flex shrink-0 items-center gap-2">
+             <div className="relative z-[1] flex shrink-0 items-center gap-2">
               {badge}
               {children && (
                 <div onClick={(e) => e.stopPropagation()}>
@@ -125,9 +170,14 @@ export function EntityCard({
               )}
             </div>
           )}
+          {polaroidFrameUrl && cornerAction && (
+             <div onClick={e => e.stopPropagation()} className="relative z-[1] shrink-0">
+              {cornerAction}
+            </div>
+          )}
         </div>
 
-        {cornerAction && (
+        {!polaroidFrameUrl && cornerAction && (
           <div onClick={(e) => e.stopPropagation()} className="shrink-0">
             {cornerAction}
           </div>
@@ -139,11 +189,13 @@ export function EntityCard({
   return (
     <div
       onClick={onClick}
-      className={`group relative flex items-stretch overflow-hidden rounded-2xl border ${shellClass} transition-colors hover:border-[var(--dash-accent)] ${
+       className={`group relative flex w-full items-stretch overflow-hidden ${polaroidFrameUrl ? 'max-w-[620px] max-[600px]:flex-col' : 'rounded-2xl'} border ${shellClass} transition-colors hover:border-[var(--dash-accent)] ${
         onClick ? 'cursor-pointer' : ''
       }`}
     >
       <div className="relative shrink-0">
+          {polaroidFrameUrl?<PolaroidPortrait frameUrl={polaroidFrameUrl} texturedFrameUrl={polaroidTexturedFrameUrl} decorationUrl={paperDecorationUrl} decorationKind={paperDecorationKind} size={140}
+          name={name} url={photoUrl} sourceImageUrl={photoSourceUrl} cropArea={photoCropArea}/>:
         <DraggablePortrait
           url={photoUrl ?? undefined}
           name={name}
@@ -171,12 +223,18 @@ export function EntityCard({
           tokenBorderThickness={tokenBorderThickness}
           tokenBorderVisible={tokenBorderVisible}
           tokenBorderLabel={tokenBorderLabel}
-        />
+        />}
 
         {hiddenBadge && (
-          <div className="absolute bottom-0.5 left-0.5 z-[3] inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-            <EyeOff className="h-2.5 w-2.5" />
-            Nascosto
+          <div className="absolute right-1 top-1 z-[3]">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                 <span tabIndex={0} aria-label="Nascosto" className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-text-strong)] shadow-sm">
+                   <EyeOff weight="bold" className="h-[18px] w-[18px]" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right">Nascosto</TooltipContent>
+            </Tooltip>
           </div>
         )}
       </div>
@@ -187,23 +245,30 @@ export function EntityCard({
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col p-2.5 pr-9">
-        <div className="flex min-w-0 items-center gap-1.5"><h3 className="truncate font-serif text-base font-semibold text-[var(--dash-text-strong)]">{name || 'Senza nome'}</h3>{nameIndicator}</div>
-        {subtitle && <p className="truncate text-sm text-[var(--dash-muted)]">{subtitle}</p>}
-        {secondaryText && (
-          <p className="mt-1 line-clamp-2 text-xs text-[var(--dash-muted)]">{secondaryText}</p>
-        )}
-        {(badge || children) && (
-          <div className="mt-auto flex flex-col gap-1.5 pt-2">
+        <div data-polaroid-info={paperStyle ? '' : undefined} style={paperStyle}
+          className={`relative flex min-w-0 flex-1 flex-col p-2.5 ${paperStyle ? 'pl-[max(32px,10.5%)] max-[600px]:min-h-28 max-[600px]:w-full max-[600px]:pr-2' : ''} ${cornerActionWide ? 'pr-20' : 'pr-9'}`}>
+           {paperStyle && paperStainUrl && <img src={paperStainUrl} alt="" aria-hidden="true"
+             className="pointer-events-none absolute bottom-0 right-0 h-36 w-36 object-contain opacity-35" />}
+           {pgCoffeeRingUrl && <img aria-hidden="true" data-pg-coffee-ring src={pgCoffeeRingUrl} alt=""
+           className="pointer-events-none absolute bottom-2 right-3 h-16 w-16 object-contain opacity-90" />}
+          <div className="relative z-[1] flex min-w-0 flex-1 flex-col">
+          <div className="flex min-w-0 items-center gap-1.5"><h3 className={`font-serif text-base font-semibold text-[var(--dash-text-strong)] ${paperStyle ? 'line-clamp-2 break-words max-[600px]:line-clamp-none' : 'truncate'}`}>{name || 'Senza nome'}</h3>{nameIndicator}</div>
+         {subtitle && <p className="truncate text-sm text-[var(--dash-muted)]">{subtitle}</p>}
+         {secondaryText && (
+           <p className="mt-1 line-clamp-2 text-xs text-[var(--dash-muted)]">{secondaryText}</p>
+         )}
+          {(badge || children) && (
+           <div className="mt-auto flex flex-col gap-1.5 pt-2">
             {badge}
-            {children && (
-              <div onClick={e => e.stopPropagation()}>
-                {children}
-              </div>
-            )}
+             {children && (
+               <div onClick={e => e.stopPropagation()}>
+                 {children}
+               </div>
+             )}
+            </div>
+          )}
           </div>
-        )}
-      </div>
+       </div>
     </div>
   );
 }

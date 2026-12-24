@@ -10,9 +10,11 @@ test('real pilot entry remains valid TSX with intact Italian text',async()=>{
  assert.doesNotMatch(pilot,/Ã|â\?|âo§|placeholder-mark -Aruba/);
  assert.match(pilot,/disponibilità/);
 });
-test('incomplete original catalog is separated from the public bundle',()=>{
+test('personal archive cannot silently disappear on rebuild; runtime capabilities gate it',()=>{
  const config=source('vite.config.mjs'),pilot=source('src/main.tsx');
- assert.match(config,/HG_CATALOG_CONTRACT==='1'\?'src\/ArubaOriginalCatalog.tsx':'src\/ArubaCatalogUnavailable.tsx'/);
+  assert.match(config,/personalCatalogEnabled=process\.env\.HG_CATALOG_CONTRACT!=='0'/);
+  assert.match(config,/personalCatalogEnabled\?'src\/ArubaOriginalCatalog.tsx':'src\/ArubaCatalogUnavailable.tsx'/);
+  assert.match(pilot,/personalCatalogReady=catalogContractEnabled&&user\?\.nativeCatalogEnabled===true&&user\?\.logicalCharacterCatalogEnabled===true/);
  assert.doesNotMatch(pilot,/import.*from.*\/gm\/MyCharactersPage/);
  assert.doesNotMatch(pilot,/user\.catalogEnabled/);
 });

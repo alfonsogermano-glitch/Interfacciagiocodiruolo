@@ -11,6 +11,8 @@ import { NoteIconGrid } from './NoteIconGrid';
 import { useAuth } from '../../../auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../../../lib/supabaseClient';
 import './noteContextualMenus.css';
+import {useNoteImageUploader} from './NoteImageUploadContext';
+import {NativeNoteFilePicker} from './NativeNoteFilePicker';
 
 const MAX_IMAGE_MB = 5;
 
@@ -91,16 +93,26 @@ export function NoteInlineIconPicker({ trigger, open, onOpenChange, onChoose }: 
   );
 }
 
-export function NoteImagePicker({ trigger, open, onOpenChange, onChoose }: PickerBaseProps & { onChoose: (src: string) => void }) {
+export function NoteImagePicker({ trigger, open, onOpenChange, onChoose }: PickerBaseProps & { onChoose: (src: string) => boolean | void }) {
   const [urlDraft, setUrlDraft] = useState('');
+  const [urlError,setUrlError]=useState<string|null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
+  const nativeUploader=useNoteImageUploader();
 
   const chooseUrl = () => {
     const src = urlDraft.trim();
     if (!src) return;
-    onChoose(src);
+    try{
+      const parsed=new URL(src,window.location.origin);
+      if(!['https:','http:'].includes(parsed.protocol)||parsed.username||parsed.password)
+        throw Error('Usa un URL web HTTPS, non un percorso del PC o un indirizzo temporaneo blob/data.');
+      if(parsed.protocol==='http:'&&parsed.origin!==window.location.origin)
+        throw Error('Per le immagini esterne usa un URL HTTPS.');
+    }catch(e){setUrlError(e instanceof Error?e.message:'URL immagine non valido');return;}
+    if(onChoose(src)===false){setUrlError('Il punto di inserimento non è più disponibile. Riapri il menu Immagine.');return;}
+    setUrlError(null);
     setUrlDraft('');
     onOpenChange(false);
   };
@@ -150,11 +162,18 @@ export function NoteImagePicker({ trigger, open, onOpenChange, onChoose }: Picke
           <TabsContent value="url" className="flex min-h-[76px] flex-col gap-2">
             <Input type="url" placeholder="https://…" value={urlDraft} onChange={(e) => setUrlDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); chooseUrl(); } }} />
             <Button type="button" size="sm" disabled={!urlDraft.trim()} onClick={chooseUrl}>Inserisci</Button>
+            {urlError&&<p role="alert" className="text-xs text-[var(--dash-danger-text)]">{urlError}</p>}
           </TabsContent>
           <TabsContent value="file" className="flex min-h-[76px] flex-col gap-2">
-            <p className="text-xs text-[var(--dash-muted)]">Carica un'immagine dal tuo dispositivo.</p>
-            <Button type="button" size="sm" disabled={isUploading} onClick={() => fileInputRef.current?.click()}>{isUploading ? 'Caricamento…' : 'Scegli file'}</Button>
+            {nativeUploader ? <NativeNoteFilePicker onChoose={src=>{
+              const result=onChoose(src);if(result!==false)onOpenChange(false);return result;
+            }}/> : <>
+            <p className="text-xs text-[var(--dash-muted)]">{isSupabaseConfigured && supabase && user
+              ? 'Carica un’immagine dal tuo dispositivo.'
+              : 'Il caricamento da file non è ancora disponibile in questo ambiente. Puoi inserire un’immagine da URL.'}</p>
+            <Button type="button" size="sm" disabled={isUploading || !isSupabaseConfigured || !supabase || !user} onClick={() => fileInputRef.current?.click()}>{isUploading ? 'Caricamento…' : 'Scegli file'}</Button>
             <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelected} className="hidden" />
+            </>}
           </TabsContent>
         </Tabs>
       </PopoverContent>

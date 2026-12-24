@@ -4,7 +4,12 @@ import {CharacterCreationWizard} from '../../../src/app/components/gm/CharacterC
 import {EntityFilterToolbar,type SortMode,type ViewMode} from '../../../src/app/components/session/shared/EntityFilterToolbar';
 import {ArubaPortraitEntityCard} from './ArubaPortraitEntityCard';
 import {EntityPagination,paginateItems} from '../../../src/app/components/session/shared/EntityPagination';
-import {Plus,Users,UserRound,MoreVertical,Pencil} from 'lucide-react';
+import {PlusIcon as Plus,UsersIcon as Users,UserIcon as UserRound,DotsThreeVerticalIcon as MoreVertical,PencilIcon as Pencil} from '@phosphor-icons/react';
+import polaroidFrame from './assets/polaroid-frame.png';
+import polaroidTexture from './assets/polaroid-texture.png';
+import pgMagnifier from './assets/pg-magnifier.png';
+import pgCoffeeRing from './assets/pg-coffee-ring.png';
+import pgNotepad from './assets/pg-notepad-soft-lines.png';
 import type {Character} from '../../../src/types/character';
 
 type HscCharacter=Character & {player:string;notes:string};
@@ -126,7 +131,13 @@ export function ArubaCharacterDrafts({campaigns,activeCampaignId,ownerId,onOpenD
      {loading?<div className="aruba-library-unavailable">Caricamento…</div>:filtered.length===0?
       <div className="aruba-library-unavailable">{drafts.length?'Nessun personaggio trovato con questi filtri.':'Non hai ancora creato personaggi nelle tue campagne Aruba.'}</div>:
       <div className={viewMode==='grid'?'aruba-character-cards':'aruba-character-cards list'}>
-       {pageItems.map(d=><ArubaPortraitEntityCard key={d.id} variant={viewMode} name={d.name}
+        {pageItems.map(d=><ArubaPortraitEntityCard key={d.id} variant={viewMode} name={d.name}
+         polaroidFrameUrl={polaroidFrame}
+         polaroidTexturedFrameUrl={polaroidTexture}
+           polaroidInfoBackgroundUrl={pgNotepad}
+            paperDecorationUrl={pgMagnifier}
+            paperDecorationKind="magnifier"
+            pgCoffeeRingUrl={pgCoffeeRing}
         campaignId={d.campaignId} characterId={d.id} enabled={portraitsEnabled}
         subtitle={[d.sheetData.style,d.sheetData.viaggio].filter(Boolean).join(' · ')||'Personaggio'}
         secondaryText={campaignNameFor(d.campaignId)+' · '+(d.status==='active'?'Scheda completata':'Bozza')}

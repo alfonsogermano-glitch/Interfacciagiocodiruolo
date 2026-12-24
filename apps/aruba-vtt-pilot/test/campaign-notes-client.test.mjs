@@ -1,12 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listArubaCampaignNotes,createArubaCampaignNote,saveArubaCampaignNote,archiveArubaCampaignNote,moveArubaCampaignNoteToFolder,toOriginalCampaignNoteTab,setArubaCampaignNoteTitleIcon,setArubaCampaignSubtabOrder,changeArubaCampaignNoteScope,listArubaCampaignTrash,restoreArubaCampaignTrashItem}
+import {CampaignNoteConflict,listArubaCampaignNotes,createArubaCampaignNote,saveArubaCampaignNote,archiveArubaCampaignNote,moveArubaCampaignNoteToFolder,toOriginalCampaignNoteTab,setArubaCampaignNoteTitleIcon,setArubaCampaignSubtabOrder,changeArubaCampaignNoteScope,listArubaCampaignTrash,restoreArubaCampaignTrashItem}
  from '../src/campaign-notes-client.mjs';
 const campaign='be2f1a87-b8ee-4b34-9da0-07efda11379a';
 const parent='aa2f1a87-b8ee-4b34-9da0-07efda11379a';
 const child='bb2f1a87-b8ee-4b34-9da0-07efda11379a';
 const note={id:child,title:'Figlia',contentRich:{type:'doc'},position:0,parentId:parent,visibility:'private'};
 const json=data=>({status:200,ok:true,headers:{get:()=> 'application/json'},json:async()=>data});
+test('guarded Note transport preserves exact revision and exposes a typed conflict without remote content',async()=>{
+ const calls=[];
+ const guarded={...note,revision:'9007199254740993'};
+ const fetcher=async(path,options)=>{
+  calls.push({path,options});
+  if(options.method==='GET')return json({notes:[guarded]});
+  return json({savedId:child,revision:'9007199254740994'});
+ };
+ const loaded=(await listArubaCampaignNotes(fetcher,campaign,parent))[0];
+ assert.equal(toOriginalCampaignNoteTab(loaded).revision,guarded.revision);
+ assert.equal(await saveArubaCampaignNote(fetcher,campaign,loaded),'9007199254740994');
+ assert.equal(JSON.parse(calls[1].options.body).revision,guarded.revision);
+ await assert.rejects(()=>saveArubaCampaignNote(async()=>({
+  status:409,ok:false,json:async()=>({code:'NOTE_REVISION_CONFLICT'})}),campaign,loaded),
+  error=>error instanceof CampaignNoteConflict);
+ await assert.rejects(()=>saveArubaCampaignNote(async()=>({
+  status:409,ok:false,json:async()=>({error:'Quota immagini esaurita'})}),campaign,loaded),
+  error=>!(error instanceof CampaignNoteConflict)&&/Quota immagini/.test(error.message));
+ await assert.rejects(()=>saveArubaCampaignNote(async()=>json({savedId:child}),campaign,loaded),
+  /Revisione salvata non confermata/);
+ await assert.rejects(()=>listArubaCampaignNotes(async()=>json({notes:[{...guarded,revision:'01'}]}),
+  campaign,parent),/Revisione Nota non valida/);
+});
 test('native campaign notes preserve parent and TipTap without leaking roles or owners',async()=>{
  const calls=[];
  const fetcher=async(path,options)=>{
@@ -75,7 +98,8 @@ test('original note contract preserves real creator, GM scope and rich text',()=
  assert.deepEqual(original,{
   id:child,tab_name:'Diario GM',content:'',content_rich:{type:'doc'},
   position:2,hidden:true,folder_id:parent,tab_order:null,
-  title_icon:null,owner_profile_id:owner,visibility:'private',
+   title_icon:null,owner_profile_id:owner,visibility:'private',
+   creator_profile_id:owner,
   updated_at:'2026-11-12T14:00:00.000Z',
  });
  assert.equal(toOriginalCampaignNoteTab({...note,scope:'shared'}).hidden,false);
@@ -93,7 +117,8 @@ test('GM-authored private subtab inherits original UI edit ownership from parent
   scope:'shared',folderId:null,creatorId:gm,editorOwnerId:player,
   updatedAt:'2026-11-12T17:00:00.000Z'};
  const original=toOriginalCampaignNoteTab(note);
- assert.equal(original.owner_profile_id,player);
+  assert.equal(original.owner_profile_id,player);
+  assert.equal(original.creator_profile_id,gm);
  assert.equal(note.creatorId,gm,'actual author must remain the GM');
  assert.throws(()=>toOriginalCampaignNoteTab({...note,editorOwnerId:'bad'}),/non valida/);
  const fallback=toOriginalCampaignNoteTab({...note,editorOwnerId:undefined});

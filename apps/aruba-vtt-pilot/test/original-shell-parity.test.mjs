@@ -52,8 +52,9 @@ test('the exact original TopBar mounts in authenticated QA and shipping pilot wi
  for(const name of ['AuthContext','NotificationsContext','CampaignContext','charactersService'])
   assert.ok(config.includes(name),'missing isolated legacy dependency '+name);
  assert.match(runtime,/useAuth\(\).*useContext\(Context\)/);
- assert.match(runtime,/notifications:\[\] as NotificationRow\[\]/);
- assert.doesNotMatch(runtime,/fetch\(|supabase\.storage|localStorage|sessionStorage/);
+  assert.match(runtime,/useSyncExternalStore\(subscribeNotifications,readNotifications\)/);
+  assert.match(runtime,/listCampaignAccountInvites\(fetch\.bind\(window\)\)/);
+  assert.doesNotMatch(runtime,/supabase\.storage|localStorage|sessionStorage/);
  assert.doesNotMatch(read('../src/main.tsx'),/<ArubaOriginalTopBarQA/);
  assert.match(read('../src/main.tsx'),/<TopBar activeSection=\{section\}/);
 });
@@ -163,7 +164,8 @@ test('shipping original Noir navigation has generated utilities, scoped tokens a
  assert.match(css,/\.workspace\[data-dashboard-palette="noir"\]/);
  assert.match(css,/--dash-sidebar-bg:#10100e/);
  assert.match(css,/height:100vh;min-height:0;overflow:hidden/);
- assert.match(main,/<AppShell className="workspace" settings=\{\{language:'it',palette:'noir',saveMode:'cloud'\}\}/);
+ assert.match(main,/<AppShell className="workspace" settings=\{\{\.\.\.savedSettings,saveMode:'local'\}\}/);
+ assert.doesNotMatch(main,/saveMode:'cloud'/);
  assert.match(main,/<LeftSidebar/);
  assert.match(main,/<ArubaGmSectionSidebar/);
 });

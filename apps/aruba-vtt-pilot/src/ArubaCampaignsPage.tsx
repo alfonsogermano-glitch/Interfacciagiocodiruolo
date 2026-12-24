@@ -1,18 +1,25 @@
 import {useEffect,useMemo,useState} from 'react';
-import {Camera,Loader2,Plus,Search,User,Users} from 'lucide-react';
-import {listAssignedPlayerCharacters,listCharacterDrafts,listOwnedCampaignRoster} from './client.mjs';
+import {CameraIcon as Camera,KeyIcon as KeyRound,CircleNotchIcon as Loader2,SignOutIcon as LogOut,PlusIcon as Plus,MagnifyingGlassIcon as Search,UserIcon as User,UsersIcon as Users} from '@phosphor-icons/react';
+import {listAssignedPlayerCharacters,listCharacterAssignments,listCharacterDrafts,listOwnedCampaignRoster,
+ listOwnedCharacterClaims} from './client.mjs';
+import type {CampaignChatParticipant} from './ArubaPrivateChatService';
+import {CampaignOnlineIndicator} from './ArubaCampaignOnline';
+import {subscribeCampaignPresence} from './campaign-presence-stream.mjs';
+import {ArubaCampaignMenu} from './ArubaCampaignMenu';
 import {RulesetTag} from '../../../src/app/components/shared/RulesetTag';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../../src/app/components/ui/tooltip';
 import {RULESETS,VISIBLE_RULESETS,type RulesetId} from '../../../src/app/campaigns/campaignTypes';
 
 // Presentation aligned with the ORIGINAL CampaignsPage: same heading,
-// filters, horizontal 156px cards, RulesetTag, member tooltip, character
-// links and footer. Data and branding come exclusively from Aruba.
+// filters, RulesetTag, member tooltip, character links and footer. Cards are
+// one per row, with a square portrait and flush
+// with its top, bottom and left edges. Data and branding come exclusively
+// from Aruba; only the campaign owner sees the logo edit control.
 
 export type ArubaCampaignSummary={id:string;ownerId:string;name:string;description:string;ruleset:string;createdAt:string;updatedAt?:string;logoUrl?:string|null;coverImageUrl?:string|null};
 type CardCampaign=ArubaCampaignSummary & {
- memberNames:string[];memberCount:number;
- characters:{id:string;name:string}[];
+  memberNames:string[];memberCount:number;
+  characters:{id:string;name:string;playerId?:string}[];
 };
 type SortOption='name-asc'|'name-desc'|'date-asc'|'date-desc';
 
@@ -28,24 +35,59 @@ const inputStyle:React.CSSProperties={
  padding:'0.55rem 0.85rem',color:'var(--dash-text)',fontSize:'0.85rem',outline:'none',
 };
 
-export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,ownerId,activeId,membersEnabled,charactersEnabled,playerCharactersEnabled,onCreate,onOpen,onOpenCharacter,onBrandingOpen,brandingEnabled,onBrandingUpdated}:{
+// Every campaign portrait uses the same square, so all rows keep the
+// same size. The image fills the square with object-cover: square logos (the
+// common case) are shown whole, while non-square logos are cropped at the
+// edges instead of leaving letterbox bands. The card is 156px including borders.
+function CampaignPortrait({campaign,isOwner,brandingEnabled,onBrandingOpen}:{
+ campaign:CardCampaign;isOwner:boolean;brandingEnabled:boolean;
+ onBrandingOpen:(campaignId:string,kind:'logo'|'cover')=>void;
+}){
+   return <div className="relative h-full w-[154px] shrink-0 overflow-hidden bg-black/30">
+  {campaign.logoUrl?
+   <img src={campaign.logoUrl} alt={'Logo di '+campaign.name}
+    className="relative z-10 h-full w-full object-cover"/>:
+     <div className="flex h-full w-full items-center justify-center p-7">
+     <img src="/vtt/assets/icon-source-1024.png" alt="Hollow Gate" className="h-full w-full object-contain opacity-80" style={{filter:'invert(1)'}}/>
+    </div>}
+  {isOwner&&<Tooltip>
+   <TooltipTrigger asChild>
+    <button type="button" aria-label={'Modifica il logo di '+campaign.name} disabled={!brandingEnabled}
+     onClick={event=>{event.stopPropagation();onBrandingOpen(campaign.id,'logo');}}
+     style={{position:'absolute',bottom:6,right:6,zIndex:20,width:26,height:26,borderRadius:'50%',
+      backgroundColor:'var(--dash-accent)',display:'flex',alignItems:'center',justifyContent:'center',
+      border:'2px solid var(--dash-bg)',cursor:brandingEnabled?'pointer':'not-allowed',opacity:brandingEnabled?1:.55}}>
+     <Camera size={13} color="var(--dash-bg)"/>
+    </button>
+   </TooltipTrigger>
+   <TooltipContent side="right">{brandingEnabled?'Modifica il logo della Campagna':'Logo campagna non ancora migrato su Aruba'}</TooltipContent>
+  </Tooltip>}
+ </div>;
+}
+
+export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,ownerId,activeId,membersEnabled,charactersEnabled,playerCharactersEnabled,characterAssignmentsEnabled,characterClaimsEnabled,presenceEnabled,onCreate,onOpen,onOpenCharacter,onBrandingOpen,brandingEnabled,onBrandingUpdated,onEditCampaign,onInviteCampaign,onLeaveCampaign,leaveEnabled,editEnabled,inviteEnabled}:{
  campaigns:ArubaCampaignSummary[];loading:boolean;enabled:boolean;createEnabled:boolean;ownerId:string;activeId:string|null;
  membersEnabled:boolean;charactersEnabled:boolean;
- playerCharactersEnabled:boolean;
+  playerCharactersEnabled:boolean;characterAssignmentsEnabled:boolean;characterClaimsEnabled:boolean;presenceEnabled:boolean;
  onCreate:()=>void;onOpen:(id:string)=>void;onOpenCharacter:(id:string,campaignId:string)=>void;
  onBrandingOpen:(campaignId:string,kind:'logo'|'cover')=>void;
- brandingEnabled:boolean;
+  brandingEnabled:boolean;
+  editEnabled:boolean;inviteEnabled:boolean;
+  onEditCampaign:(campaignId:string)=>void;
+   onInviteCampaign:(campaignId:string)=>void;
+   onLeaveCampaign:(campaignId:string)=>void;leaveEnabled:boolean;
  onBrandingUpdated:(campaign:{id:string;ownerId:string;name:string;description:string;ruleset:string;createdAt:string;updatedAt?:string;logoUrl?:string|null;coverImageUrl?:string|null})=>void;
 }){
  const [sortOption,setSortOption]=useState<SortOption>('date-desc');
  const [characterFilter,setCharacterFilter]=useState('');
  const [rulesetFilter,setRulesetFilter]=useState('');
  const [textSearch,setTextSearch]=useState('');
- const [enriched,setEnriched]=useState<CardCampaign[]>([]);
+  const [enriched,setEnriched]=useState<CardCampaign[]>([]);
+  const [onlineByCampaign,setOnlineByCampaign]=useState<Record<string,Set<string>>>({});
 
  useEffect(()=>{
   let alive=true;
-  const base=campaigns.map(c=>({...c,memberNames:[] as string[],memberCount:0,characters:[] as {id:string;name:string}[]}));
+   const base=campaigns.map(c=>({...c,memberNames:[] as string[],memberCount:0,characters:[] as CardCampaign['characters']}));
   setEnriched(base);
   if(!enabled||campaigns.length===0)return;
   // Member names and active characters are read from the authoritative
@@ -53,7 +95,7 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
   // neutral count instead of inventing participants.
   void Promise.all(campaigns.map(async campaign=>{
    let memberNames:string[]=[];
-   let characters:{id:string;name:string}[]=[];
+    let characters:CardCampaign['characters']=[];
    const owned=campaign.ownerId===ownerId;
    if(owned&&membersEnabled){
     try{
@@ -64,7 +106,22 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
    if(owned&&charactersEnabled){
     try{
      const drafts=await listCharacterDrafts(fetch.bind(window),campaign.id,ownerId);
-     characters=drafts.filter(draft=>draft.status==='active').map(draft=>({id:draft.id,name:draft.name}));
+      const activeDrafts=drafts.filter(draft=>draft.status==='active');
+      let assignments=new Map<string,string>();
+      let claims=new Map<string,string>();
+      // These maps are owner-only. Never infer an account from a name.
+       if(characterAssignmentsEnabled){
+       const [assignmentResult,claimResult]=await Promise.allSettled([
+        listCharacterAssignments(fetch.bind(window),campaign.id),
+        characterClaimsEnabled?listOwnedCharacterClaims(fetch.bind(window),campaign.id):Promise.resolve(new Map<string,string>()),
+       ]);
+       if(assignmentResult.status==='fulfilled')assignments=assignmentResult.value;
+       if(claimResult.status==='fulfilled')claims=claimResult.value;
+      }
+      characters=activeDrafts.map(draft=>({
+       id:draft.id,name:draft.name,
+       playerId:draft.personalOwnerId??claims.get(draft.id)??assignments.get(draft.id),
+       })).filter(character=>!!character.playerId);
     }catch{}
    }else if(!owned&&playerCharactersEnabled){
     try{
@@ -75,7 +132,8 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
    return {...campaign,memberNames,memberCount:memberNames.length,characters};
   })).then(result=>{if(alive)setEnriched(result);});
   return()=>{alive=false;};
- },[campaigns,enabled,ownerId,membersEnabled,charactersEnabled,playerCharactersEnabled]);
+  },[campaigns,enabled,ownerId,membersEnabled,charactersEnabled,playerCharactersEnabled,
+   characterAssignmentsEnabled,characterClaimsEnabled,presenceEnabled]);
 
  const allCharacterNames=useMemo(()=>{
   const names=new Set<string>();
@@ -83,7 +141,7 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
   return Array.from(names).sort((a,b)=>a.localeCompare(b));
  },[enriched]);
 
- const filteredSorted=useMemo(()=>{
+  const filteredSorted=useMemo(()=>{
   let list=[...enriched];
   if(characterFilter)list=list.filter(campaign=>campaign.characters.some(character=>character.name===characterFilter));
   if(rulesetFilter)list=list.filter(campaign=>campaign.ruleset===rulesetFilter);
@@ -101,7 +159,22 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
    }
   });
   return list;
- },[enriched,characterFilter,rulesetFilter,textSearch,sortOption]);
+  },[enriched,characterFilter,rulesetFilter,textSearch,sortOption]);
+
+  const visibleCampaignIds=filteredSorted.filter(campaign=>campaign.characters.some(character=>character.playerId))
+   .map(campaign=>campaign.id).join(',');
+  // Only cards with a verified player-character link need a directory read.
+  // Missing/failed directories never turn roster membership into an online claim.
+  useEffect(()=>{
+   setOnlineByCampaign({});
+   if(!enabled||!presenceEnabled||loading||!visibleCampaignIds)return;
+    const subscriptions=visibleCampaignIds.split(',').map(id=>
+     subscribeCampaignPresence(id,(participants:CampaignChatParticipant[])=>{
+      setOnlineByCampaign(previous=>({...previous,
+       [id]:new Set(participants.filter(person=>person.isOnline===true).map(person=>person.id))}));
+     },{},true));
+    return()=>{for(const unsubscribe of subscriptions)unsubscribe();};
+  },[enabled,presenceEnabled,loading,visibleCampaignIds]);
 
  return <div className="aruba-campaigns-page space-y-6 select-none">
   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -146,63 +219,64 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
    filteredSorted.length===0?<div className="rounded-2xl border border-dashed border-[var(--dash-border-soft)] bg-[var(--dash-surface)]/60 px-6 py-12 text-center">
     <p className="text-sm text-[var(--dash-muted)]">Nessuna campagna corrisponde ai filtri.</p>
    </div>:
-   <div className="flex flex-col gap-4">
+   <div className="aruba-campaign-cards">
      {filteredSorted.map(campaign=><div key={campaign.id} role="button" tabIndex={0}
+      data-campaign-id={campaign.id}
       aria-label="Apri campagna"
      aria-pressed={activeId===campaign.id}
      onClick={()=>onOpen(campaign.id)}
-     onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onOpen(campaign.id);}}}
-     className="flex h-[156px] cursor-pointer overflow-hidden rounded-2xl border-2 border-[var(--dash-border-soft)] bg-[var(--dash-surface)] shadow-xl transition-colors hover:border-[var(--dash-accent)]">
-     <div className="relative h-full w-[154px] shrink-0 overflow-hidden bg-black/30">
-      <div className="flex h-full w-full items-center justify-center p-7">
-        {campaign.logoUrl?
-         <img src={campaign.logoUrl} alt={'Logo di '+campaign.name} className="h-full w-full object-contain"/>:
-         <img src="/vtt/icon-source-1024.png" alt="Hollow Gate" className="h-full w-full object-contain opacity-80" style={{filter:'invert(1)'}}/>}
+      onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();onOpen(campaign.id);}}}
+       className="aruba-campaign-card flex h-[156px] w-full cursor-pointer overflow-hidden rounded-2xl border-2 border-[var(--dash-border-soft)] bg-[var(--dash-surface)] shadow-xl transition-colors hover:border-[var(--dash-accent)]">
+     <CampaignPortrait campaign={campaign} isOwner={campaign.ownerId===ownerId}
+      brandingEnabled={brandingEnabled} onBrandingOpen={onBrandingOpen}/>
+      <div className="flex min-w-0 flex-1 flex-col px-5 py-4">
+      <div className="flex min-w-0 items-center gap-2">
+          <h3 className="truncate text-lg font-semibold text-[var(--dash-text-strong)]" title={campaign.name}>{campaign.name}</h3>
+         {campaign.ownerId!==ownerId&&<span className="shrink-0 rounded-full bg-[var(--dash-panel)] px-2 py-0.5 text-[10px] text-[var(--dash-accent-2)]">Partecipi</span>}
+         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <RulesetTag rulesetId={campaign.ruleset as RulesetId}/>
+          {campaign.ownerId===ownerId&&<ArubaCampaignMenu campaignId={campaign.id} name={campaign.name} createdAt={campaign.createdAt}
+           editEnabled={editEnabled} onEdit={()=>onEditCampaign(campaign.id)} onManage={()=>onOpen(campaign.id)}/>}
+         </div>
       </div>
-      <Tooltip>
-       <TooltipTrigger asChild>
-        <button type="button" aria-label={'Modifica il logo di '+campaign.name} disabled={!brandingEnabled}
-         onClick={event=>{event.stopPropagation();onBrandingOpen(campaign.id,'logo');}}
-         style={{position:'absolute',bottom:6,right:6,width:26,height:26,borderRadius:'50%',
-          backgroundColor:'var(--dash-accent)',display:'flex',alignItems:'center',justifyContent:'center',
-          border:'2px solid var(--dash-bg)',cursor:brandingEnabled?'pointer':'not-allowed',opacity:brandingEnabled?1:.55}}>
-         <Camera size={13} color="var(--dash-bg)"/>
-        </button>
-       </TooltipTrigger>
-       <TooltipContent side="right">{brandingEnabled?'Modifica il logo della Campagna':'Logo campagna non ancora migrato su Aruba'}</TooltipContent>
-      </Tooltip>
-     </div>
-     <div className="flex min-w-0 flex-1 flex-col px-5 py-4">
-      <div className="flex items-start justify-between gap-2">
-       <div className="flex items-center gap-2 min-w-0">
-        <h3 className="truncate text-lg font-semibold text-[var(--dash-text-strong)]">{campaign.name}</h3>
-       </div>
-       <RulesetTag rulesetId={campaign.ruleset as RulesetId}/>
-      </div>
-      {campaign.description&&<p className="mt-1 truncate text-sm text-[var(--dash-muted)]">{campaign.description}</p>}
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[var(--dash-text)]">
+       {campaign.description&&<p className="mt-1 truncate text-sm text-[var(--dash-muted)]">{campaign.description}</p>}
+       <div className="mt-2 flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap text-xs text-[var(--dash-text)]">
        <Tooltip>
         <TooltipTrigger asChild>
-         <span className="flex items-center gap-1">
-          <Users className="h-3.5 w-3.5 shrink-0"/> {formatMemberNames(campaign.memberNames,campaign.memberCount)}
+         <span className="flex min-w-0 items-center gap-1">
+          <Users className="h-3.5 w-3.5 shrink-0"/> <span className="truncate">{formatMemberNames(campaign.memberNames,campaign.memberCount)}</span>
          </span>
         </TooltipTrigger>
         <TooltipContent side="top">{campaign.memberNames.join(', ')}</TooltipContent>
        </Tooltip>
-       {campaign.characters.length>0&&<span className="flex flex-wrap items-center gap-1 text-[var(--dash-muted)]">
+       {campaign.characters.length>0&&<span className="flex min-w-0 items-center gap-1 text-[var(--dash-muted)]">
         <User className="h-3.5 w-3.5 shrink-0"/>
-        {campaign.characters.map((character,index)=><span key={character.id} className="flex items-center">
+        {campaign.characters.map((character,index)=><span key={character.id} className="flex min-w-0 items-center">
          <button type="button" onClick={event=>{event.stopPropagation();onOpenCharacter(character.id,campaign.id);}}
-          className="inline-flex items-center gap-1 underline-offset-2 hover:text-[var(--dash-accent-2)] hover:underline">
-          {character.name}
+          className="inline-flex min-w-0 items-center gap-1 truncate underline-offset-2 hover:text-[var(--dash-accent-2)] hover:underline">
+          <span className="truncate">{character.name}</span>
+          {presenceEnabled&&character.playerId&&<CampaignOnlineIndicator online={onlineByCampaign[campaign.id]?.has(character.playerId)===true}/>}
          </button>
          {index<campaign.characters.length-1&&<span className="ml-1">,</span>}
         </span>)}
        </span>}
       </div>
       <div className="mt-auto flex items-center justify-between gap-2">
-       <div className="flex items-center gap-2"/>
-       <div className="flex shrink-0 flex-col items-end text-xs text-[var(--dash-muted)]">
+        <div className="flex items-center gap-2">
+          {campaign.ownerId===ownerId&&<button type="button" disabled={!inviteEnabled}
+          aria-label={'Invita giocatori a '+campaign.name}
+          onClick={event=>{event.stopPropagation();onInviteCampaign(campaign.id);}}
+          className="inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2 py-1 text-xs text-[var(--dash-muted)]">
+          <KeyRound className="h-3.5 w-3.5"/> Codice invito
+          </button>}
+          {campaign.ownerId!==ownerId&&leaveEnabled&&<button type="button"
+           aria-label={'Lascia la campagna '+campaign.name}
+           onClick={event=>{event.stopPropagation();onLeaveCampaign(campaign.id);}}
+           className="inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2 py-1 text-xs text-[var(--dash-muted)] hover:text-[var(--dash-text)]">
+           <LogOut className="h-3.5 w-3.5"/> Lascia la campagna
+          </button>}
+        </div>
+        <div className="flex shrink-0 flex-col items-end text-xs text-[var(--dash-muted)]">
         <span>Creata il {new Date(campaign.createdAt).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'})}</span>
         {campaign.updatedAt&&new Date(campaign.updatedAt).getTime()!==new Date(campaign.createdAt).getTime()&&
          <span>Ultima modifica il {new Date(campaign.updatedAt).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'})}</span>}

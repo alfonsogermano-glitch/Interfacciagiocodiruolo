@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { XIcon as X } from '@phosphor-icons/react';
 import { ImageCropCore, type ImageCropCoreProps } from './ImageCropCore';
 
 interface ImageCropUploadModalProps extends Omit<ImageCropCoreProps, 'onClose'> {

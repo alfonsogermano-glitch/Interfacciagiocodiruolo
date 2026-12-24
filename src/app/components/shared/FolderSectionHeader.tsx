@@ -1,4 +1,5 @@
-import { FolderPlus } from 'lucide-react';
+import { FolderPlusIcon as FolderPlus } from '@phosphor-icons/react';
+import type { ComponentType } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 // Riga in cima a ciascuna delle 4 sezioni della griglia: icona+etichetta
@@ -10,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 export function FolderSectionHeader({
   icon: Icon, label, isOwner, onCreateFolder, disabledReason = null,
 }: {
-  icon: typeof FolderPlus;
+  icon: ComponentType<{ className?: string }>;
   label: string;
   isOwner: boolean;
   /** Assente = nessun pulsante "Nuova cartella" (es. vista piatta "Tutti",

@@ -1,0 +1,15 @@
+auth_functions|15
+auth_tables|9
+grant_member_role|true
+grant_save_if_rev|true
+grant_table_notes_select|false
+grant_table_users_select|false
+note_revision_col|1
+oauth_identity_blocked_present|true
+pending_reset_activation_present|false
+register_local_user_present|true
+runtime_exec_count|236
+staging_app_memberships|0
+staging_exec_count|236
+vtt_functions|292
+vtt_relations|51

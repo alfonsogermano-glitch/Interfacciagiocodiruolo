@@ -429,7 +429,7 @@ button[data-image-crop-action='confirm']:not(:disabled):hover .lucide-check {
   transform-origin: center;
   animation: cropConfirmCheck 1.2s ease-in-out infinite;
 }
-/* Menu ... (⋮/⋯): un pallino luminoso percorre i3 puntini SENZA muoverli -
+/* Menu ... (â‹®/â‹¯): un pallino luminoso percorre i3 puntini SENZA muoverli -
    solo intensita' di luce (opacity). Ciclo a4 step (alto -> centro ->
    basso -> centro) in 2.4s moderati, poi risale da solo: effetto "un punto
    di luce che va su e giu". Ogni pallino ha il suo keyframe (il centrale
@@ -555,7 +555,7 @@ button[data-image-crop-action='confirm']:not(:disabled):hover .lucide-check {
   }
 }
 
-/* Menu ... (⋮/⋯): l'intera animazione vive SOLO dentro l'hover, quindi
+/* Menu ... (â‹®/â‹¯): l'intera animazione vive SOLO dentro l'hover, quindi
    ogni ingresso del mouse la fa ripartire da t=0 = pallino ALTO acceso,
    mai da un punto a caso del ciclo. Ogni pallino prende il suo keyframe
    per POSIZIONE REALE (nth1 = centro, nth2 = alto/destra, nth3 =
@@ -637,7 +637,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #8b7355;
   --dash-danger-border: #6e2f2f;
   --dash-danger-bg: #3a1717;
-  --dash-danger-text: #f1d3d3;
+  --dash-danger-text: #f1d3d3`n  --dash-danger-menu: #f1d3d3;
   --dash-danger-hover: #522020;
   --dash-success-border: #3f6b3a;
   --dash-success-bg: #16261a;
@@ -663,7 +663,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #a97d73;
   --dash-danger-border: #8f2323;
   --dash-danger-bg: #4d1111;
-  --dash-danger-text: #ffd7d7;
+  --dash-danger-text: #ffd7d7`n  --dash-danger-menu: #ffd7d7;
   --dash-danger-hover: #6a1b1b;
   --dash-success-border: #3d6b42;
   --dash-success-bg: #14231a;
@@ -689,7 +689,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #9c835d;
   --dash-danger-border: #8a3b22;
   --dash-danger-bg: #3a1a10;
-  --dash-danger-text: #ffd8c8;
+  --dash-danger-text: #ffd8c8`n  --dash-danger-menu: #ffd8c8;
   --dash-danger-hover: #5a2415;
   --dash-success-border: #6b8f3f;
   --dash-success-bg: #1e2612;
@@ -714,7 +714,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #7fa68e;
   --dash-danger-border: #7b3b3b;
   --dash-danger-bg: #2a1212;
-  --dash-danger-text: #ffdada;
+  --dash-danger-text: #ffdada`n  --dash-danger-menu: #ffdada;
   --dash-danger-hover: #4a1f1f;
   --dash-success-border: #3fae74;
   --dash-success-bg: #123423;
@@ -740,7 +740,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #8199b3;
   --dash-danger-border: #7b3b4a;
   --dash-danger-bg: #241216;
-  --dash-danger-text: #ffdce4;
+  --dash-danger-text: #ffdce4`n  --dash-danger-menu: #ffdce4;
   --dash-danger-hover: #3a1c24;
   --dash-success-border: #2f8f6f;
   --dash-success-bg: #10241d;
@@ -766,7 +766,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #8d877f;
   --dash-danger-border: #6e2f2f;
   --dash-danger-bg: #231313;
-  --dash-danger-text: #f1d3d3;
+  --dash-danger-text: #f1d3d3`n  --dash-danger-menu: #f1d3d3;
   --dash-danger-hover: #3a1c1c;
   --dash-success-border: #4a6b52;
   --dash-success-bg: #1a221c;
@@ -792,7 +792,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #82a7b0;
   --dash-danger-border: #7b3b4a;
   --dash-danger-bg: #241216;
-  --dash-danger-text: #ffdce4;
+  --dash-danger-text: #ffdce4`n  --dash-danger-menu: #ffdce4;
   --dash-danger-hover: #3a1c24;
   --dash-success-border: #3f9b82;
   --dash-success-bg: #102621;
@@ -818,7 +818,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #a08ab8;
   --dash-danger-border: #7a3a3a;
   --dash-danger-bg: #241111;
-  --dash-danger-text: #f3dede;
+  --dash-danger-text: #f3dede`n  --dash-danger-menu: #f3dede;
   --dash-danger-hover: #7a3a3a;
   --dash-success-border: #4a8f5c;
   --dash-success-bg: #142a1c;
@@ -844,7 +844,7 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   --dash-muted: #6b7280;
   --dash-danger-border: #7a3a3a;
   --dash-danger-bg: #2a1717;
-  --dash-danger-text: #f3dede;
+  --dash-danger-text: #f3dede`n  --dash-danger-menu: #f3dede;
   --dash-danger-hover: #3a1c1c;
   --dash-success-border: #3ecf7a;
   --dash-success-bg: #12271a;

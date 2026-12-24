@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Dices, Eye, EyeOff, Palette, Play, X } from 'lucide-react';
+import { CaretDownIcon as ChevronDown, CaretUpIcon as ChevronUp, DiceFiveIcon as Dices, EyeIcon as Eye, EyeSlashIcon as EyeOff, PaletteIcon as Palette, PlayIcon as Play, XIcon as X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../auth/AuthContext';
 import { useCampaign } from '../../../campaigns/CampaignContext';
@@ -12,6 +12,7 @@ import { DiceAppearanceCustomizer } from './DiceAppearanceCustomizer';
 import { useDiceAppearance } from './DiceAppearanceContext';
 import { StyledStandardDieIcon } from './StyledStandardDieIcon';
 import { useDiceSession } from './DiceSessionContext';
+import { useDiceCapabilities } from './DiceCapabilitiesContext';
 import { addCustomQuickDie, addStandardQuickDie, buildQuickRollItems, clearQuickRoll, type QuickRollEntry } from './diceQuickRollState.ts';
 import type { DiceVisibility, SavedCustomDie } from './diceTypes.ts';
 
@@ -19,6 +20,7 @@ const SIDES = [4, 6, 8, 10, 12, 20, 100] as const;
 const MAX_CUSTOM_DICE_ROWS = 5;
 
 export function DiceQuickRollFloating() {
+  const capabilities = useDiceCapabilities();
   const { user } = useAuth();
   const { activeCampaign } = useCampaign();
   const { getStandardAppearance, isLoading: appearanceLoading } = useDiceAppearance();
@@ -99,7 +101,7 @@ export function DiceQuickRollFloating() {
 
               <Popover open={selector} onOpenChange={setSelector}>
                 <PopoverTrigger asChild>
-                  <button data-dice-custom-toolbar type="button" className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-accent)] hover:border-[var(--dash-accent)] disabled:cursor-wait! disabled:opacity-50">
+                  <button data-dice-custom-toolbar type="button" aria-label="Seleziona dado Custom" disabled={!capabilities.library} className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-accent)] hover:border-[var(--dash-accent)] disabled:cursor-not-allowed disabled:opacity-50">
                     <CustomDiceQuestionIcon className="h-9 w-9" />
                   </button>
                 </PopoverTrigger>

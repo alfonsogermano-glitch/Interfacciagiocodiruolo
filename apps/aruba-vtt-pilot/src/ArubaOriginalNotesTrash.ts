@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {listArubaCampaignTrash,restoreArubaCampaignTrashItem}
+import {listArubaCampaignTrash,restoreArubaCampaignTrashItem,emptyArubaCampaignTrash,restoreAllArubaCampaignTrash}
  from './campaign-notes-client.mjs';
+import {notifyCampaignNotesChanged,subscribeCampaignNotesChanged} from './campaign-notes-events.mjs';
+import {useArubaCampaignNotesContext} from './ArubaCampaignNotesContext';
 
 export type TrashedNote={
  id:string;tab_name:string;content:string;entity_type:'campaign'|'note';
@@ -16,6 +18,9 @@ export type UseNotesTrashParams={campaignId:string;accessToken?:string|null;enab
  * Only the authenticated campaign owner can read/restore on the server.
  */
 export function useNotesTrash({campaignId,enabled}:UseNotesTrashParams){
+  const identity=useArubaCampaignNotesContext();
+  const canEmptyTrash=enabled&&identity.isGm&&identity.trashEmptyEnabled===true;
+  const canRestoreAll=enabled&&identity.isGm&&identity.trashRestoreAllEnabled===true;
  const [notes,setNotes]=useState<TrashedNote[]>([]);
  const [folders,setFolders]=useState<TrashedFolder[]>([]);
  const [error,setError]=useState<string|null>(null);
@@ -39,25 +44,51 @@ export function useNotesTrash({campaignId,enabled}:UseNotesTrashParams){
   void refresh();
   return()=>{generation.current++;};
  },[refresh]);
+ useEffect(()=>{
+  if(!enabled)return;
+  return subscribeCampaignNotesChanged(campaignId,refresh);
+ },[campaignId,enabled,refresh]);
  const restore=async(kind:'note'|'folder',id:string)=>{
   if(!enabled||!campaignId)throw Error('Cestino non autorizzato');
   try{
    await restoreArubaCampaignTrashItem(fetch,campaignId,kind,id);
    await refresh();
+   notifyCampaignNotesChanged(campaignId);
   }catch(e){
    setError(e instanceof Error?e.message:'Ripristino non riuscito');
    await refresh();
    throw e;
   }
  };
- const forbidden=async():Promise<never>=>{
+  const forbidden=async():Promise<never>=>{
   throw Error('Eliminazione definitiva e ripristino multiplo non disponibili su Aruba');
- };
+  };
+  const emptyTrash=async()=>{
+   if(!canEmptyTrash)throw Error('Svuotamento Cestino non autorizzato');
+   try{
+    await emptyArubaCampaignTrash(fetch,campaignId);
+    await refresh();notifyCampaignNotesChanged(campaignId);
+   }catch(e){
+    setError(e instanceof Error?e.message:'Svuotamento non riuscito');
+    throw e;
+   }
+  };
+  const restoreAll=async()=>{
+   if(!canRestoreAll)throw Error('Ripristino completo non autorizzato');
+   try{
+    await restoreAllArubaCampaignTrash(fetch,campaignId);
+    await refresh();notifyCampaignNotesChanged(campaignId);
+   }catch(e){
+    setError(e instanceof Error?e.message:'Ripristino completo non riuscito');
+    throw e;
+   }
+  };
  return {
   notes,folders,error,count:notes.length+folders.length,
   refresh,
   restoreNote:(id:string)=>restore('note',id),
   restoreFolder:(id:string)=>restore('folder',id),
-  purgeNote:forbidden,purgeFolder:forbidden,restoreAll:forbidden,emptyTrash:forbidden,
+    canEmptyTrash,canRestoreAll,
+    purgeNote:forbidden,purgeFolder:forbidden,restoreAll,emptyTrash,
  };
 }

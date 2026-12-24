@@ -26,14 +26,17 @@ test('claim routes and capability remain absent by default',async()=>{
 });
 
 test('claim and release derive player from cookie and accept no client identity body',async()=>{
- const calls=[];const claims={list:async(...args)=>{calls.push(['list',...args]);return {characters:[]};},current:async(...args)=>{calls.push(['current',...args]);return {claim:{characterId:character,claimedAt:'2026-11-16T00:00:00.000Z'}};},owned:async(...args)=>{calls.push(['owned',...args]);return {claims:[]};},claim:async(...args)=>{calls.push(['claim',...args]);return {characterId:args[1],campaignId:campaign};},release:async(...args)=>{calls.push(['release',...args]);return {characterId:args[1]};},save:async(...args)=>{calls.push(['save',...args]);return {character:{id:character}};}};
+  const calls=[];const claims={list:async(...args)=>{calls.push(['list',...args]);return {characters:[]};},playerClaims:async(...args)=>{calls.push(['playerClaims',...args]);return {claims:[{characterId:character,claimedAt:'2026-12-02T10:00:00Z'}]};},current:async(...args)=>{calls.push(['current',...args]);return {claim:{characterId:character,claimedAt:'2026-11-16T00:00:00.000Z'}};},owned:async(...args)=>{calls.push(['owned',...args]);return {claims:[]};},claim:async(...args)=>{calls.push(['claim',...args]);return {characterId:args[1],campaignId:campaign};},release:async(...args)=>{calls.push(['release',...args]);return {characterId:args[1]};},save:async(...args)=>{calls.push(['save',...args]);return {character:{id:character}};}};
  await serve(configured(claims),async base=>{
   const claim=`${base}/vtt/player-characters/${character}/claim`,release=`${base}/vtt/player-characters/${character}/release`;
   const list=`${base}/vtt/player-character-claims?campaignId=${campaign}`;
   const current=`${base}/vtt/player-character-claim?campaignId=${campaign}`;
   assert.equal((await fetch(list,{headers:cookie})).status,200);
   assert.equal((await fetch(list+'&playerId='+player,{headers:cookie})).status,400);
-  assert.equal((await fetch(current,{headers:cookie})).status,200);
+   assert.equal((await fetch(current,{headers:cookie})).status,200);
+   assert.equal((await fetch(`${base}/vtt/my-character-claims?campaignId=${campaign}`,{headers:cookie})).status,200);
+   assert.equal((await fetch(`${base}/vtt/my-character-claims?campaignId=${campaign}`,{headers:{}})).status,401);
+   assert.equal((await fetch(`${base}/vtt/my-character-claims?campaignId=${campaign}&playerId=${player}`,{headers:cookie})).status,400);
   assert.equal((await fetch(`${base}/vtt/owned-character-claims?campaignId=${campaign}`,{headers:cookie})).status,200);
   const sheet={campaignId:campaign,name:'PG',sheetData:{style:'Jock',viaggio:'',ambiti:{},abilita:{},tratti:[],equipment:[]}};
   assert.equal((await fetch(`${base}/vtt/player-characters/${character}`,{method:'PUT',headers:{...cookie,origin,'content-type':'application/json'},body:JSON.stringify(sheet)})).status,200);
@@ -42,6 +45,6 @@ test('claim and release derive player from cookie and accept no client identity 
   assert.equal((await fetch(claim,{method:'POST',headers:{...cookie,origin,'content-type':'application/json'},body:JSON.stringify({playerId:player,campaignId:campaign})})).status,400);
   assert.equal((await fetch(claim,{method:'POST',headers:{...cookie,origin}})).status,200);
   assert.equal((await fetch(release,{method:'POST',headers:{...cookie,origin}})).status,200);
-  assert.deepEqual(calls,[['list',player,campaign],['current',player,campaign],['owned',player,campaign],['save',player,campaign,character,sheet],['claim',player,character],['release',player,character]]);
+   assert.deepEqual(calls,[['list',player,campaign],['current',player,campaign],['playerClaims',player,campaign],['owned',player,campaign],['save',player,campaign,character,sheet],['claim',player,character],['release',player,character]]);
  });
 });

@@ -37,13 +37,13 @@ assert.match(viewportCss, /\.tiptap-viewport-scroll \.tiptap-content > :last-chi
 
 assert.match(
   noteSubTabs,
-  /className="min-h-\[3rem\] rounded-\[var\(--note-block-radius\)\] border border-\[var\(--dash-border-soft\)\] bg-\[var\(--dash-surface\)\] p-3"/,
-  'session note editor must keep the shared --note-block-radius and the dash-surface background as character sheets',
+  /className="min-h-\[3rem\] bg-transparent p-3"/,
+  'session note editor must remain a free page without a surrounding shape',
 );
 assert.match(
   editor,
-  /DEFAULT_CONTAINER_CLASS\s*=\s*'min-h-\[3rem\] rounded-\[var\(--note-block-radius\)\] border border-\[var\(--dash-border-soft\)\] bg-\[var\(--dash-panel\)\] p-3'/,
-  'RichTextEditor global default must keep the shared --note-block-radius and remain dash-panel so other contexts are unchanged',
+  /DEFAULT_CONTAINER_CLASS\s*=\s*'min-h-\[3rem\] bg-transparent p-3'/,
+  'RichTextEditor default is a free page, not an implicitly inserted TextBox',
 );
 
 console.log('Note viewport fill verification: PASS');

@@ -1,17 +1,17 @@
-import type { LucideIcon } from 'lucide-react';
+import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 import {
-  Ghost,
-  Swords,
-  Bookmark,
-  GitBranch,
-  Map,
-  Lightbulb,
-  Scroll,
-  Play,
-  Image,
-  FileText,
-} from 'lucide-react';
+  GhostIcon as Ghost,
+  SwordIcon as Swords,
+  BookmarkSimpleIcon as Bookmark,
+  GitBranchIcon as GitBranch,
+  MapTrifoldIcon as Map,
+  LightbulbIcon as Lightbulb,
+  ScrollIcon as Scroll,
+  PlayIcon as Play,
+  ImageIcon as Image,
+  FileTextIcon as FileText,
+} from '@phosphor-icons/react';
 
 interface GmSectionSidebarProps {
   activeTab: string;
@@ -19,7 +19,7 @@ interface GmSectionSidebarProps {
   iconOverrides?: Partial<Record<string, ComponentType<{className?:string}>>>;
 }
 
-const PRIMARY_SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
+const PRIMARY_SECTIONS: { id: string; label: string; icon: PhosphorIcon }[] = [
   { id: 'chapters', label: 'Capitoli e Scene', icon: GitBranch },
   { id: 'scene-encounter', label: 'Preparazione', icon: Play },
   { id: 'players', label: 'Schede', icon: FileText },
@@ -29,9 +29,9 @@ const PRIMARY_SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: 'equipment-catalog', label: 'Archivio Oggetti', icon: Bookmark },
 ];
 
-const SECONDARY_SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
+const SECONDARY_SECTIONS: { id: string; label: string; icon: PhosphorIcon }[] = [
   { id: 'map', label: 'Mappa legacy', icon: Map },
-  { id: 'situations', label: 'Eventi', icon: Scroll },
+  { id: 'situations', label: 'Eventi legacy', icon: Scroll },
   { id: 'phases', label: 'Fasi di Gioco', icon: Play },
   { id: 'combat', label: 'Combattimento', icon: Swords },
   { id: 'visual-assets', label: 'Asset Grafici', icon: Image },

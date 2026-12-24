@@ -68,10 +68,12 @@ export function createLoginService({ pool, verifyPassword, hmacKey, now = () => 
     );
     const user = row.rows[0];
     // Never allow pending-reset, disabled, unverified or OAuth-only users.
-    if (!user || user.status !== 'active' || !user.email_verified_at ||
+    if (!user || !user.email_verified_at ||
         !(await verifyPassword(user.password_hash, password))) {
       throw new LoginRejected();
     }
+    if (user.status === 'disabled') throw new LoginRejected(403, 'Account momentaneamente bloccato');
+    if (user.status !== 'active') throw new LoginRejected();
 
     const token = issueToken();
     const digest = hashSessionToken(token);

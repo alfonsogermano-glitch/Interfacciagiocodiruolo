@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, EyeOff, Eye, Trash2, FolderInput, Lock, Globe, Shapes } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+import { PencilIcon as Pencil, EyeSlashIcon as EyeOff, EyeIcon as Eye, TrashIcon as Trash2, FolderSimpleIcon as FolderInput, UserIcon as UserRound, GlobeIcon as Globe, ShapesIcon as Shapes, CopyIcon as Copy } from '@phosphor-icons/react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { usePortalContainer } from '../../ui/portal-container';
 import { useAuth } from '../../../auth/AuthContext';
 import { EntityKebabMenu, type EntityKebabMenuColors } from './EntityKebabMenu';
 import { NoteIconGrid, NOTE_ICON_COMPONENTS } from './NoteIconGrid';
+import { noteVisibilityPolicy } from './noteVisibilityPolicy.mjs';
 import type { UseEntityTabsResult, EntityCustomTab } from './useEntityTabs';
 import {
   duplicateCampaignNoteWithTitleIcon,
@@ -59,12 +59,18 @@ type RuntimeCampaignNote = EntityCustomTab & {
  */
 export function NoteListRow({ note, tabs, canEdit, isGm, folders, colors, isSelected, onSelect }: NoteListRowProps) {
   const portalContainer = usePortalContainer();
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const rowRef = useRef<HTMLDivElement | null>(null);
   const runtimeNote = note as RuntimeCampaignNote;
   const canonicalTitleIcon = runtimeNote.title_icon ?? null;
+  const authorId = Object.hasOwn(note, 'creator_profile_id') ? note.creator_profile_id : note.owner_profile_id;
+  const { createdByGm, privacy: showPrivacyAction, scope: showScopeAction } = noteVisibilityPolicy({
+    authorId, currentUserId: user?.id, isGm, canEdit, hidden: note.hidden,
+  });
+  const gmNoteHidden = note.hidden || (createdByGm && note.visibility === 'private');
 
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
+  const [operationError, setOperationError] = useState<string | null>(null);
   const [moveMenuAnchor, setMoveMenuAnchor] = useState<{ top: number; left: number } | null>(null);
   const [iconMenuOpen, setIconMenuOpen] = useState(false);
   const [iconMenuAnchor, setIconMenuAnchor] = useState<{ top: number; left: number } | null>(null);
@@ -151,6 +157,7 @@ export function NoteListRow({ note, tabs, canEdit, isGm, folders, colors, isSele
     <div
       ref={rowRef}
       data-tab-id={note.id}
+      data-note-section={note.hidden ? 'gm' : 'campaign'}
       className={`group flex items-center gap-1 rounded-xl px-3 py-2 transition-colors ${
         isSelected ? 'bg-[var(--dash-surface-2)]' : 'hover:bg-[var(--dash-surface-2)]/50'
       }`}
@@ -174,16 +181,18 @@ export function NoteListRow({ note, tabs, canEdit, isGm, folders, colors, isSele
         <button
           type="button"
           onClick={() => { tabs.setCurrentTab(note.id); onSelect(); }}
-          className={`flex min-w-0 flex-1 items-start gap-1.5 text-left text-sm ${note.hidden ? 'opacity-50' : ''} ${
+          className={`flex min-w-0 flex-1 items-start gap-1.5 text-left text-sm ${
             isSelected ? 'font-medium text-[var(--dash-text-strong)]' : 'text-[var(--dash-text)]'
           }`}
         >
-          {note.hidden && <EyeOff className="mt-0.5 h-3 w-3 shrink-0" />}
+          {!note.hidden && gmNoteHidden && <EyeOff className="mt-0.5 h-3 w-3 shrink-0" />}
           {/* Icona diversa da EyeOff/Eye (usata sopra per `hidden`, sezione
               GM/Campagna) apposta - `visibility` e' un asse ortogonale,
               confonderle con la stessa icona renderebbe ambiguo quale delle
               due si sta guardando. */}
-          {note.visibility === 'private' && <Lock className="mt-0.5 h-3 w-3 shrink-0" />}
+          {!note.hidden && !createdByGm && note.visibility === 'private' && <UserRound
+            aria-label="Visibile solo all'autore e al GM"
+            className="mt-0.5 h-3 w-3 shrink-0" />}
           <span className="flex min-w-0 items-start gap-2">
             {TitleIconComponent && <TitleIconComponent className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
             <span className="whitespace-normal break-words">{note.tab_name}</span>
@@ -195,6 +204,7 @@ export function NoteListRow({ note, tabs, canEdit, isGm, folders, colors, isSele
         <div data-no-drag>
           <EntityKebabMenu
             colors={colors}
+            onOpen={() => { tabs.setCurrentTab(note.id); onSelect(); }}
             buttonClassName="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--dash-muted)] transition-colors hover:text-[var(--dash-text-strong)]"
             items={[
               {
@@ -209,23 +219,32 @@ export function NoteListRow({ note, tabs, canEdit, isGm, folders, colors, isSele
                 label: 'Icona',
                 onClick: openIconMenu,
               },
-              // Per i giocatori la privacy e' l'unico asse di visibilita':
-              // possono rendere privata/pubblica una propria nota, ma non
-              // spostarla tra Note della Campagna e Note del GM.
-              ...(!isGm ? [{
+              // Il tipo di comando dipende dall'autore, non da chi apre
+              // il menu: privacy per note giocatore, sezione per note GM.
+              ...(showPrivacyAction ? [{
                 key: 'visibility',
-                icon: note.visibility === 'private' ? <Globe className="h-4 w-4" /> : <Lock className="h-4 w-4" />,
+                icon: note.visibility === 'private' ? <Globe className="h-4 w-4" /> : <UserRound className="h-4 w-4" />,
                 label: note.visibility === 'private' ? 'Rendi visibile a tutti' : 'Rendi visibile solo a me e al GM',
-                onClick: () => tabs.handleSetNoteVisibility(note.id, note.visibility === 'private' ? 'all' : 'private'),
+                onClick: () => {
+                  setOperationError(null);
+                  void Promise.resolve(tabs.handleSetNoteVisibility(note.id, note.visibility === 'private' ? 'all' : 'private'))
+                    .catch(error => setOperationError(error instanceof Error ? error.message : 'Privacy non aggiornata'));
+                },
               }] : []),
               // Per il GM l'asse corretto e' Campagna <-> GM: "Nascondi"
               // e "Mostra" sostituiscono del tutto la voce privacy, che per
               // il proprietario della campagna sarebbe ridondante/ambigua.
-              ...(isGm ? [{
+              ...(showScopeAction ? [{
                 key: 'hide',
-                icon: note.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />,
-                label: note.hidden ? 'Mostra' : 'Nascondi',
-                onClick: () => tabs.handleToggleHideCustomTab(note.id),
+                icon: gmNoteHidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />,
+                label: gmNoteHidden ? 'Mostra' : 'Nascondi',
+                onClick: () => {
+                  if (!note.hidden && note.visibility === 'private') {
+                    setOperationError(null);
+                    void Promise.resolve(tabs.handleSetNoteVisibility(note.id, 'all'))
+                      .catch(error => setOperationError(error instanceof Error ? error.message : 'Nota non mostrata'));
+                  } else tabs.handleToggleHideCustomTab(note.id);
+                },
               }] : []),
               {
                 key: 'duplicate',
@@ -258,6 +277,7 @@ export function NoteListRow({ note, tabs, canEdit, isGm, folders, colors, isSele
         </div>
       )}
 
+      {operationError && <p role="alert" className="text-xs text-[var(--dash-danger-text)]">{operationError}</p>}
       {iconMenuOpen && iconMenuAnchor && createPortal(
         <div
           data-note-contextual-picker="true"

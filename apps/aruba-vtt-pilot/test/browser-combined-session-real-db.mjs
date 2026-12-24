@@ -10,7 +10,7 @@ import {existsSync,mkdtempSync,readFileSync,rmSync,statSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {tmpdir} from 'node:os';
 import {extname,join,normalize} from 'node:path';
-import {chromium} from 'playwright';
+import {pathToFileURL} from 'node:url';
 import pg from '../../aruba-api/node_modules/pg/lib/index.js';
 import {createAuthHttpHandler} from '../../aruba-api/src/auth-http.mjs';
 import {createCampaignService} from '../../aruba-api/src/campaign-service.mjs';
@@ -26,11 +26,17 @@ import {createCharacterPortraitService} from '../../aruba-api/src/character-port
 import {createVisualAssetService} from '../../aruba-api/src/visual-asset-service.mjs';
 import {createNarrativeContentService} from '../../aruba-api/src/narrative-content-service.mjs';
 import {createCampaignChatService} from '../../aruba-api/src/campaign-chat-service.mjs';
+import {createCampaignNotesService} from '../../aruba-api/src/campaign-notes-service.mjs';
+import {createCampaignFoldersService} from '../../aruba-api/src/campaign-folders-service.mjs';
+import {createCampaignChangeBus} from '../../aruba-api/src/campaign-change-bus.mjs';
 import {createGameSessionBootstrap} from '../../aruba-api/src/game-session-bootstrap.mjs';
 import {createSignalingIdentityService} from '../../aruba-api/src/signaling-identity-service.mjs';
 import {createSignalingWebSocketGateway} from '../../aruba-api/src/signaling-websocket-gateway.mjs';
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED='0';
+const {chromium}=process.env.HG_PLAYWRIGHT_MODULE
+ ? await import(pathToFileURL(process.env.HG_PLAYWRIGHT_MODULE).href)
+ : await import('playwright');
 const {Client,Pool}=pg;
 const gmId=crypto.randomUUID(),playerId=crypto.randomUUID();
 const gmToken='G'.repeat(43),playerToken='P'.repeat(43);
@@ -43,6 +49,7 @@ const temp=mkdtempSync(join(tmpdir(),'hg-combined-session-'));
 const admin=new Client({host:'127.0.0.1',port:15432,user:'postgres',password:'ci-only-password',database:'hollowgate_test'});
 const monitor=new Client({host:'127.0.0.1',port:15432,user:'postgres',password:'ci-only-password',database:'hollowgate_test'});
 const pgPool=new Pool({host:'127.0.0.1',port:15432,user:'postgres',password:'ci-only-password',database:'hollowgate_test',max:8});
+const listenerPool=new Pool({host:'127.0.0.1',port:15432,user:'postgres',password:'ci-only-password',database:'hollowgate_test',max:3});
 const pool={async query(sql,args){
  const client=await pgPool.connect();
  try{await client.query('SET ROLE hollowgate_api_runtime');return await client.query(sql,args);}
@@ -50,11 +57,22 @@ const pool={async query(sql,args){
 }};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const sheet={style:'Jock',viaggio:'Campione',description:'PG della sessione combinata',ambiti:{Fisico:2,Scuola:1,Carisma:1,Strada:1},abilita:{},tratti:[],equipment:[],conditions:[],turbe:[],notes:''};
-let apiHandler=null,server=null,gateway=null,browser=null;
+let apiHandler=null,server=null,gateway=null,browser=null,chatBus=null,privateChatBus=null,campaignBus=null;
 
 try{
- await admin.connect();await monitor.connect();
- if(!existsSync(join(dist,'index.html')))throw new Error('Pilot build missing: run npm run build in apps/aruba-vtt-pilot');
+  await admin.connect();await monitor.connect();
+  const identity=await admin.query('SELECT current_database() AS database,inet_server_addr()::text AS address,inet_server_port() AS port');
+  assert.equal(identity.rows[0]?.database,'hollowgate_test');
+  assert.equal(identity.rows[0]?.port,5432,'the local port must reach a dedicated PostgreSQL container');
+  const existing=await admin.query(`SELECT
+   (SELECT count(*)::integer FROM hollowgate_auth.users) AS users,
+   (SELECT count(*)::integer FROM hollowgate_vtt.campaigns) AS campaigns`);
+   assert.deepEqual(existing.rows,[{users:0,campaigns:0}],
+    'real DB browser test requires a fresh, empty disposable database; never write into existing data');
+   const noteTrigger=await admin.query(`SELECT count(*)::integer AS installed FROM pg_trigger
+    WHERE tgname IN ('campaign_changed_notes','campaign_changed_note_folders') AND NOT tgisinternal`);
+   assert.equal(noteTrigger.rows[0]?.installed,2,'apply SQL 082 in the isolated database before running the Session proof');
+  if(!existsSync(join(dist,'index.html')))throw new Error('Pilot build missing: run npm run build in apps/aruba-vtt-pilot');
  for(const [id,label] of [[gmId,'gm'],[playerId,'player']])
   await admin.query(`INSERT INTO hollowgate_auth.users(id,email,display_name,status,email_verified_at,source)
    VALUES($1,$2,$3,'active',now(),'local')`,[id,`qa-combined-${label}-${id}@example.invalid`,label==='gm'?'GM Sessione Reale':'Giocatore Sessione Reale']);
@@ -71,7 +89,18 @@ try{
  const characterPortraits=createCharacterPortraitService({pool});
  const visualAssets=createVisualAssetService({pool});
  const narrativeContent=createNarrativeContentService({pool});
- const campaignChat=createCampaignChatService({pool});
+  const listen=async()=>{const client=await listenerPool.connect();await client.query('SET ROLE hollowgate_api_runtime');return client;};
+  campaignBus=createCampaignChangeBus({connect:listen});
+  chatBus=createCampaignChangeBus({connect:listen,channel:'hollowgate_chat_changed'});
+  privateChatBus=createCampaignChangeBus({connect:listen,channel:'hollowgate_private_chat_changed'});
+  const campaignChat=createCampaignChatService({pool,changes:campaignBus,chatChanges:chatBus,privateChanges:privateChatBus});
+   const guardedNotes=process.env.HG_QA_NOTE_REVISIONS==='1';
+   if(guardedNotes){
+    const installed=await admin.query("SELECT to_regprocedure('hollowgate_vtt.save_member_campaign_note_if_revision(uuid,uuid,uuid,bigint,text,jsonb,integer,text)') IS NOT NULL AS installed");
+    assert.equal(installed.rows[0].installed,true,'guarded Note browser QA requires SQL 083');
+   }
+   const campaignNotes=createCampaignNotesService({pool,revisionGuardEnabled:guardedNotes});
+  const campaignFolders=createCampaignFoldersService({pool});
 
  const campaign=(await campaigns.create(gmId,{name:'Sessione Combinata Reale',description:'PostgreSQL + HTTPS + WebRTC',ruleset:'hsc'})).campaign;
  const chapterId=crypto.randomUUID();
@@ -83,8 +112,43 @@ try{
  const character=(await characters.create(gmId,campaign.id,{name:'Mara Sessione Reale'})).character;
  await characters.save(gmId,campaign.id,character.id,{campaignId:campaign.id,name:character.name,sheetData:sheet});
  await characterAvailability.set(gmId,campaign.id,character.id,true);
- await admin.query('SELECT hollowgate_vtt.set_campaign_membership($1,$2,$3,$4,true)',[gmId,campaign.id,playerId,'player']);
- await characterAssignments.set(gmId,campaign.id,character.id,playerId);
+  await admin.query('SELECT hollowgate_vtt.set_campaign_membership($1,$2,$3,$4,true)',[gmId,campaign.id,playerId,'player']);
+  await characterAssignments.set(gmId,campaign.id,character.id,playerId);
+  const initialPrivate=(await campaignChat.privateSend(gmId,campaign.id,{
+   recipientId:playerId,content:'Segreto iniziale PostgreSQL reale'})).message;
+  assert.equal(initialPrivate.recipientId,playerId);
+  const sharedNote=(await campaignNotes.create(gmId,campaign.id,{
+   title:'Nota condivisa PostgreSQL reale',parentId:null,scope:'shared'})).note;
+   const gmOnlyNote=(await campaignNotes.create(gmId,campaign.id,{
+    title:'Segreto Note GM PostgreSQL reale',parentId:null,scope:'gm'})).note;
+   const playerRoot=guardedNotes?(await campaignNotes.create(playerId,campaign.id,{
+    title:'Nota concorrente giocatore PostgreSQL',parentId:null,scope:'shared'})).note:null;
+   const playerChild=playerRoot?(await campaignNotes.create(playerId,campaign.id,{
+    title:'Documento concorrente giocatore',parentId:playerRoot.id})).note:null;
+  assert.equal((await campaignNotes.listForMember(playerId,campaign.id)).notes
+   .some(note=>note.id===gmOnlyNote.id),false);
+  const noteInvalidations=[];
+  monitor.on('notification',event=>{
+   if(event.channel==='hollowgate_campaign_changed')noteInvalidations.push(event.payload);
+  });
+  await monitor.query('LISTEN hollowgate_campaign_changed');
+  await monitor.query('LISTEN qa_notes_barrier');
+  await admin.query('BEGIN');
+  try{
+   await admin.query('UPDATE hollowgate_vtt.campaign_notes SET title=$1 WHERE id=$2',
+    ['Titolo non confermato',sharedNote.id]);
+  }finally{await admin.query('ROLLBACK');}
+  const barrier=new Promise(resolve=>{
+   const seen=event=>{
+    if(event.channel==='qa_notes_barrier'){
+     monitor.off('notification',seen);resolve();
+    }
+   };
+   monitor.on('notification',seen);
+  });
+  await admin.query("SELECT pg_notify('qa_notes_barrier','after-rollback')");
+  await Promise.race([barrier,sleep(3000).then(()=>{throw Error('PostgreSQL notification barrier timed out')})]);
+  assert.deepEqual(noteInvalidations,[],'rolled-back Note edits must not notify other clients');
 
  const gameSessionBootstrap=createGameSessionBootstrap({campaigns,playerCharacters,pool});
  const signalingIdentity=createSignalingIdentityService({getSessionUser:async token=>TOKENS.get(token)??null,pool,campaigns});
@@ -123,7 +187,8 @@ try{
  apiHandler=createAuthHttpHandler({
   origin,login:async()=>{throw Error('Login prohibited')},revokeSession:async()=>{},
   getSessionUser:async token=>TOKENS.get(token)??null,
-   campaigns,campaignRoster,campaignDocuments,campaignChat,chapters,scenes,narrativeContent,characters,characterAvailability,
+    campaigns,campaignRoster,campaignDocuments,campaignChat,campaignNotes,campaignFolders,notesPanelEnabled:true,
+    chapters,scenes,narrativeContent,characters,characterAvailability,
   characterAssignments,playerCharacters,characterPortraits,visualAssets,
   turnCredentials,gameSessionBootstrap,
  });
@@ -167,10 +232,12 @@ try{
   return fetch(origin+path,{...options,headers});
  };
  const gmFetch=transport(gmToken),playerFetch=transport(playerToken);
- const enter=async(page,name)=>{
-  await page.getByRole('button',{name:'Campagne',exact:true}).click();
-  await page.getByRole('button',{name:new RegExp(name+'[\\s\\S]*Creata il')}).click();
-  await page.getByRole('button',{name:'Entra nella campagna'}).click();
+  const enter=async(page,name)=>{
+   await page.getByRole('button',{name:'Campagne',exact:true}).click();
+   try{await page.locator(`[data-campaign-id="${campaign.id}"][role="button"]`).click({timeout:8000});}
+   catch(error){throw new Error('Campaign entry missing for '+name+': '+(await page.locator('body').innerText()).slice(0,2000),{cause:error});}
+   if(!(await page.locator('[data-aruba-campaign-home]').count()))
+    await page.getByRole('button',{name:'Entra nella campagna'}).click();
   await page.locator('[data-aruba-campaign-home]').waitFor();
  };
  const openSession=async(page,role)=>{
@@ -274,10 +341,46 @@ try{
 
  // The shipping session rail keeps its original behavior and never closes the
  // verified DataChannel while routing between map panels.
- const exerciseRail=async(page,role)=>{
-  const rail=page.getByRole('complementary',{name:'Strumenti sessione'});
-  await rail.waitFor({state:'visible'});
-  assert.equal(await rail.getByRole('button',{name:'Note'}).isDisabled(),true);
+   let sharedChildId=null;
+   const exerciseRail=async(page,role)=>{
+   const rail=page.getByRole('complementary',{name:'Strumenti sessione'});
+   await rail.waitFor({state:'visible'});
+   const notes=rail.getByRole('button',{name:'Note'});
+   assert.equal(await notes.isDisabled(),false);
+   await notes.click();
+   await page.locator('[data-note-split-panel="true"]').waitFor({state:'visible',timeout:15000});
+   await page.getByText(sharedNote.title,{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   assert.equal(await page.getByText(gmOnlyNote.title,{exact:true}).count()>0,role==='gm',
+    'GM-only Note must not be rendered for the player');
+   if(role==='gm'){
+    await page.getByText(sharedNote.title,{exact:true}).first().click();
+    const childCreated=page.waitForResponse(response=>
+     response.request().method()==='POST'&&new URL(response.url()).pathname==='/vtt/campaign-notes'&&
+     response.request().postDataJSON()?.parentId===sharedNote.id,{timeout:15000});
+    await page.getByRole('button',{name:'Crea la prima sotto-tab'}).click();
+    const childResponse=await childCreated;
+    assert.equal(childResponse.status(),201);
+     const childId=(await childResponse.json()).note.id;
+     sharedChildId=childId;
+    await page.locator(`[data-tab-id="${childId}"]`).waitFor({state:'visible',timeout:15000});
+    const noteSaved=page.waitForResponse(response=>
+     response.request().method()==='PATCH'&&new URL(response.url()).pathname===
+     `/vtt/campaign-notes/${childId}`,{timeout:15000});
+    await page.locator('[data-note-split-panel="true"] [contenteditable="true"]').first()
+     .fill('Contenuto Nota condivisa PostgreSQL');
+    assert.equal((await noteSaved).status(),200);
+   }else{
+    await page.getByText(sharedNote.title,{exact:true}).first().click();
+    await page.getByText('Contenuto Nota condivisa PostgreSQL',{exact:true})
+     .first().waitFor({state:'visible',timeout:15000});
+   }
+   const createdNoteResponse=page.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname==='/vtt/campaign-notes',
+    {timeout:15000});
+   await page.locator('[data-note-sidebar="true"] button[aria-label="Nuova nota"]').last().click();
+   assert.equal((await createdNoteResponse).status(),201);
+   await notes.click();
+   await page.locator('[data-note-split-panel="true"]').waitFor({state:'detached',timeout:15000});
   await rail.getByRole('button',{name:'Schede'}).click();
   if(role==='gm'){
    await page.locator('[data-session-slide-over="true"]').waitFor({state:'visible'});
@@ -305,15 +408,245 @@ try{
    await page.getByText('Tracker Combattimento',{exact:true}).waitFor({state:'visible'});
    await page.keyboard.press('Escape');
    await page.locator('[data-session-slide-over="true"]').waitFor({state:'detached'});
-  }else{
-   await page.getByRole('region',{name:'I miei personaggi assegnati'}).waitFor({state:'visible'});
-   await rail.getByRole('button',{name:'Schede'}).click();
-   await page.getByRole('region',{name:'I miei personaggi assegnati'}).waitFor({state:'detached'});
+   }else{
+    await page.locator('[data-session-sheets-split]').waitFor({state:'visible',timeout:15000});
+    await rail.getByRole('button',{name:'Schede'}).click();
+    await page.locator('[data-session-sheets-split]').waitFor({state:'detached',timeout:15000});
   }
  };
  const closesBefore=await Promise.all([gm.evaluate(()=>window.__qaFrames.filter(frame=>frame[0]==='close').length),player.evaluate(()=>window.__qaFrames.filter(frame=>frame[0]==='close').length)]);
- await exerciseRail(gm,'gm');await exerciseRail(player,'player');
- assert.deepEqual(await Promise.all([gm.evaluate(()=>window.__qaFrames.filter(frame=>frame[0]==='close').length),player.evaluate(()=>window.__qaFrames.filter(frame=>frame[0]==='close').length)]),closesBefore);
+   await exerciseRail(gm,'gm');await exerciseRail(player,'player');
+   if(guardedNotes){
+    const noteButton=page=>page.getByRole('complementary',{name:'Strumenti sessione'})
+     .getByRole('button',{name:'Note'});
+    await noteButton(player).click();
+    await player.getByText(sharedNote.title,{exact:true}).first().click();
+    await player.locator(`[data-tab-id="${sharedChildId}"]`).first().click();
+    await player.getByText('Contenuto Nota condivisa PostgreSQL',{exact:true}).first()
+     .waitFor({state:'visible',timeout:15000});
+    await noteButton(gm).click();
+    await gm.getByText(sharedNote.title,{exact:true}).first().click();
+    await gm.locator(`[data-tab-id="${sharedChildId}"]`).first().click();
+    const pushedSave=gm.waitForResponse(response=>response.request().method()==='PATCH'&&
+     new URL(response.url()).pathname===`/vtt/campaign-notes/${sharedChildId}`,{timeout:15000});
+    await gm.locator('[data-note-split-panel="true"] [contenteditable="true"]').first()
+     .fill('Nota condivisa aggiornata mentre il player guarda');
+    assert.equal((await pushedSave).status(),200);
+    await player.getByText('Nota condivisa aggiornata mentre il player guarda',{exact:true}).first()
+     .waitFor({state:'visible',timeout:15000});
+    await noteButton(gm).click();
+    await noteButton(player).click();
+    await noteButton(player).click();
+    await player.getByText(playerRoot.title,{exact:true}).first().click();
+    await player.locator(`[data-tab-id="${playerChild.id}"]`).first().click();
+    const playerEditor=player.locator('[data-note-split-panel="true"] [contenteditable="true"]').first();
+    await playerEditor.waitFor({state:'visible',timeout:15000}).catch(async error=>{
+     throw new Error('Player Note editor unavailable: '+(await player.locator('[data-note-split-panel="true"]').innerText()).slice(0,2400),{cause:error});
+    });
+    await noteButton(gm).click();
+    await gm.getByText(playerRoot.title,{exact:true}).first().click();
+    await gm.locator(`[data-tab-id="${playerChild.id}"]`).first().click();
+    const gmEditor=gm.locator('[data-note-split-panel="true"] [contenteditable="true"]').first();
+    await gmEditor.waitFor({state:'visible',timeout:15000});
+    const savedByGm=gm.waitForResponse(response=>response.request().method()==='PATCH'&&
+     new URL(response.url()).pathname===`/vtt/campaign-notes/${playerChild.id}`,{timeout:15000});
+    await gmEditor.fill('Vincitore GM, edit concorrente');
+    assert.equal((await savedByGm).status(),200);
+    const rejectedPlayer=player.waitForResponse(response=>response.request().method()==='PATCH'&&
+     new URL(response.url()).pathname===`/vtt/campaign-notes/${playerChild.id}`,{timeout:15000});
+    await playerEditor.fill('Bozza giocatore in conflitto');
+    assert.equal((await rejectedPlayer).status(),409);
+    await player.getByRole('alert').filter({hasText:'bozza'}).first().waitFor({state:'visible',timeout:15000});
+    assert.match(await playerEditor.innerText(),/Bozza giocatore in conflitto/);
+    let extraWrites=0;
+    const watchExtraWrite=request=>{
+     if(request.method()==='PATCH'&&new URL(request.url()).pathname===
+      `/vtt/campaign-notes/${playerChild.id}`)extraWrites++;
+    };
+    player.on('request',watchExtraWrite);
+    await playerEditor.fill('Bozza giocatore ancora presente');
+    assert.match(await playerEditor.innerText(),/Bozza giocatore ancora presente/);
+    await sleep(350);
+    player.off('request',watchExtraWrite);
+    assert.equal(extraWrites,0,'a conflicted editor must not enqueue another PATCH');
+    const downloaded=player.waitForEvent('download',{timeout:15000});
+    await player.getByRole('button',{name:'Scarica bozza prima di ricaricare'}).click();
+    const draftDownload=await downloaded;
+    assert.equal(draftDownload.suggestedFilename(),`bozza-nota-${playerChild.id}.json`);
+    const draft=JSON.parse(readFileSync(await draftDownload.path(),'utf8'));
+    assert.match(JSON.stringify(draft.contentRich),/Bozza giocatore ancora presente/);
+    assert.doesNotMatch(JSON.stringify(draft.contentRich),/Vincitore GM/);
+    await noteButton(player).click();
+    await noteButton(player).click();
+    await player.getByText(playerRoot.title,{exact:true}).first().click();
+    await player.locator(`[data-tab-id="${playerChild.id}"]`).first().click();
+    await player.locator('[data-note-split-panel="true"] [contenteditable="true"]').first()
+     .getByText('Bozza giocatore ancora presente',{exact:true})
+     .waitFor({state:'visible',timeout:15000});
+    await player.getByRole('button',{name:'Scarica bozza prima di ricaricare'})
+     .waitFor({state:'visible',timeout:15000});
+    const winner=(await campaignNotes.listForMember(gmId,campaign.id,playerRoot.id)).notes
+     .find(note=>note.id===playerChild.id);
+    assert.match(JSON.stringify(winner.contentRich),/Vincitore GM, edit concorrente/);
+    assert.doesNotMatch(JSON.stringify(winner.contentRich),/Bozza giocatore/);
+    await noteButton(player).click();
+    await noteButton(gm).click();
+   }
+   const invalidationStarted=Date.now();
+   while(!noteInvalidations.includes(campaign.id)){
+    if(Date.now()-invalidationStarted>10000)throw new Error('Committed Note did not notify the campaign stream');
+    await sleep(50);
+   }
+   assert.equal(noteInvalidations.every(value=>value===campaign.id),true,
+    'NOTIFY must contain only campaign IDs, never Note text or identifiers');
+   assert.deepEqual(await Promise.all([gm.evaluate(()=>window.__qaFrames.filter(frame=>frame[0]==='close').length),player.evaluate(()=>window.__qaFrames.filter(frame=>frame[0]==='close').length)]),closesBefore);
+   const memberNotes=(await campaignNotes.listForMember(playerId,campaign.id)).notes;
+   assert.equal(memberNotes.some(note=>note.id===sharedNote.id),true);
+   assert.equal(memberNotes.some(note=>note.id===gmOnlyNote.id),false);
+   assert.equal(memberNotes.some(note=>note.creatorId===gmId&&note.id!==sharedNote.id),true);
+   assert.equal(memberNotes.some(note=>note.creatorId===playerId),true);
+  const playerChat=player.getByRole('complementary',{name:'Strumenti sessione'}).getByRole('button',{name:'Chat'});
+   await playerChat.click();
+   await player.getByText('Messaggio Aruba reale',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   const gmChat=gm.getByRole('complementary',{name:'Strumenti sessione'}).getByRole('button',{name:'Chat'});
+   await gmChat.click();
+   await gm.getByPlaceholder('Scrivi qualcosa...').waitFor({state:'visible'});
+   const playerComposer=player.getByPlaceholder('Scrivi qualcosa...');
+   const pushedReply=gm.waitForResponse(response=>
+    response.request().method()==='GET'&&
+    new URL(response.url()).pathname===`/vtt/campaigns/${campaign.id}/chat`,{timeout:15000});
+  const replySaved=player.waitForResponse(response=>
+   response.request().method()==='POST'&&
+   new URL(response.url()).pathname===`/vtt/campaigns/${campaign.id}/chat`,{timeout:15000});
+  await playerComposer.fill('Risposta player PostgreSQL reale');
+   await playerComposer.press('Enter');
+   assert.equal((await replySaved).status(),201);
+   assert.equal((await pushedReply).status(),200);
+   await gm.getByText('Risposta player PostgreSQL reale',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   const pushedGmMessage=player.waitForResponse(response=>
+    response.request().method()==='GET'&&
+    new URL(response.url()).pathname===`/vtt/campaigns/${campaign.id}/chat`,{timeout:15000});
+   const gmComposer=gm.getByPlaceholder('Scrivi qualcosa...');
+   await gmComposer.fill('Secondo messaggio GM in diretta');
+   await gmComposer.press('Enter');
+   assert.equal((await pushedGmMessage).status(),200);
+   await player.getByText('Secondo messaggio GM in diretta',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   const attachmentBytes=Buffer.from('Allegato sintetico della Sessione PostgreSQL\n');
+   const attachmentUploaded=gm.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/attachments`,{timeout:15000});
+   const attachmentSaved=gm.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat`,{timeout:15000});
+   await gm.locator('[data-session-slide-over] input[type="file"]').first().setInputFiles({
+    name:'sessione-qa.txt',mimeType:'text/plain',buffer:attachmentBytes});
+   assert.equal((await attachmentUploaded).status(),201);
+   assert.equal((await attachmentSaved).status(),201);
+   await player.getByText('sessione-qa.txt',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   const savedAttachment=(await campaignChat.list(gmId,campaign.id)).messages
+    .find(message=>message.kind==='attachment'&&message.attachment?.fileName==='sessione-qa.txt');
+   assert.ok(savedAttachment?.attachment?.assetPath);
+   const attachmentPath=`/vtt/campaigns/${campaign.id}/chat/attachments/${savedAttachment.attachment.assetPath}`;
+   for(const read of [gmFetch,playerFetch]){
+    const response=await read(attachmentPath);
+    assert.equal(response.status,200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),attachmentBytes);
+   }
+   const firstPublicMessage=(await campaignChat.list(gmId,campaign.id)).messages
+    .find(message=>message.content==='Messaggio Aruba reale');
+   assert.ok(firstPublicMessage);
+   const pushedReaction=gm.waitForResponse(response=>
+    response.request().method()==='GET'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat`,{timeout:15000});
+   const reactionSaved=player.waitForResponse(response=>
+    response.request().method()==='PUT'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/${firstPublicMessage.id}/reaction`,{timeout:15000});
+   const entry=player.locator('[data-session-slide-over] [data-chat-entry]')
+    .filter({hasText:'Messaggio Aruba reale'}).first();
+   await entry.hover();
+   await entry.getByRole('button',{name:'Menu azioni'}).click();
+   await entry.getByRole('button',{name:'Reagisci con emoji'}).click();
+   await player.locator('[data-reaction-picker]').getByRole('textbox',{name:'Cerca emoji'}).fill('pollice in su');
+   await player.locator('[data-reaction-picker]').getByRole('button',{name:'pollice in su'}).click();
+   assert.equal((await reactionSaved).status(),200);
+   assert.equal((await pushedReaction).status(),200);
+   assert.equal((await campaignChat.list(gmId,campaign.id)).messages.find(message=>
+    message.id===firstPublicMessage.id)?.reactions.some(item=>item.char==='👍'&&item.userId===playerId),true);
+   await gm.getByRole('button',{name:/Reazione 👍: Giocatore Sessione Reale/}).first()
+    .waitFor({state:'visible',timeout:15000});
+   const gmThread=gm.getByRole('button',{name:/^Giocatore Sessione Reale/}).last();
+   const playerThread=player.getByRole('button',{name:/^GM Sessione Reale/}).last();
+   await Promise.all([gmThread.click(),playerThread.click()]);
+   await Promise.all([gm.getByText('Segreto iniziale PostgreSQL reale',{exact:true}).first().waitFor({state:'visible',timeout:15000}),
+    player.getByText('Segreto iniziale PostgreSQL reale',{exact:true}).first().waitFor({state:'visible',timeout:15000})]);
+   const privateReply='Risposta privata player PostgreSQL reale';
+   const privatePushed=gm.waitForResponse(response=>
+    response.request().method()==='GET'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/private`,{timeout:15000});
+   const privateSaved=player.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/private`,{timeout:15000});
+   await player.getByPlaceholder('Messaggio privato a GM Sessione Reale').fill(privateReply);
+   await player.getByRole('button',{name:'Invia messaggio privato'}).click();
+   assert.equal((await privateSaved).status(),201);
+   assert.equal((await privatePushed).status(),200);
+   await gm.getByText(privateReply,{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   assert.deepEqual((await campaignChat.privateList(gmId,campaign.id,playerId)).messages
+    .filter(message=>[initialPrivate.content,privateReply].includes(message.content))
+    .map(message=>[message.senderId,message.recipientId]),[
+     [gmId,playerId],[playerId,gmId]]);
+   assert.equal((await campaignChat.list(gmId,campaign.id)).messages
+    .some(message=>message.content===privateReply),false);
+   const gmPrivateReply='Risposta privata GM PostgreSQL reale';
+   const playerPrivatePushed=player.waitForResponse(response=>
+    response.request().method()==='GET'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/private`,{timeout:15000});
+   const gmPrivateSaved=gm.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/private`,{timeout:15000});
+   await gm.getByPlaceholder('Messaggio privato a Giocatore Sessione Reale').fill(gmPrivateReply);
+   await gm.getByRole('button',{name:'Invia messaggio privato'}).click();
+   assert.equal((await gmPrivateSaved).status(),201);
+   assert.equal((await playerPrivatePushed).status(),200);
+   await player.getByText(gmPrivateReply,{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   assert.equal((await campaignChat.privateList(playerId,campaign.id,gmId)).messages
+    .some(message=>message.senderId===gmId&&message.content===gmPrivateReply),true);
+   const privateAttachmentBytes=Buffer.from('File privato GM e giocatore PostgreSQL\n');
+   const privateAttachmentUploaded=gm.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/attachments`,{timeout:15000});
+   const privateAttachmentSaved=gm.waitForResponse(response=>
+    response.request().method()==='POST'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/private`,{timeout:15000});
+   const privateAttachmentPushed=player.waitForResponse(response=>
+    response.request().method()==='GET'&&new URL(response.url()).pathname===
+    `/vtt/campaigns/${campaign.id}/chat/private`,{timeout:15000});
+   await gm.locator('form:has(button[aria-label="Allega file privato"]) input[type="file"]').first().setInputFiles({
+    name:'segreto-session-qa.txt',mimeType:'text/plain',buffer:privateAttachmentBytes});
+   assert.equal((await privateAttachmentUploaded).status(),201);
+   assert.equal((await privateAttachmentSaved).status(),201);
+   assert.equal((await privateAttachmentPushed).status(),200);
+   await player.getByText('segreto-session-qa.txt',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+   const privateAttachment=(await campaignChat.privateList(playerId,campaign.id,gmId)).messages
+    .find(message=>message.kind==='attachment'&&message.attachment?.fileName==='segreto-session-qa.txt');
+   assert.ok(privateAttachment?.attachment?.assetPath);
+   assert.equal(privateAttachment.senderId,gmId);
+   assert.equal(privateAttachment.recipientId,playerId);
+   assert.equal((await campaignChat.list(gmId,campaign.id)).messages
+    .some(message=>message.content==='segreto-session-qa.txt'),false);
+   const privateAttachmentPath=`/vtt/campaigns/${campaign.id}/chat/attachments/${privateAttachment.attachment.assetPath}`;
+   for(const read of [gmFetch,playerFetch]){
+    const response=await read(privateAttachmentPath);
+    assert.equal(response.status,200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),privateAttachmentBytes);
+   }
+  await playerChat.click();
+  const persistedChat=await campaignChat.list(gmId,campaign.id);
+  assert.deepEqual(persistedChat.messages.filter(message=>
+   ['Messaggio Aruba reale','Risposta player PostgreSQL reale'].includes(message.content))
+   .map(message=>[message.senderId,message.content]),[
+    [gmId,'Messaggio Aruba reale'],[playerId,'Risposta player PostgreSQL reale']]);
+   await gmChat.click();
 
  // Owner-only HTTP endpoints remain owner-only for the player, despite the
  // global capability advertisement in the bootstrap document.
@@ -354,15 +687,69 @@ try{
  await enter(player,campaign.name);
  await openSession(player,'player');
  await waitMapReady(player,'player');
- await openMap(player,'Workspace mappa giocatore Aruba');
- await waitFrame(player,([direction,data])=>direction==='in'&&String(data).includes('active_scene_change')&&String(data).includes(sceneId),20000);
+  await openMap(player,'Workspace mappa giocatore Aruba');
+  await waitFrame(player,([direction,data])=>direction==='in'&&String(data).includes('active_scene_change')&&String(data).includes(sceneId),20000);
+  await player.getByRole('complementary',{name:'Strumenti sessione'}).getByRole('button',{name:'Chat'}).click();
+  await player.getByRole('button',{name:/Reazione 👍: Giocatore Sessione Reale/}).first()
+   .waitFor({state:'visible',timeout:15000});
+  await player.getByRole('button',{name:/^GM Sessione Reale/}).last().click();
+  await player.getByText('Risposta privata GM PostgreSQL reale',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+  await player.getByText('segreto-session-qa.txt',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+  await player.getByRole('complementary',{name:'Strumenti sessione'}).getByRole('button',{name:'Chat'}).click();
+  const playerNotes=player.getByRole('complementary',{name:'Strumenti sessione'}).getByRole('button',{name:'Note'});
+  await playerNotes.click();
+  await player.getByText(sharedNote.title,{exact:true}).first().click();
+   await player.getByText(guardedNotes?'Nota condivisa aggiornata mentre il player guarda':
+    'Contenuto Nota condivisa PostgreSQL',{exact:true}).first()
+   .waitFor({state:'visible',timeout:15000});
+  assert.equal(await player.getByText(gmOnlyNote.title,{exact:true}).count(),0);
+  await playerNotes.click();
+  if(guardedNotes){
+   await playerNotes.click();
+   await player.getByText(playerRoot.title,{exact:true}).first().click();
+   await player.locator(`[data-tab-id="${playerChild.id}"]`).first().click();
+   const playerDraftEditor=player.locator('[data-note-split-panel="true"] [contenteditable="true"]').first();
+   await playerDraftEditor.waitFor({state:'visible',timeout:15000});
+   const gmNotes=gm.getByRole('complementary',{name:'Strumenti sessione'}).getByRole('button',{name:'Note'});
+   await gmNotes.click();
+   await gm.getByText(playerRoot.title,{exact:true}).first().click();
+   await gm.locator(`[data-tab-id="${playerChild.id}"]`).first().click();
+   let releasePlayerWrite;
+   const playerWriteBarrier=new Promise(resolve=>{releasePlayerWrite=resolve;});
+   const interceptPlayerWrite=async route=>{
+    if(route.request().method()==='PATCH'&&new URL(route.request().url()).pathname===
+     `/vtt/campaign-notes/${playerChild.id}`)await playerWriteBarrier;
+    await route.continue();
+   };
+   await player.route(`**/vtt/campaign-notes/${playerChild.id}`,interceptPlayerWrite);
+   const secondConflict=player.waitForResponse(response=>response.request().method()==='PATCH'&&
+    new URL(response.url()).pathname===`/vtt/campaign-notes/${playerChild.id}`,{timeout:15000});
+   await playerDraftEditor.fill('Bozza player prima della revoca');
+   const secondWinner=gm.waitForResponse(response=>response.request().method()==='PATCH'&&
+    new URL(response.url()).pathname===`/vtt/campaign-notes/${playerChild.id}`,{timeout:15000});
+   await gm.locator('[data-note-split-panel="true"] [contenteditable="true"]').first()
+    .fill('GM salva prima della revoca');
+   assert.equal((await secondWinner).status(),200);
+   releasePlayerWrite();
+   assert.equal((await secondConflict).status(),409);
+   await player.unroute(`**/vtt/campaign-notes/${playerChild.id}`,interceptPlayerWrite);
+   await player.getByRole('button',{name:'Scarica bozza prima di ricaricare'})
+    .waitFor({state:'visible',timeout:15000});
+   await gmNotes.click();
+  }
  assert.equal((await campaignDocuments.read(gmId,campaign.id,'active-scene')).value.sceneId,sceneId);
  assert.equal(await gm.getByRole('region',{name:'Workspace mappa Aruba'}).count(),1,'GM workspace must survive player refresh');
 
  // Real membership revocation: PostgreSQL is authoritative, the signaling
  // gateway revalidates, and both the player transport and owner-only reads die.
  await admin.query('SELECT hollowgate_vtt.set_campaign_membership($1,$2,$3,$4,false)',[gmId,campaign.id,playerId,'player']);
- await player.getByRole('region',{name:'Workspace mappa giocatore Aruba'}).waitFor({state:'detached',timeout:15000});
+  await player.getByRole('region',{name:'Workspace mappa giocatore Aruba'}).waitFor({state:'detached',timeout:15000});
+   if(guardedNotes){
+    await player.getByText('Bozza player prima della revoca',{exact:true}).first()
+     .waitFor({state:'detached',timeout:15000});
+    await player.getByRole('button',{name:'Scarica bozza prima di ricaricare'}).first()
+     .waitFor({state:'detached',timeout:15000});
+  }
  assert.equal(await gm.getByRole('region',{name:'Workspace mappa Aruba'}).count(),1,'GM workspace must survive player revocation');
  const revokedBootstrap=await (await playerFetch('/vtt/bootstrap')).json();
  assert.deepEqual(revokedBootstrap.campaignMemberships,[]);
@@ -371,18 +758,31 @@ try{
  const revokedCharacters=await playerFetch(`/vtt/player-characters?campaignId=${campaign.id}`);
  const revokedCharactersBody=await revokedCharacters.json();
  assert.deepEqual(revokedCharactersBody.characters??[],[],'revoked player must not keep assigned character sheets');
- const revokedDocument=await playerFetch(`/vtt/campaigns/${campaign.id}/documents/active-scene`);
- assert.equal(revokedDocument.status,404);
+  const revokedDocument=await playerFetch(`/vtt/campaigns/${campaign.id}/documents/active-scene`);
+  assert.equal(revokedDocument.status,404);
+  const revokedPrivate=await playerFetch(`/vtt/campaigns/${campaign.id}/chat/private`);
+  assert.equal(revokedPrivate.status,200);
+  assert.deepEqual((await revokedPrivate.json()).messages,[],
+   'revoked membership must not read any private messages');
+  assert.equal((await playerFetch(attachmentPath)).status,404,
+   'revoked member must not retrieve attachment bytes');
+  assert.equal((await playerFetch(privateAttachmentPath)).status,404,
+   'revoked recipient must not retrieve private attachment bytes');
+  const revokedNotes=await playerFetch(`/vtt/campaign-notes?campaignId=${campaign.id}`);
+  assert.equal(revokedNotes.status,200);
+  assert.deepEqual((await revokedNotes.json()).notes,[],
+   'revoked player must not read shared or GM-only Notes');
  assert.equal((await campaignDocuments.read(gmId,campaign.id,'active-scene')).value.sceneId,sceneId);
 
  assert.deepEqual(errors,{gm:[],player:[]});
  assert.deepEqual(playerOwnerRequests,[],'player UI must never request owner-only campaign endpoints');
- console.log('BROWSER_COMBINED_SESSION_REAL_DB_PASS: Chromium -> HTTPS real API -> PostgreSQL + real signaling/WebRTC; GM/player bootstrap, session entry, map workspace, original Encounter/Combat panels, Chapter/Scene publication, DataChannel active-scene, owner-only denial, player refresh/reconnect and membership revocation verified. TURN relay itself is not claimed: local loopback ICE only.');
+   console.log('BROWSER_COMBINED_SESSION_REAL_DB_PASS: Chromium -> HTTPS real API -> PostgreSQL LISTEN/NOTIFY + real signaling/WebRTC; GM/player Session, original Notes TipTap/privacy/refresh/revocation'+(guardedNotes?'; committed Note update appears in already-open player view via SSE; guarded conflict preserves winner, freezes writes, restores panel-local draft and exports it; membership revocation removes the open draft and download action':'')+'; two-way public/private chat, attachments and reaction, owner-only denial. TURN relay, automatic Note conflict merge/reimport and production deployment are not claimed.');
  await Promise.all([gmContext.close(),playerContext.close()]);
 }finally{
  if(browser)await browser.close().catch(()=>{});
  if(gateway)gateway.close();
  if(server)await new Promise(resolve=>server.close(resolve)).catch(()=>{});
- await pgPool.end().catch(()=>{});await monitor.end().catch(()=>{});await admin.end().catch(()=>{});
+  campaignBus?.close();chatBus?.close();privateChatBus?.close();
+  await listenerPool.end().catch(()=>{});await pgPool.end().catch(()=>{});await monitor.end().catch(()=>{});await admin.end().catch(()=>{});
  rmSync(temp,{recursive:true,force:true});
 }

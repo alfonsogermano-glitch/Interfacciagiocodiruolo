@@ -1,0 +1,19 @@
+# Opt-in TURN overlay for the isolated Session candidate.
+#
+# Enable ONLY after a real coturn relay is provisioned, reachable from the
+# tested networks and verified with the probes in deploy/aruba/turn/qa.
+# Never use placeholder URLs. The shared secret file must contain exactly 64
+# lowercase hex characters (one optional trailing LF), owned by UID 1001 with
+# mode 0600 for the API; coturn uses its own copy owned by 65534.
+services:
+  api:
+    environment:
+      AUTH_VTT_TURN_ENABLED: "true"
+      TURN_URLS: ${TURN_URLS:?Set verified TURN URLs, e.g. turn:host:3478?transport=udp,turns:host:5349?transport=tcp}
+      TURN_SHARED_SECRET_FILE: /run/secrets/turn_shared_secret
+    secrets:
+      - turn_shared_secret
+
+secrets:
+  turn_shared_secret:
+    file: ${HG_CANDIDATE_SECRETS_DIR:-./secrets}/turn_shared_secret

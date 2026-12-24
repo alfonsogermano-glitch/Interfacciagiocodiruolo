@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, MoreVertical } from 'lucide-react';
+import { DotsThreeIcon as MoreHorizontal, DotsThreeVerticalIcon as MoreVertical } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 
 export interface EntityKebabMenuItem {
@@ -18,6 +18,8 @@ export interface EntityKebabMenuItem {
    *  resta comunque un singolo <button>, pensato per il caso disabled in
    *  cui il controllo stesso non è cliccabile. */
   trailing?: React.ReactNode;
+  /** Stato ON/OFF reso nel portal con i colori letti dal pulsante di apertura. */
+  toggleChecked?: boolean;
   /** Tooltip stilizzato (componente condiviso Tooltip/TooltipTrigger/
    *  TooltipContent, palette-aware) - non un title= nativo. */
   tooltip?: string;
@@ -33,12 +35,16 @@ export interface EntityKebabMenuColors {
   panel: string;
   border: string;
   text: string;
+  dangerText?: string;
+  accent?: string;
 }
 
 interface EntityKebabMenuProps {
   items: EntityKebabMenuItem[];
   colors: EntityKebabMenuColors;
   footer?: React.ReactNode;
+  onOpen?: () => void;
+  disabled?: boolean;
   buttonClassName?: string;
   menuWidthClassName?: string;
   menuWidthPx?: number;
@@ -74,6 +80,8 @@ export function EntityKebabMenu({
   items,
   colors,
   footer,
+  onOpen,
+  disabled = false,
   buttonClassName = 'flex h-8 w-8 items-center justify-center rounded-lg text-[var(--dash-muted)] transition-colors hover:text-[var(--dash-text-strong)]',
   menuWidthClassName = 'w-60',
   menuWidthPx = 240,
@@ -82,6 +90,7 @@ export function EntityKebabMenu({
 }: EntityKebabMenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [popupColors, setPopupColors] = useState<EntityKebabMenuColors | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -163,14 +172,32 @@ export function EntityKebabMenu({
       <button
         type="button"
         data-menu-dots="true"
+        disabled={disabled}
         aria-expanded={open}
         ref={buttonRef}
         onClick={(e) => {
           e.stopPropagation();
           if (open) { close(); return; }
+          onOpen?.();
           // Chiude qualunque altro menu gia' aperto prima di aprire questo.
           if (activeMenuClose) activeMenuClose();
           const rect = buttonRef.current?.getBoundingClientRect();
+          // The portal is outside the themed application subtree. Resolve
+          // CSS variables at the trigger, not against document.body.
+          const computed = getComputedStyle(e.currentTarget);
+          const resolveColor = (value: string, fallback: string) => {
+            const variable = /^var\((--[\w-]+)\)$/.exec(value.trim());
+            return variable ? computed.getPropertyValue(variable[1]).trim() || fallback : value;
+          };
+          setPopupColors({
+            panel: resolveColor(colors.panel, '#171b24'),
+            border: resolveColor(colors.border, '#424957'),
+            text: resolveColor(colors.text, '#f1ede6'),
+            dangerText: computed.getPropertyValue('--dash-danger-menu').trim() ||
+             computed.getPropertyValue('--dash-danger-text').trim() ||
+             computed.getPropertyValue('--dash-danger-border').trim() || colors.text,
+            accent: computed.getPropertyValue('--dash-accent').trim() || colors.border,
+          });
           if (rect) setPosition({ top: rect.bottom + 4, left: rect.right - menuWidthPx });
           setOpen(true);
         }}
@@ -182,6 +209,7 @@ export function EntityKebabMenu({
       {open && position && createPortal(
         <div
           ref={dropdownRef}
+          data-entity-kebab-popup="true"
           onClick={(e) => e.stopPropagation()}
           // Stesso motivo del preventDefault sul contenitore sopra: il
           // dropdown e' un portal a se' (document.body), non un discendente
@@ -193,8 +221,12 @@ export function EntityKebabMenu({
             position: 'fixed',
             top: position.top,
             left: position.left,
-            backgroundColor: colors.panel,
-            border: `1px solid ${colors.border}`,
+            backgroundColor: popupColors?.panel ?? colors.panel,
+            color: popupColors?.text ?? colors.text,
+            border: `1px solid ${popupColors?.border ?? colors.border}`,
+            borderRadius: 12, padding: 6, width: menuWidthPx,
+            boxShadow: '0 16px 40px rgb(0 0 0 / 0.4)',
+            zIndex: 1000,
           }}
           className={`z-[1000] ${menuWidthClassName} rounded-xl p-1.5 shadow-2xl`}
         >
@@ -207,16 +239,37 @@ export function EntityKebabMenu({
             const button = (
               <button
                 key={item.key}
-                type="button"
-                aria-disabled={item.disabled}
-                onClick={() => { if (item.disabled) return; item.onClick(); if (!item.keepOpenAfterClick) setOpen(false); }}
-                style={{ color: item.danger ? undefined : colors.text }}
+                 type="button"
+                 aria-disabled={item.disabled}
+                 aria-pressed={item.toggleChecked}
+                 aria-label={item.toggleChecked === undefined ? undefined : `${item.label}: ${item.toggleChecked ? 'attivo' : 'disattivato'}`}
+                 onClick={() => { if (item.disabled) return; item.onClick(); if (!item.keepOpenAfterClick) setOpen(false); }}
+                 style={{
+                  color: item.danger ? popupColors?.dangerText ?? colors.text : popupColors?.text ?? colors.text,
+                  display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                  padding: '8px 12px', borderRadius: 8, textAlign: 'left',
+                  backgroundColor: 'transparent', border: 'none', fontSize: 14,
+                  lineHeight: '20px', fontFamily: 'inherit',
+                }}
                 className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-opacity ${
-                  item.disabled ? 'cursor-not-allowed opacity-50' : 'hover:opacity-75'
-                } ${item.danger ? 'text-red-300' : ''}`}
+                  item.disabled ? 'cursor-not-allowed opacity-50'
+                   : item.danger ? ''
+                   : 'hover:opacity-75'
+                } ${item.danger ? 'destructive-action' : ''}`}
               >
-                {item.icon} <span className={item.labelClassName}>{item.label}</span>
-                {item.trailing && <span className="ml-auto">{item.trailing}</span>}
+                 {item.icon} <span className={item.labelClassName}>{item.label}</span>
+                 {item.toggleChecked !== undefined && (
+                   <span aria-hidden="true" className="ml-auto inline-flex items-center">
+                     <span className="relative inline-flex h-5 w-9 items-center rounded-full border transition-colors"
+                       style={{ backgroundColor: item.toggleChecked ? popupColors?.accent : popupColors?.panel,
+                         borderColor: item.toggleChecked ? popupColors?.accent : popupColors?.border }}>
+                       <span className="absolute h-3.5 w-3.5 rounded-full transition-all"
+                         style={{ left: item.toggleChecked ? 17 : 2,
+                           backgroundColor: item.toggleChecked ? popupColors?.panel : popupColors?.text }} />
+                     </span>
+                   </span>
+                 )}
+                 {item.trailing && <span className="ml-auto">{item.trailing}</span>}
               </button>
             );
 

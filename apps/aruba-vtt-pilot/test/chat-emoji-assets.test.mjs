@@ -32,8 +32,8 @@ test('picker, text, quotes and reaction badges share image rendering',()=>{
 });
 test('remote public chat refresh is bounded and disposed on scope change',()=>{
  const chat=read('src/app/components/session/SessionChatPanel.tsx');
- assert.match(chat,/window\.setInterval\(\(\) => void refresh\(\), 3000\)/);
+  assert.match(chat,/subscribeChatUpdates\(activeCampaign.id, refresh\)/);
  assert.match(chat,/if \(pending \|\| cancelled/);
  assert.match(chat,/if \(cancelled\) return;/);
- assert.match(chat,/window\.clearInterval\(timer\)/);
+  assert.match(chat,/unsubscribe\(\)/);
 });

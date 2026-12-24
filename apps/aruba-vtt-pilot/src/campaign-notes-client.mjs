@@ -1,12 +1,24 @@
 // Native campaign Notes transport. NEVER mix with entity/character tabs.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const safeId=(value,label)=>{if(typeof value!=='string'||!UUID.test(value))throw Error(label+' non valido');return value;};
+const REVISION=/^(0|[1-9]\d*)$/;
+const validRevision=value=>typeof value==='string'&&REVISION.test(value)&&
+ BigInt(value)<=9223372036854775807n;
+export class CampaignNoteConflict extends Error{
+ constructor(){super('La nota è stata modificata altrove. La bozza resta in questo tab ma non verrà salvata automaticamente. Scaricala prima di ricaricare la pagina.');this.name='CampaignNoteConflict';}
+}
 const opts=(method,body)=>({method,credentials:'same-origin',cache:'no-store',redirect:'error',
  headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},
  ...(body?{body:JSON.stringify(body)}:{})});
-async function json(response){
+async function json(response,{noteSave=false}={}){
  if(response.status===401)throw Error('Sessione scaduta');
- if(response.status===404)throw Error('Nota non disponibile o non autorizzata');
+  if(response.status===404)throw Error('Nota non disponibile o non autorizzata');
+  if(noteSave&&response.status===409){
+   let body;
+   try{body=await response.json();}catch{}
+   if(body?.code==='NOTE_REVISION_CONFLICT')throw new CampaignNoteConflict();
+   throw Error('Salvataggio Nota rifiutato: '+(typeof body?.error==='string'?body.error:'errore HTTP 409'));
+  }
  if(!response.ok)throw Error('Operazione Note non riuscita');
  if(!(response.headers?.get?.('content-type')??'').toLowerCase().includes('application/json'))
   throw Error('Il server Note non ha restituito JSON');
@@ -20,7 +32,8 @@ function normalize(note,campaignId,parentId){
   note.position>10000||!['all','private'].includes(note.visibility)||
   (note.parentId!==null&&!UUID.test(note.parentId)))
   throw Error('Documento Note non valido');
- if(note.parentId!==parentId)throw Error('Sottoscheda di una nota differente');
+  if(note.parentId!==parentId)throw Error('Sottoscheda di una nota differente');
+  if(note.revision!==undefined&&!validRevision(note.revision))throw Error('Revisione Nota non valida');
  if(note.scope!==undefined&&!['shared','gm'].includes(note.scope))throw Error('Sezione Nota non valida');
  if(note.folderId!==undefined&&note.folderId!==null&&!UUID.test(note.folderId))
   throw Error('Cartella Nota non valida');
@@ -73,10 +86,13 @@ export async function saveArubaCampaignNote(fetcher,campaignId,note){
   note.position>10000||!['all','private'].includes(note.visibility)||
    (note.contentRich!==null&&new TextEncoder().encode(JSON.stringify(note.contentRich)).length>1024*1024))
   throw Error('Dati Nota non validi');
- const data=await json(await fetcher('/vtt/campaign-notes/'+note.id,opts('PATCH',
-  {campaignId,title:note.title.trim(),contentRich:note.contentRich,position:note.position,visibility:note.visibility})));
- if(data.savedId!==note.id)throw Error('Salvataggio Nota non confermato');
- return note.id;
+  if(note.revision!==undefined&&!validRevision(note.revision))throw Error('Revisione Nota non valida');
+  const data=await json(await fetcher('/vtt/campaign-notes/'+note.id,opts('PATCH',
+   {campaignId,title:note.title.trim(),contentRich:note.contentRich,position:note.position,visibility:note.visibility,
+    ...(note.revision===undefined?{}:{revision:note.revision})})),{noteSave:note.revision!==undefined});
+  if(data.savedId!==note.id)throw Error('Salvataggio Nota non confermato');
+  if(note.revision!==undefined&&!validRevision(data.revision))throw Error('Revisione salvata non confermata');
+  return note.revision===undefined?note.id:data.revision;
 }
 export async function archiveArubaCampaignNote(fetcher,campaignId,noteId){
  safeId(campaignId,'Campagna');safeId(noteId,'Nota');
@@ -120,8 +136,10 @@ export function toOriginalCampaignNoteTab(note){
   position:note.position,hidden:note.scope==='gm',
   folder_id:note.folderId??null,tab_order:note.tabOrder??null,
   title_icon:note.titleIcon??null,
-  owner_profile_id:note.editorOwnerId??note.creatorId??null,visibility:note.visibility,
-  updated_at:note.updatedAt??'',
+   owner_profile_id:note.editorOwnerId??note.creatorId??null,visibility:note.visibility,
+    creator_profile_id:note.creatorId??null,
+    updated_at:note.updatedAt??'',
+    ...(note.revision===undefined?{}:{revision:note.revision}),
  });
 }
 
@@ -199,4 +217,24 @@ export async function restoreArubaCampaignTrashItem(fetcher,campaignId,kind,item
  if(data.restoredId!==itemId||data.kind!==kind)
   throw Error('Ripristino Cestino non confermato');
  return itemId;
+}
+export async function emptyArubaCampaignTrash(fetcher,campaignId){
+ safeId(campaignId,'Campagna');
+ const data=await json(await fetcher('/vtt/campaign-notes/trash/empty',
+  opts('POST',{campaignId,confirmation:'EMPTY_TRASH'})));
+ if(data.emptied!==true||data.campaignId!==campaignId||
+  !Number.isInteger(data.notesDeleted)||data.notesDeleted<0||
+  !Number.isInteger(data.foldersDeleted)||data.foldersDeleted<0)
+  throw Error('Svuotamento Cestino non confermato');
+ return {notesDeleted:data.notesDeleted,foldersDeleted:data.foldersDeleted};
+}
+export async function restoreAllArubaCampaignTrash(fetcher,campaignId){
+ safeId(campaignId,'Campagna');
+ const data=await json(await fetcher('/vtt/campaign-notes/trash/restore-all',
+  opts('POST',{campaignId,confirmation:'RESTORE_ALL_TRASH'})));
+ if(data.restored!==true||data.campaignId!==campaignId||
+  !Number.isInteger(data.notesRestored)||data.notesRestored<0||
+  !Number.isInteger(data.foldersRestored)||data.foldersRestored<0)
+  throw Error('Ripristino completo non confermato');
+ return {notesRestored:data.notesRestored,foldersRestored:data.foldersRestored};
 }

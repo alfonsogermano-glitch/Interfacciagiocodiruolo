@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, FolderPlus, RotateCcw, Trash2, X } from 'lucide-react';
+import { PlusIcon as Plus, FolderPlusIcon as FolderPlus, ArrowCounterClockwiseIcon as RotateCcw, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useCampaignNotesSection, type UseCampaignNotesSectionResult } from './shared/useCampaignNotesSection';

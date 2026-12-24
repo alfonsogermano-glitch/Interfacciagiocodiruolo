@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent as ReactChangeEvent, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Plus, Smile, MoreVertical, Trash2, Quote, X, Check, FileDown, Loader2 } from 'lucide-react';
+import { ChatTextIcon as MessageSquare, PlusIcon as Plus, SmileyIcon as Smile, DotsThreeVerticalIcon as MoreVertical, TrashIcon as Trash2, QuotesIcon as Quote, XIcon as X, CheckIcon as Check, DownloadSimpleIcon as FileDown, CircleNotchIcon as Loader2 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
-import { Copy } from '../IconeCopia';
+import { CopyIcon as Copy } from '@phosphor-icons/react';
 import { ImageSun } from '../IconeImmagine';
 import { ChatImageAttachment } from './ChatImageAttachment';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
@@ -28,6 +28,7 @@ import { usePortalContainer } from '../ui/portal-container';
 import { useCampaignChannel } from '../../../services/realtime/campaignChannel';
 import {
   loadChatMessages,
+  subscribeChatUpdates,
   sendChatMessage,
   sendChatAttachment,
   clearChatMessages,
@@ -130,7 +131,7 @@ function ChatQuoteContent({ quote }: { quote: ChatQuote }) {
 /** Avatar del mittente: condiviso dalla bolla messaggio e dalla card allegato. */
 function ChatSenderAvatar({ message }: { message: ChatMessage }) {
   return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface-2)]">
       {message.senderAvatarUrl
         ? <img src={message.senderAvatarUrl} alt="" className="h-full w-full object-cover" />
         : <span className="text-xs font-semibold text-[var(--dash-text)]">{message.senderName.slice(0, 1).toUpperCase()}</span>}
@@ -574,13 +575,12 @@ export function SessionChatPanel({ incomingMessage = null }: { incomingMessage?:
         if (!cancelled) setLoading(false);
       } finally { pending = false; }
     };
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 3000);
+    const unsubscribe = subscribeChatUpdates(activeCampaign.id, refresh);
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      unsubscribe();
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [activeCampaign?.id]);

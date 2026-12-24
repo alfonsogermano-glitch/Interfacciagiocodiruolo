@@ -41,10 +41,17 @@ test('login stores only a session digest and returns opaque token', async () => 
 test('unknown, disabled, unverified, and pending-reset users cannot log in', async () => {
   for (const user of [null,{...verified,status:'pending_reset'},{...verified,status:'disabled'},{...verified,email_verified_at:null}]) {
     const db=mockDb(user),login=createLoginService({pool:db,verifyPassword:async()=>true,hmacKey:key,now:date});
-    await assert.rejects(()=>login({email:'test@example.org',password:'abc',networkSubject:'127.0.0.1'}),e=>e instanceof LoginRejected && e.status===401);
+    await assert.rejects(()=>login({email:'test@example.org',password:'abc',networkSubject:'127.0.0.1'}),
+      e=>e instanceof LoginRejected && e.status===(user?.status==='disabled'?403:401));
     assert.equal(db.queries.filter(([q])=>q.includes('INSERT INTO hollowgate_auth.sessions')).length,0);
   }
-});
+ });
+ test('blocked status is not disclosed with an incorrect password',async()=>{
+   const db=mockDb({...verified,status:'disabled'});
+   const login=createLoginService({pool:db,verifyPassword:async()=>false,hmacKey:key,now:date});
+   await assert.rejects(()=>login({email:'test@example.org',password:'wrong',networkSubject:'127.0.0.1'}),
+     e=>e instanceof LoginRejected&&e.status===401);
+ });
 
 test('bad password never creates a session', async () => {
   const db=mockDb(verified),login=createLoginService({pool:db,verifyPassword:async()=>false,hmacKey:key,now:date});

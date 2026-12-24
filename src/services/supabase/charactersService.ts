@@ -558,10 +558,9 @@ export async function loadAvailableCharactersForInvite(
   return (data.characters ?? []).map(mapRowToCharacter);
 }
 
-// Il giocatore richiede un PG "disponibile" - wrappa /characters/:id/claim,
-// che gestisce permessi (deve essere membro della campagna), il vincolo "un
-// solo PG attivo per campagna" e la race condition di due richieste
-// concorrenti sullo stesso PG (aggiornamento atomico lato server).
+// Il giocatore richiede un PG "disponibile". L'alias di build Aruba sostituisce
+// questo modulo con l'adattamento che usa /vtt/player-characters/:id/claim,
+// senza il vecchio limite di un solo PG attivo per campagna.
 export async function claimCharacter(
   characterId: string,
   serverBase: string,

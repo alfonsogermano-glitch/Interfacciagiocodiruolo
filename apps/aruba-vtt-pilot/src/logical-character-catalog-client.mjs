@@ -9,15 +9,23 @@ export function createLogicalCharacterCatalogClient(fetchImpl){
   if(!response.ok){const error=Error(`Operazione personaggio non riuscita (${response.status}).`);error.status=response.status;throw error;}
   return response.json();
  }
- function checked(character,actor,expectedId,statuses=['active','draft']){
-  if(!character||character.logicalOwnerId!==actor||(expectedId!==undefined&&character.id!==expectedId)||
+  function checked(character,actor,expectedId,statuses=['active','draft'],allowCustody=false){
+   const custody=allowCustody&&character?.catalogCustodian===true&&character.ownerId===actor&&character.requestedBy===character.logicalOwnerId;
+   if(!character||(character.logicalOwnerId!==actor&&!custody)||(expectedId!==undefined&&character.id!==expectedId)||
    !statuses.includes(character.status)||!character.sheetData||typeof character.sheetData!=='object'||Array.isArray(character.sheetData))
    throw Error('Risposta catalogo personaggi non coerente');
   id(character.id);id(character.ownerId);revision(character.revision);
   if(character.campaignId!==null)id(character.campaignId);
   return character;
  }
- return {
+  return {
+   async saveWizard(actor,characterId,body){
+    id(actor);if(characterId!==null){id(characterId);revision(body.revision);}
+    const character=checked((await request(characterId?'/'+characterId+'/wizard':'/wizard','POST',body)).character,actor,characterId??undefined);
+    if(characterId===null&&(character.campaignId!==null||character.ownerId!==actor))throw Error('Creazione personale non confermata');
+    if(characterId!==null&&character.revision!==body.revision+1)throw Error('Revisione personaggio non confermata');
+    return character;
+   },
   async list(actor){
    id(actor);const characters=[],seen=new Set();let cursor=null;
    do{
@@ -35,7 +43,7 @@ export function createLogicalCharacterCatalogClient(fetchImpl){
   },
   async read(actor,characterId){
    id(actor);id(characterId);
-   return checked((await request('/'+characterId)).character,actor,characterId);
+   return checked((await request('/'+characterId)).character,actor,characterId,['active','draft'],true);
   },
   async create(actor,body){
    id(actor);const character=checked((await request('','POST',body)).character,actor);

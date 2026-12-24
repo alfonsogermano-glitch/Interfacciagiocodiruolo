@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { XIcon as X } from '@phosphor-icons/react';
 import { NoteIconGlyph } from '../shared/NoteIconGrid';
 import type { SavedCustomDie } from './diceTypes.ts';
 export function CustomDieSelector({ dice, onChoose, onClose, onCreate }: { dice: SavedCustomDie[]; onChoose:(die:SavedCustomDie)=>void; onClose:()=>void; onCreate?:()=>void }) {

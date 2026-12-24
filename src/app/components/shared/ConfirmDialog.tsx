@@ -1,4 +1,4 @@
-import { AlertTriangle, X } from 'lucide-react';
+import { WarningIcon as AlertTriangle, XIcon as X } from '@phosphor-icons/react';
 import { PALETTE_COLORS, DEFAULT_PALETTE_COLORS, type PaletteId } from '../ui/paletteColors';
 
 function getCurrentPaletteColors() {

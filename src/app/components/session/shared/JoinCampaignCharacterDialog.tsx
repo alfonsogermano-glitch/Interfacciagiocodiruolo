@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { User, Sparkles, Loader2, X } from 'lucide-react';
+import { UserIcon as User, SparkleIcon as Sparkles, CircleNotchIcon as Loader2, XIcon as X } from '@phosphor-icons/react';
 import { PALETTE_COLORS, DEFAULT_PALETTE_COLORS, type PaletteId } from '../../ui/paletteColors';
 import type { RulesetId } from '../../../campaigns/campaignTypes';
 
@@ -109,7 +109,7 @@ export function JoinCampaignCharacterDialog({
           {availableCharacters.length > 0 && (
             <div>
               <p className="mb-1.5 flex items-center gap-1.5 text-xs uppercase tracking-[0.08em]" style={{ color: colors.text, opacity: 0.6 }}>
-                <Sparkles className="h-3 w-3" /> PG disponibili da richiedere
+                <Sparkles className="h-3 w-3" /> Precompilati da richiedere
               </p>
               <div className="space-y-1">
                 {availableCharacters.map(char => (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Plus, Trash2, X } from 'lucide-react';
+import { ImageIcon as Image, PlusIcon as Plus, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react';
 import { generateUUID } from '../../../lib/uuid';
 import { isSupabaseConfigured, supabase } from '../../../lib/supabaseClient';
 import { useAuth } from '../../auth/AuthContext';

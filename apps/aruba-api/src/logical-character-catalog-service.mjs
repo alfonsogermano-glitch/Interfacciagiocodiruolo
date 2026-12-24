@@ -11,13 +11,14 @@ export function createLogicalCharacterCatalogService({pool}){
    throw error;
   }
  }
- function checked(row,actor,id,statuses=['draft','active']){
+  function checked(row,actor,id,statuses=['draft','active'],allowCustody=false){
   if(!row)throw new CatalogRejected('Personaggio non trovato o non autorizzato',404);
   try{
    catalogId(row.id);catalogId(row.ownerId);catalogRevision(row.revision);
    if(row.campaignId!==null)catalogId(row.campaignId);
   }catch{throw Error('Invalid logical character catalog identity');}
-  if(row.logicalOwnerId!==actor||(id!==undefined&&row.id!==id)||!statuses.includes(row.status)||
+   const custody=allowCustody&&row.catalogCustodian===true&&row.ownerId===actor&&row.requestedBy===row.logicalOwnerId;
+   if((row.logicalOwnerId!==actor&&!custody)||(id!==undefined&&row.id!==id)||!statuses.includes(row.status)||
    typeof row.name!=='string'||!row.sheetData||typeof row.sheetData!=='object'||Array.isArray(row.sheetData))
    throw Error('Invalid logical character catalog context');
   return row;
@@ -32,7 +33,28 @@ export function createLogicalCharacterCatalogService({pool}){
   if(saving)catalogRevision(body.revision);
   return body;
  }
- return {
+  return {
+   async listCustody(actor){
+    actor=catalogId(actor);
+    const {rows}=await query('SELECT hollowgate_vtt.list_owned_claimed_catalog_entries($1) AS item',[actor]);
+    const characters=rows.map(({item})=>{
+     if(!item||item.ownerId!==actor||item.catalogCustodian!==true||
+      item.requestedBy!==item.logicalOwnerId||item.logicalOwnerId===actor)
+      throw Error('Invalid claimed character custody context');
+     catalogId(item.id);catalogId(item.requestedBy);catalogRevision(item.revision);
+     return item;
+    });
+    return {characters};
+   },
+   async reclaim(actor,id,body){
+    actor=catalogId(actor);id=catalogId(id);
+    if(!body||Object.keys(body).join(',')!=='revision')throw new CatalogRejected('Recupero personaggio non valido');
+    const revision=catalogRevision(body.revision);
+    const {rows}=await query('SELECT hollowgate_vtt.reclaim_owned_catalog_character($1,$2,$3) AS item',[actor,id,revision]);
+    const character=checked(rows[0]?.item,actor,id);
+    if(character.ownerId!==actor||character.logicalOwnerId!==actor)throw Error('Invalid reclaim acknowledgement');
+    return {character};
+   },
   async list(actor,after=null){
    actor=catalogId(actor);if(after!==null)after=catalogId(after);
    const {rows}=await query('SELECT hollowgate_vtt.list_logical_character_catalog_entries($1,$2) AS item',[actor,after]);
@@ -44,8 +66,14 @@ export function createLogicalCharacterCatalogService({pool}){
   },
   async read(actor,id){
    actor=catalogId(actor);id=catalogId(id);
-   const result=await query('SELECT hollowgate_vtt.get_logical_character_catalog_entry($1,$2) AS item',[actor,id]);
-   return {character:checked(result.rows[0]?.item,actor,id)};
+    const result=await query('SELECT hollowgate_vtt.get_logical_character_catalog_entry($1,$2) AS item',[actor,id]);
+    let item=result.rows[0]?.item;
+    if(!item){
+     const custody=await query('SELECT x AS item FROM hollowgate_vtt.list_owned_claimed_catalog_entries($1) x WHERE x->>\'id\'=$2',
+      [actor,id]);
+     item=custody.rows[0]?.item;
+    }
+    return {character:checked(item,actor,id,['draft','active'],true)};
   },
   async create(actor,body){
    actor=catalogId(actor);const value=draft(body,false);

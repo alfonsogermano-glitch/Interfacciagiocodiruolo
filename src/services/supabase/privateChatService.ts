@@ -1,6 +1,13 @@
 import { supabase } from '../../lib/supabaseClient';
 import { selectedContentMode } from '../storage/persistenceMode';
 import type { ChatAttachment, ChatMessage } from './chatService';
+export function subscribeParticipantUpdates(campaignId:string,callback:(people:CampaignChatParticipant[])=>void){
+ let closed=false;
+ const refresh=async()=>{try{const people=await loadPrivateChatParticipants(campaignId);if(!closed)callback(people);}catch{}};
+ void refresh();
+ const timer=window.setInterval(()=>void refresh(),10000);
+ return()=>{closed=true;window.clearInterval(timer);};
+}
 
 export const PRIVATE_CHAT_BUCKET = 'private-chat-attachments';
 export const PRIVATE_CHAT_PAGE_SIZE = 50;

@@ -3,7 +3,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class CampaignRejected extends Error {
  constructor(message,status=400){super(message);this.status=status;}
 }
-export function createCampaignService({pool}){
+export function createCampaignService({pool,deletionEnabled=false}){
  if(typeof pool?.query!=='function')throw new TypeError('PostgreSQL pool required');
  const userId=id=>{
   if(typeof id!=='string'||!UUID.test(id))
@@ -73,5 +73,44 @@ export function createCampaignService({pool}){
   if(!campaign)throw new CampaignRejected('Campagna non trovata',404);
   return {campaign};
  }
- return {list,create,update,setBranding};
+  async function remove(ownerId,campaignId,body){
+   if(!deletionEnabled)throw new CampaignRejected('Cancellazione campagne non abilitata',503);
+   const actor=userId(ownerId);
+   if(typeof campaignId!=='string'||!UUID.test(campaignId))
+    throw new CampaignRejected('Campagna non valida');
+   if(!body||typeof body!=='object'||Array.isArray(body)||
+    Object.keys(body).length!==1||typeof body.confirmationName!=='string'||
+    body.confirmationName.length<1||body.confirmationName.length>100)
+    throw new CampaignRejected('Conferma cancellazione non valida');
+   // The database routine must lock the campaign, authorize its current
+   // owner, compare the exact name and detach personal characters atomically.
+   const result=await pool.query(
+    'SELECT hollowgate_vtt.delete_owned_campaign($1,$2,$3) AS id',
+    [actor,campaignId,body.confirmationName]);
+   if(result.rows[0]?.id!==campaignId)
+    throw new CampaignRejected('Campagna non autorizzata o nome non corrispondente',409);
+   return {deletedCampaignId:campaignId};
+  }
+  async function brandingSource(ownerId,campaignId,kind,body){
+   const actor=userId(ownerId);
+   if(!UUID.test(campaignId??'')||!['logo','cover'].includes(kind))
+    throw new CampaignRejected('Sorgente campagna non valida');
+   if(body!==undefined){
+    if(!body||Object.keys(body).sort().join(',')!=='cropArea,cropAssetId,sourceAssetId'||
+     !UUID.test(body.sourceAssetId??'')||!UUID.test(body.cropAssetId??''))
+     throw new CampaignRejected('Dati sorgente non validi');
+    const saved=await pool.query(
+     'SELECT hollowgate_vtt.save_owned_campaign_branding_source($1,$2,$3,$4,$5,$6::jsonb) AS saved',
+     [actor,campaignId,kind,body.sourceAssetId,body.cropAssetId,JSON.stringify(body.cropArea)]);
+    if(saved.rows[0]?.saved!==true)throw new CampaignRejected('Sorgente o ritaglio non autorizzato',404);
+   }
+   const result=await pool.query(
+    'SELECT * FROM hollowgate_vtt.read_owned_campaign_branding_source($1,$2,$3)',[actor,campaignId,kind]);
+   const source=result.rows[0];
+   const crops=await pool.query('SELECT id FROM hollowgate_vtt.list_owned_branding_crop_ids($1,$2)',[actor,campaignId]);
+   return {cropAssetIds:crops.rows.map(row=>row.id),
+    source:source?{sourceAssetId:source.source_asset_id,cropAssetId:source.crop_asset_id,
+    cropArea:source.crop_area,sourceUrl:assetUrl(campaignId,source.source_asset_id)}:null};
+  }
+   return {list,create,update,setBranding,brandingSource,...(deletionEnabled?{remove}:{})};
 }

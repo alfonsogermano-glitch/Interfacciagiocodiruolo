@@ -1,4 +1,5 @@
 import {resolveRoute,validatePasswords,createAuthApi} from './flow.mjs';
+import {decoratePaperCards} from '/vtt/assets/hg-paper171-decorations.mjs';
 
 // Never store a raw one-time token in history, storage or analytics.
 const oauthResult=new URL(window.location.href).searchParams.get('oauth');
@@ -10,6 +11,18 @@ const api=isStaticPreview?null:createAuthApi({
   fetchImpl:window.fetch.bind(window),origin:window.location.origin,
 });
 const $=id=>document.getElementById(id);
+const landingMore=$('landing-more');
+if(landingMore){
+ document.addEventListener('click',event=>{
+  if(!landingMore.contains(event.target))landingMore.open=false;
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&landingMore.open){
+   landingMore.open=false;
+   landingMore.querySelector('summary')?.focus();
+  }
+ });
+}
 const forms={login:$('login-form'),signup:$('signup-form'),forgot:$('forgot-form'),
   reset:$('reset-form'),verify:$('verify-form')};
 const headlines={
@@ -75,8 +88,35 @@ if(overlay){
  closeAuth?.addEventListener('click',()=>setAuthOpen(false));
  overlay.addEventListener('click',event=>{if(event.target===overlay&&isLanding)setAuthOpen(false);});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&isLanding)setAuthOpen(false);});
-  if(isLanding){
-    const hero=document.querySelector('.landing-hero');
+   if(isLanding){
+     decoratePaperCards({cards:[...document.querySelectorAll('.feature-grid article')]});
+     const titles=document.querySelector('.landing-titles');
+     const header=document.querySelector('.landing-header');
+     const logo=document.querySelector('.landing-logo');
+     function balanceTitles(){
+       if(!titles||!header||!logo)return;
+       // Measure without the previous translation: repeated resizes must not
+       // accumulate movement. Do not shift the logo or overlap it on short screens.
+       titles.style.setProperty('--landing-title-offset','0px');
+       const titleBox=titles.getBoundingClientRect();
+       const above=titleBox.top-header.getBoundingClientRect().bottom;
+       const logoBox=logo.getBoundingClientRect();
+       // The original 1254px logo PNG includes 227px of black space above
+       // its visible artwork. Balance against the artwork, not that padding.
+       const logoArtworkTop=logoBox.top+logoBox.height*(227/1254);
+       const below=logoArtworkTop-titleBox.bottom;
+       const offset=Math.max(0,(below-above)/2);
+       titles.style.setProperty('--landing-title-offset',offset+'px');
+     }
+     if(titles&&header&&logo){
+       const layoutObserver=new ResizeObserver(balanceTitles);
+       for(const element of [titles,header,logo])layoutObserver.observe(element);
+       for(const image of document.querySelectorAll('.landing-titles img,.landing-logo'))
+         image.addEventListener('load',balanceTitles);
+       window.addEventListener('resize',balanceTitles);
+       balanceTitles();
+     }
+     const hero=document.querySelector('.landing-hero');
     const eyes=[...document.querySelectorAll('.eye')];
     const obstacles=[...document.querySelectorAll('.landing-titles img,.landing-logo,.feature-grid')];
     const imageBytes=eyes.map(eye=>fetch(eye.dataset.animation)
@@ -129,7 +169,28 @@ function notify(message,isError=false){
   box.dataset.type=isError?'error':'success';box.hidden=false;
 }
 function clearNotice(){ $('notice').hidden=true;$('notice').textContent='';}
+function showBlockedDialog(){
+  const dialog=document.createElement('dialog');
+  dialog.setAttribute('aria-label','Account bloccato');
+  dialog.style.cssText='max-width:min(32rem,calc(100vw - 2rem));padding:2rem;border-radius:1rem;background:#231b1a;color:#fff;border:1px solid #a48b72;box-shadow:0 12px 60px #0009';
+  const heading=document.createElement('h2');
+   heading.textContent='Account temporaneamente bloccato';
+  const explanation=document.createElement('p');
+   explanation.textContent='Il tuo account è temporaneamente bloccato. Per chiedere assistenza, rivolgiti all’amministratore del sito scrivendo a ';
+  const email=document.createElement('a');
+  email.href='mailto:admin@hollowgate.quest';email.textContent='admin@hollowgate.quest';
+  email.style.color='#f1c18b';
+  explanation.append(email,'.');
+  const close=document.createElement('button');
+  close.type='button';close.textContent='Chiudi';
+  close.style.cssText='display:block;margin-top:1.5rem;padding:.6rem 1rem;border:1px solid #a48b72;border-radius:.5rem;color:inherit';
+  close.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>dialog.remove());
+  dialog.append(heading,explanation,close);
+  document.body.append(dialog);dialog.showModal();close.focus();
+}
 if(oauthResult==='failed')notify('Accesso social non completato. Accedi con email e password o riprova.',true);
+if(oauthResult==='blocked')showBlockedDialog();
 if(oauthResult==='complete')window.location.replace('/vtt/');
 async function submit(form,work){
   if(!form.reportValidity())return;
@@ -137,8 +198,11 @@ async function submit(form,work){
   const button=form.querySelector('button[type="submit"]');
   button.disabled=true;
   try {await work(new FormData(form));}
-  catch(error){
-    notify(error?.name==='ApiError'&&typeof error.message==='string'
+   catch(error){
+     if(error?.status===403&&['Account temporaneamente bloccato','Account momentaneamente bloccato'].includes(error.message)){
+       showBlockedDialog();return;
+     }
+     notify(error?.name==='ApiError'&&typeof error.message==='string'
       ?error.message:'Non è possibile completare la richiesta. Riprova più tardi.',true);
   }finally{button.disabled=form.dataset.completed==='true';}
 }

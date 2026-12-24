@@ -1,28 +1,34 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  Plus, Loader2, Pencil, Trash2,
-  UserPlus, UserMinus, UserCog, Undo2, Search, Eye, EyeOff, MapPin, ArrowLeft, Sparkles,
-  DoorOpen, X, Users,
-} from 'lucide-react';
-import { Copy, CopyPlus } from '@/app/components/IconeCopia';
+  PlusIcon as Plus, CircleNotchIcon as Loader2, PencilIcon as Pencil, TrashIcon as Trash2,
+  UserPlusIcon as UserPlus, UserMinusIcon as UserMinus, UserGearIcon as UserCog,
+  ArrowCounterClockwiseIcon as Undo2, MagnifyingGlassIcon as Search, EyeIcon as Eye,
+  EyeSlashIcon as EyeOff, MapPinIcon as MapPin, ArrowLeftIcon as ArrowLeft,
+   DoorOpenIcon as DoorOpen, XIcon as X,
+   CopyIcon as Copy, CaretDownIcon as CaretDown, CaretUpIcon as CaretUp,
+} from '@phosphor-icons/react';
 import { useJoinByCodeFlow } from '../../../hooks/useJoinByCodeFlow';
 import { JoinCampaignCharacterDialog } from '../session/shared/JoinCampaignCharacterDialog';
 import { useAuth } from '../../auth/AuthContext';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useRuleset } from '../../campaigns/RulesetContext';
-import { isRulesetCompatible, VISIBLE_RULESETS, type RulesetId } from '../../campaigns/campaignTypes';
+import { isRulesetCompatible, RULESETS, VISIBLE_RULESETS, type RulesetId, type Campaign } from '../../campaigns/campaignTypes';
 import { RulesetPickerDialog } from '../../campaigns/RulesetPickerDialog';
 import { RulesetTag } from '../shared/RulesetTag';
 import { CharacterCreationWizard } from './CharacterCreationWizard';
 import { formatCampaignChapterLabel } from '../../../services/campaign/campaignChapterLabel';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { Switch } from '../ui/switch';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import {ClaimantAvatar} from '../shared/ClaimantAvatar';
 import { EntityCard } from '../session/shared/EntityCard';
+import softLineNotepad from '../../../../apps/aruba-vtt-pilot/src/assets/polaroid-notepad-soft-lines.jpg';
+import monsterStamp from '../../../../apps/aruba-vtt-pilot/src/assets/monster-classified-stamp.png';
+import monsterBloodStain from '../../../../apps/aruba-vtt-pilot/src/assets/monster-blood-stain.png';
+import npcInkStain from '../../../../apps/aruba-vtt-pilot/src/assets/npc-ink-stain.png';
+import type { CropAreaPercent } from '../shared/SourceCroppedImage';
 import { EntityKebabMenu } from '../session/shared/EntityKebabMenu';
 import { CampaignAssignDialog } from '../session/shared/CampaignAssignDialog';
 import { EntityFilterToolbar, type SortMode, type ViewMode } from '../session/shared/EntityFilterToolbar';
-import { EntityPagination, paginateItems } from '../session/shared/EntityPagination';
 import { EntityDetailView } from '../session/shared/EntityDetailView';
 import { EntityDetailRail, type EntityDetailRailSection } from '../session/shared/EntityDetailRail';
 import { SlideOverPanel } from '../session/SlideOverPanel';
@@ -53,6 +59,13 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { PALETTE_COLORS, DEFAULT_PALETTE_COLORS, type PaletteId } from '../ui/paletteColors';
 import { generateUUID } from '../../../lib/uuid';
 
+function CopyPlus({className}:{className?:string}){
+  return <span className={`relative inline-flex ${className??''}`} aria-hidden="true">
+    <Copy className="h-full w-full"/>
+    <Plus className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full bg-[var(--dash-panel)]"/>
+  </span>;
+}
+
 const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;
 
 function CharacterCampaignWatcher({ campaignId, onPresence, onMembersChange }: { campaignId: string; onPresence: (state: Record<string, any>) => void; onMembersChange: () => void }) {
@@ -60,12 +73,114 @@ function CharacterCampaignWatcher({ campaignId, onPresence, onMembersChange }: {
   return null;
 }
 
-type OwnedCharacter = Character & { player: string; notes: string; ownerProfileId: string; campaignId: string | null; ruleset: RulesetId | null; createdAt?: string; updatedAt?: string };
+type OwnedCharacter = Character & { player: string; notes: string; ownerProfileId: string; campaignId: string | null; ruleset: RulesetId | null; createdAt?: string; updatedAt?: string; _arubaCatalogCustodian?: boolean; requestedByName?: string };
 type CatalogEntry = { kind: 'npc'; entity: NPC } | { kind: 'monster'; entity: Monster };
-// 'available' e' usato solo dal filtro Personaggi (i tuoi PG con
-// availableForPlayers=true) - npc/monster non lo usano mai, la loro
-// pillola "Richiedibile" resta un placeholder disabilitato indipendente.
-type EntityFilter = 'all' | 'assigned' | 'unassigned' | 'available';
+
+// I record storici senza regolamento non devono apparire come HSC: per il
+// catalogo sono schede personalizzate finché il dato non viene corretto.
+const catalogRuleset = (ruleset: RulesetId | null | undefined): RulesetId => ruleset ?? 'custom';
+
+function CatalogRulesetTag({ruleset,onPaper}:{ruleset:RulesetId|null|undefined;onPaper:boolean}){
+  const resolved=catalogRuleset(ruleset);
+  return resolved==='custom'
+    ? <span className="inline-flex items-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2.5 py-1 text-xs font-medium text-[var(--dash-text-strong)]">Custom</span>
+    : <RulesetTag rulesetId={resolved} onPaper={onPaper}/>;
+}
+
+function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, label, labelSingular, isPremade, isOwn}:{
+  items: {key:string; campaignId?:string|null; ruleset?:string|null; value:T}[];
+  campaigns: Campaign[];
+  viewMode: ViewMode;
+  polaroid: boolean;
+  renderCard: (item:T, variant:ViewMode)=>React.ReactNode;
+  label: string;
+  labelSingular: string;
+  isPremade?: (item:T)=>boolean;
+  isOwn?: (item:T)=>boolean;
+}){
+  const [expandedId,setExpandedId]=useState<string|null>(null);
+  const [selectedRuleset,setSelectedRuleset]=useState<string>('all');
+  const [campaignFilter,setCampaignFilter]=useState<Record<string,'all'|'mine'|'premade'>>({});
+  const inCampaign=items.filter(item=>item.campaignId);
+  const outside=items.filter(item=>!item.campaignId);
+  const campaignIds=[...new Set(inCampaign.map(item=>item.campaignId!))];
+  const rulesetIds=[...new Set(outside.map(item=>item.ruleset||'custom'))];
+  const activeRuleset=rulesetIds.includes(selectedRuleset)?selectedRuleset:'all';
+  const gridClass=viewMode==='list'?'space-y-2':polaroid?POLAROID_GRID_CLASS:GRID_CLASS;
+  return <div className="space-y-8">
+    <section aria-label="In Campagna" className="space-y-3">
+      <div className="text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">In Campagna</div>
+      {campaignIds.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} in Campagna.</p>}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {campaignIds.map(id=>{
+          const campaign=campaigns.find(entry=>entry.id===id);
+          const count=inCampaign.filter(item=>item.campaignId===id).length;
+          const isOpen=expandedId===id;
+          return <button key={id} type="button" aria-expanded={isOpen}
+            aria-controls={`catalog-${label}-${id}`}
+            onClick={()=>setExpandedId(isOpen?null:id)}
+             className={`catalog-campaign relative flex min-h-[88px] items-center gap-4 overflow-hidden rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-4 py-2.5 text-left text-[var(--dash-text-strong)] transition-colors hover:border-[var(--dash-accent)] ${campaign?.coverImageUrl?'catalog-campaign--covered':''}`}
+             style={campaign?.coverImageUrl?{backgroundImage:`linear-gradient(90deg,color-mix(in srgb,var(--dash-bg) 78%,transparent),color-mix(in srgb,var(--dash-bg) 55%,transparent)),url("${campaign.coverImageUrl}")`,backgroundSize:'cover',backgroundPosition:'center'}:undefined}>
+            {campaign?.logoUrl
+              ? <img src={campaign.logoUrl} alt="" className="catalog-campaign-logo relative h-16 w-16 shrink-0 rounded-xl object-cover"/>
+              : <span className="catalog-campaign-logo relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl p-1.5">
+                <img src="/vtt/icon-source-1024.png" alt="Hollow Gate" className="h-full w-full object-contain opacity-90" style={{filter:'invert(1)'}}/>
+               </span>}
+            <span className="relative min-w-0 flex-1">
+              <span className="block truncate font-semibold">{campaign?.name??'Campagna'}</span>
+               <span className="block truncate text-xs text-[var(--dash-text)]">{campaign?.description}</span>
+               <span className="block text-xs text-[var(--dash-text)]">{count} {label} · {campaign?.ruleset?RULESETS[campaign.ruleset]?.name??campaign.ruleset:'Set non definito'}</span>
+            </span>
+            {isOpen?<CaretUp aria-hidden="true" className="relative h-5 w-5 shrink-0"/>:
+              <CaretDown aria-hidden="true" className="relative h-5 w-5 shrink-0"/>}
+          </button>;
+        })}
+      </div>
+      {campaignIds.map(id=>expandedId===id&&<div key={id} id={`catalog-${label}-${id}`} className="space-y-3 pt-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label={`Filtri ${label} della campagna`}>
+           <button type="button" className={pillClass(!campaignFilter[id]||campaignFilter[id]==='all')} onClick={()=>setCampaignFilter(current=>({...current,[id]:'all'}))}>
+             Tutti <span className="opacity-70">({inCampaign.filter(item=>item.campaignId===id).length})</span>
+           </button>
+           {isOwn&&<button type="button" className={pillClass(campaignFilter[id]==='mine')} onClick={()=>setCampaignFilter(current=>({...current,[id]:'mine'}))}>
+             I miei PG <span className="opacity-70">({inCampaign.filter(item=>item.campaignId===id&&isOwn(item.value)&&!isPremade?.(item.value)).length})</span>
+           </button>}
+           {isPremade&&<button type="button" className={pillClass(campaignFilter[id]==='premade')} onClick={()=>setCampaignFilter(current=>({...current,[id]:'premade'}))}>
+             I miei precompilati <span className="opacity-70">({inCampaign.filter(item=>item.campaignId===id&&isPremade(item.value)).length})</span>
+           </button>}
+         </div>
+         <div className={gridClass}>{inCampaign.filter(item=>item.campaignId===id&&(
+           campaignFilter[id]==='mine' ? !!isOwn?.(item.value)&&!isPremade?.(item.value) :
+           campaignFilter[id]==='premade' ? !!isPremade?.(item.value) : true
+         )).map(item=>
+           <div key={item.key}>{renderCard(item.value,viewMode)}</div>)}</div>
+         {isOwn&&campaignFilter[id]==='mine'&&!inCampaign.some(item=>item.campaignId===id&&isOwn(item.value)&&!isPremade?.(item.value))&&
+           <p className="text-sm text-[var(--dash-muted)]">Nessun PG personale in questa campagna.</p>}
+         {isPremade&&campaignFilter[id]==='premade'&&!inCampaign.some(item=>item.campaignId===id&&isPremade(item.value))&&
+           <p className="text-sm text-[var(--dash-muted)]">Nessun precompilato in questa campagna.</p>}
+      </div>)}
+    </section>
+    <section aria-label="Non in Campagna" className="space-y-3">
+      <div className="text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">Non in Campagna</div>
+      {outside.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} fuori Campagna.</p>}
+      <div role="tablist" aria-label="Set di regole" className="flex flex-wrap gap-2">
+        {outside.length>0&&<button type="button" role="tab" aria-selected={activeRuleset==='all'}
+          onClick={()=>setSelectedRuleset('all')} className={pillClass(activeRuleset==='all')}>
+          Tutti <span className="opacity-70">({outside.length})</span>
+        </button>}
+        {rulesetIds.map(id=><button key={id} type="button" role="tab"
+          aria-selected={activeRuleset===id} onClick={()=>setSelectedRuleset(id)}
+          className={pillClass(activeRuleset===id)}>
+          {id==='custom'?'Custom':RULESETS[id as RulesetId]?.name??id}
+          <span className="opacity-70">({outside.filter(item=>(item.ruleset||'custom')===id).length})</span>
+        </button>)}
+      </div>
+      <div role="tabpanel" className={gridClass}>
+        {outside.filter(item=>activeRuleset==='all'||(item.ruleset||'custom')===activeRuleset).map(item=>
+          <div key={item.key}>{renderCard(item.value,viewMode)}</div>)}
+      </div>
+    </section>
+  </div>;
+}
 type ActiveTab = 'characters' | 'npcs' | 'monsters';
 
 // Occupa tutta la larghezza di <main>, nessun contenitore centrato: con
@@ -86,6 +201,8 @@ const GRID_CONTAINER_CLASS = 'w-full';
 // colonne restano sempre esattamente 3, mai di piu', su schermi larghi.
 const GRID_CLASS =
   'grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(max(300px,calc((100%_-_2rem)/3)),1fr))]';
+const POLAROID_GRID_CLASS =
+  'grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,max(420px,calc((100%_-_2rem)/3))),1fr))]';
 // Stessa larghezza piena di GRID_CONTAINER_CLASS - un cap qui ricreava
 // esattamente i margini laterali vuoti che avevamo tolto dalla griglia.
 // L'eventuale spazio vuoto interno a una riga va risolto nella
@@ -117,10 +234,10 @@ function pillClass(active: boolean, dormant = false) {
 }
 
 const entityKebabButtonClass =
-  'flex h-8 w-8 items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-black/40 text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)]';
+  'flex h-8 w-8 items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)]';
 
 const photoCornerButtonClass =
-  'flex h-7 w-7 items-center justify-center rounded-full text-white transition-colors hover:text-white';
+  'flex h-7 w-7 items-center justify-center rounded-full text-[var(--dash-text-strong)] transition-colors hover:text-[var(--dash-accent-2)]';
 
 function sortByNameOrDate<T extends { name: string; createdAt?: string; updatedAt?: string }>(items: T[], mode: SortMode): T[] {
   const copy = [...items];
@@ -154,58 +271,6 @@ function sortEntries(items: CatalogEntry[], mode: SortMode): CatalogEntry[] {
   return copy;
 }
 
-function filterEntries(
-  all: CatalogEntry[],
-  filter: EntityFilter,
-  campaignFilterId: string,
-  chapterFilterId: string,
-  rulesetFilterId: string
-): CatalogEntry[] {
-  let result = all;
-  if (filter === 'assigned') result = result.filter(e => e.entity.campaignId);
-  if (filter === 'unassigned') result = result.filter(e => !e.entity.campaignId);
-  if (campaignFilterId) result = result.filter(e => e.entity.campaignId === campaignFilterId);
-  if (chapterFilterId) result = result.filter(e => e.entity.chapterId === chapterFilterId);
-  // Confronto diretto (non isRulesetCompatible, che tratta ruleset null come
-  // "jolly" per la validazione di assegnazione): qui, quando l'utente sceglie
-  // un set di regole specifico, un'entita' senza ruleset confermato (dato
-  // legacy non ancora backfillato) va esclusa - non e' verificato che
-  // appartenga a quel set. "Tutti i set di regole" (stringa vuota) non
-  // filtra affatto, quindi le entita' null restano visibili in quel caso.
-  if (rulesetFilterId) result = result.filter(e => e.entity.ruleset === rulesetFilterId);
-  return result;
-}
-
-// Opzioni del select gerarchico Campagna/Capitolo dei pannelli Filtri
-// avanzati (PG/PNG/Mostri): ogni campagna e' un'opzione selezionabile a se',
-// con i suoi capitoli subito sotto come opzioni indentate "└─" - flatMap
-// (non un <optgroup>, la cui label non e' selezionabile: qui la campagna
-// stessa deve restare un'opzione cliccabile).
-function buildCampaignChapterOptions(
-  campaignList: { id: string; name: string; suffix?: string }[],
-  chaptersByCampaignId: Map<string, Chapter[]>
-) {
-  return campaignList.flatMap(c => {
-    const chapters = chaptersByCampaignId.get(c.id) ?? [];
-    return [
-      <option key={c.id} value={c.id}>{c.name}{c.suffix ? ` ${c.suffix}` : ''}</option>,
-      ...chapters.map(a => (
-        <option key={`${c.id}::${a.id}`} value={`${c.id}::${a.id}`}>{`  └─ ${a.title}`}</option>
-      )),
-    ];
-  });
-}
-
-// Decodifica il valore composito "campaignId::chapterId" del select
-// gerarchico sopra - solo di presentazione: campaignFilter/chapterFilter
-// restano le due uniche fonti di verita' del filtro, questa funzione le
-// deriva dal valore scelto, non introduce un terzo stato da tenere
-// sincronizzato.
-function decodeCampaignChapterValue(raw: string): { campaignId: string; chapterId: string } {
-  const [campaignId = '', chapterId = ''] = raw.split('::');
-  return { campaignId, chapterId };
-}
-
 // Ricerca client-side sui dati gia' caricati, stesso pattern semplice
 // (.filter()/.some()) gia' usato in MonstersManager.tsx, adattato ai campi
 // rilevanti per ciascun tipo di scheda.
@@ -230,6 +295,12 @@ function searchEntries(items: CatalogEntry[], query: string): CatalogEntry[] {
 }
 
 type DetailContext = { entityType: 'character' | 'npc' | 'monster'; id: string };
+export type CampaignCatalogNpc = {
+  id: string; campaignId: string; campaignName: string; ruleset: string;
+  name: string; description?: string; chapterId?: string | null;
+  portraitImageUrl?: string | null; portraitSourceImageUrl?: string | null;
+  portraitCropArea?: CropAreaPercent | null;
+};
 
 interface MyCharactersPageProps {
   // Lo stato del pannello dettaglio e' sollevato in App.tsx (rightSidebarContext)
@@ -239,9 +310,21 @@ interface MyCharactersPageProps {
   detailContext: DetailContext | null;
   onOpenDetail: (entityType: DetailContext['entityType'], id: string) => void;
   onCloseDetail: () => void;
+  onJoinInvite?: () => void;
+  catalogRevision?: number;
+  onReclaimCharacter?: (id: string) => Promise<void>;
+  polaroidFrameUrl?: string;
+  polaroidTexturedFrameUrl?: string;
+  polaroidInfoBackgroundUrl?: string;
+   pgPaperDecorationUrl?: string;
+   pgCoffeeRingUrl?: string;
+   pgInfoBackgroundUrl?: string;
+  npcPaperDecorationUrl?: string;
+  campaignNpcs?: CampaignCatalogNpc[];
+  onOpenCampaignNpc?: (campaignId: string, npcId: string) => void;
 }
 
-export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }: MyCharactersPageProps) {
+export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, onJoinInvite, catalogRevision = 0, onReclaimCharacter, polaroidFrameUrl, polaroidTexturedFrameUrl, polaroidInfoBackgroundUrl, pgInfoBackgroundUrl, pgPaperDecorationUrl, pgCoffeeRingUrl, npcPaperDecorationUrl, campaignNpcs = [], onOpenCampaignNpc }: MyCharactersPageProps) {
   const { user, session } = useAuth();
   const { campaigns, joinedCampaigns, refreshCampaigns, refreshJoinedCampaigns } = useCampaign();
   const { isHSC } = useRuleset();
@@ -288,16 +371,13 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
   const [availableCharacters, setAvailableCharacters] = useState<OwnedCharacter[]>([]);
   const [pendingClaimId, setPendingClaimId] = useState<string | null>(null);
   const [releaseConfirmChar, setReleaseConfirmChar] = useState<OwnedCharacter | null>(null);
+  const [reclaimConfirmChar, setReclaimConfirmChar] = useState<OwnedCharacter | null>(null);
+  const [reclaimError, setReclaimError] = useState('');
+  const reclaimPending = useRef(false);
 
-  const [charFilter, setCharFilter] = useState<EntityFilter>('all');
-  const [charSort, setCharSort] = useState<SortMode>('recent');
-  const [charSearch, setCharSearch] = useState('');
-  const [charViewMode, setCharViewMode] = useState<ViewMode>('grid');
-  const [charFiltersOpen, setCharFiltersOpen] = useState(false);
-  const [charCampaignFilter, setCharCampaignFilter] = useState('');
-  const [charRulesetFilter, setCharRulesetFilter] = useState('');
-  const [charPage, setCharPage] = useState(1);
-  const [charPageSize, setCharPageSize] = useState<number>(12);
+   const [charSort, setCharSort] = useState<SortMode>('recent');
+   const [charSearch, setCharSearch] = useState('');
+   const [charViewMode, setCharViewMode] = useState<ViewMode>('grid');
 
   const saveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const loadSeqRef = useRef(0);
@@ -352,7 +432,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
     }
   };
 
-  useEffect(() => { void load(); }, [user?.id]);
+  useEffect(() => { void load(); }, [user?.id, catalogRevision]);
 
   // Precompilati disponibili nelle campagne proprie/partecipate - stessa
   // union owned+joined gia' usata per allCampaignOptions sopra. Ricaricata
@@ -369,7 +449,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
     // il caso "sono io il GM di questa campagna").
     setAvailableCharacters((data as OwnedCharacter[]).filter(c => c.ownerProfileId !== user?.id));
   };
-  useEffect(() => { void loadAvailable(); }, [myAndJoinedCampaignIdsKey]);
+  useEffect(() => { void loadAvailable(); }, [myAndJoinedCampaignIdsKey, catalogRevision]);
 
   // Scope campagne proprie+partecipate (stesso myAndJoinedCampaignIdsKey di
   // loadAvailable sopra), non solo quelle dove possiedo gia' un personaggio
@@ -587,46 +667,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
     }
   };
 
-  const assignedCharacters = characters.filter(c => c.campaignId);
-  const unassignedCharacters = characters.filter(c => !c.campaignId);
-  // I *tuoi* precompilati attualmente aperti alla richiesta - non va confuso
-  // con availableCharacters piu' sotto, che sono quelli *altrui* richiedibili
-  // da te (sezione "PG disponibili da richiedere").
-  const availableForPlayersCharacters = characters.filter(c => c.availableForPlayers);
-  const charFilterPool = (
-    charFilter === 'assigned' ? assignedCharacters
-      : charFilter === 'unassigned' ? unassignedCharacters
-      : charFilter === 'available' ? availableForPlayersCharacters
-      : characters
-  )
-    .filter(c => !charCampaignFilter || c.campaignId === charCampaignFilter)
-    // Confronto diretto, non isRulesetCompatible: qui un PG senza ruleset
-    // confermato va escluso quando si filtra per un set specifico, vedi
-    // stessa nota in filterEntries() per PNG/Mostri.
-    .filter(c => !charRulesetFilter || c.ruleset === charRulesetFilter);
-  const filteredCharacters = sortByNameOrDate(searchCharacters(charFilterPool, charSearch), charSort);
-  // Vero solo nel terzo ramo del ternario piu' sotto (non loading, non
-  // vuoto) - riusata anche per decidere se mostrare la paginazione, ora
-  // separata dalla griglia per poter inserire "PG disponibili da richiedere"
-  // tra le due senza che finisca dentro lo stesso ramo della paginazione.
-  const showCharacterGrid = !(isLoading && !hasLoadedCharactersOnce) && filteredCharacters.length > 0;
-  // Intestazione della sezione principale, simmetrica a "PG disponibili da
-  // richiedere" sotto (stesso stile) - dinamica sul filtro attivo cosi'
-  // resta accurata anche quando charFilter non e' 'all'.
-  const charSectionLabel = charFilter === 'assigned'
-    ? 'I miei personaggi in campagna'
-    : charFilter === 'unassigned'
-      ? 'I miei personaggi non in campagna'
-      : charFilter === 'available'
-        ? 'I miei personaggi disponibili per i giocatori'
-        : 'I miei personaggi';
-  const {
-    pageItems: pagedCharacters,
-    totalPages: charTotalPages,
-    safePage: charSafePage,
-    startIndex: charStartIndex,
-    endIndex: charEndIndex,
-  } = paginateItems(filteredCharacters, charPage, charPageSize);
+   const filteredCharacters = sortByNameOrDate(searchCharacters(characters, charSearch), charSort);
 
   const renderCharacterCard = (char: OwnedCharacter, variant: ViewMode = 'grid') => {
     const campaignInfo = campaignInfoFor(char.campaignId);
@@ -640,11 +681,18 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         variant={variant}
         name={char.name}
         subtitle={styleViaggio}
-        badge={<RulesetTag rulesetId={char.ruleset ?? 'hsc'} />}
+         badge={<CatalogRulesetTag ruleset={char.ruleset} onPaper={!!polaroidInfoBackgroundUrl} />}
         secondaryText={char.description}
+        cornerActionWide={char._arubaCatalogCustodian === true}
         photoUrl={char.portraitImageUrl}
         photoSourceUrl={char.portraitSourceImageUrl}
-        photoCropArea={char.portraitCropArea}
+         photoCropArea={char.portraitCropArea}
+         polaroidFrameUrl={polaroidFrameUrl}
+         polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
+           polaroidInfoBackgroundUrl={pgInfoBackgroundUrl ?? polaroidInfoBackgroundUrl}
+            paperDecorationUrl={pgPaperDecorationUrl}
+            paperDecorationKind="magnifier"
+            pgCoffeeRingUrl={pgCoffeeRingUrl}
         tokenColor={char.tokenColor}
         tokenBackgroundColor={char.tokenBackgroundColor}
         tokenBorderStyle={char.tokenBorderStyle}
@@ -653,10 +701,17 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         tokenBorderLabel={char.tokenBorderLabel}
         onClick={() => onOpenDetail('character', char.id)}
         cornerAction={
+          <div className="flex items-center gap-1.5">
+          {char._arubaCatalogCustodian && <ClaimantAvatar name={char.requestedByName ?? 'giocatore'}/>}
           <EntityKebabMenu
-            colors={menuColors}
+            colors={{panel:'var(--dash-surface)',border:'var(--dash-border-soft)',text:'var(--dash-text)'}}
             buttonClassName={photoCornerButtonClass}
-            items={[
+            items={char._arubaCatalogCustodian ? [{
+              key: 'reclaim',
+              icon: <Undo2 className="h-4 w-4" />,
+              label: 'Riprendi personaggio',
+              onClick: () => { setReclaimError(''); setReclaimConfirmChar(char); },
+            }] : [
               {
                 key: 'edit',
                 icon: <Pencil className="h-4 w-4" />,
@@ -684,18 +739,18 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
               ...(char.campaignId && campaigns.some(c => c.id === char.campaignId) ? [{
                 key: 'available-for-players',
                 icon: <UserCog className="h-4 w-4" />,
-                label: 'Disponibile per i giocatori',
-                labelClassName: char.availableForPlayers ? undefined : 'text-[var(--dash-muted)] opacity-40',
+                label: 'Precompilato per i giocatori',
                 onClick: () => handleToggleCharacterAvailable(char),
                 // Il menu resta aperto dopo il click: e' un toggle, non
                 // un'azione one-shot come Modifica/Duplica - l'utente si
                 // aspetta di vedere lo switch cambiare stato, non il menu
                 // sparire subito.
                 keepOpenAfterClick: true,
-                trailing: <Switch checked={!!char.availableForPlayers} className="pointer-events-none" />,
+                toggleChecked: !!char.availableForPlayers,
               }] : []),
-              {
-                key: 'assign-toggle',
+              ...(!(char.claimableOrigin && char.originalOwnerProfileId != null &&
+                char.ownerProfileId !== char.originalOwnerProfileId) ? [{
+                 key: 'assign-toggle',
                 icon: isUnassigned ? <UserPlus className="h-4 w-4" /> : <UserMinus className="h-4 w-4" />,
                 label: isUnassigned ? 'Assegna alla campagna' : 'Rimuovi dalla campagna',
                 onClick: () => {
@@ -706,7 +761,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
                     setUnassignConfirmChar(char);
                   }
                 },
-              },
+              }] : []),
               // Solo sui PG nati precompilati (mai su uno creato da zero dal
               // giocatore stesso): claimableOrigin resta true per sempre una
               // volta acceso, anche dopo che availableForPlayers e' tornato
@@ -729,13 +784,14 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
                 label: 'Rilascia al GM',
                 onClick: () => setReleaseConfirmChar(char),
               }] : []),
-              {
-                key: 'delete',
-                icon: <Trash2 className="h-4 w-4" />,
-                label: 'Elimina',
-                onClick: () => requestDelete(char.id),
-                danger: true,
-              },
+              ...(!(char.claimableOrigin && char.originalOwnerProfileId != null &&
+                char.ownerProfileId !== char.originalOwnerProfileId) ? [{
+                 key: 'delete',
+                 icon: <Trash2 className="h-4 w-4" />,
+                 label: 'Elimina',
+                 onClick: () => requestDelete(char.id),
+                 danger: true,
+              }] : []),
             ]}
             footer={
               <div className="px-2 py-1.5 text-xs" style={{ color: menuColors.text, opacity: 0.7 }}>
@@ -745,9 +801,10 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
               </div>
             }
           />
+          </div>
         }
       >
-        <div className="flex items-center gap-1.5 truncate text-[11px] text-[var(--dash-accent-2)]">
+         <div className={`flex items-center gap-1.5 truncate text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
           <MapPin className="h-3 w-3 shrink-0" />
           <span className="truncate">
             {campaignInfo?.name ?? 'Nessuna campagna'}
@@ -774,11 +831,17 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         accent
         name={char.name}
         subtitle={styleViaggio}
-        badge={<RulesetTag rulesetId={char.ruleset ?? 'hsc'} />}
+         badge={<CatalogRulesetTag ruleset={char.ruleset} onPaper={!!polaroidInfoBackgroundUrl} />}
         secondaryText={char.description}
         photoUrl={char.portraitImageUrl}
         photoSourceUrl={char.portraitSourceImageUrl}
-        photoCropArea={char.portraitCropArea}
+         photoCropArea={char.portraitCropArea}
+         polaroidFrameUrl={polaroidFrameUrl}
+         polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
+           polaroidInfoBackgroundUrl={pgInfoBackgroundUrl ?? polaroidInfoBackgroundUrl}
+            paperDecorationUrl={pgPaperDecorationUrl}
+            paperDecorationKind="magnifier"
+            pgCoffeeRingUrl={pgCoffeeRingUrl}
         tokenColor={char.tokenColor}
         tokenBackgroundColor={char.tokenBackgroundColor}
         tokenBorderStyle={char.tokenBorderStyle}
@@ -797,7 +860,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
           </button>
         }
       >
-        <div className="flex items-center gap-1.5 truncate text-[11px] text-[var(--dash-accent-2)]">
+         <div className={`flex items-center gap-1.5 truncate text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
           <MapPin className="h-3 w-3 shrink-0" />
           <span className="truncate">
             {campaignInfoFor(char.campaignId)?.name ?? 'Campagna sconosciuta'}
@@ -813,16 +876,9 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
   const [npcs, setNpcs] = useState<NPC[]>([]);
   const [isLoadingNpcs, setIsLoadingNpcs] = useState(true);
   const [showNpcRulesetPicker, setShowNpcRulesetPicker] = useState(false);
-  const [npcFilter, setNpcFilter] = useState<EntityFilter>('all');
-  const [npcSort, setNpcSort] = useState<SortMode>('recent');
-  const [npcSearch, setNpcSearch] = useState('');
-  const [npcViewMode, setNpcViewMode] = useState<ViewMode>('grid');
-  const [npcFiltersOpen, setNpcFiltersOpen] = useState(false);
-  const [npcCampaignFilter, setNpcCampaignFilter] = useState('');
-  const [npcChapterFilter, setNpcChapterFilter] = useState('');
-  const [npcRulesetFilter, setNpcRulesetFilter] = useState('');
-  const [npcPage, setNpcPage] = useState(1);
-  const [npcPageSize, setNpcPageSize] = useState<number>(12);
+   const [npcSort, setNpcSort] = useState<SortMode>('recent');
+   const [npcSearch, setNpcSearch] = useState('');
+   const [npcViewMode, setNpcViewMode] = useState<ViewMode>('grid');
   // Bozza di un nuovo PNG aperta da "+ Nuovo PNG": resta solo qui, non entra
   // in npcs ne' viene scritta su Supabase, finche' il nome resta vuoto (vedi
   // handleNpcDetailUpdate/handleCloseDetail sotto). Cosi' chiudere l'overlay
@@ -833,16 +889,9 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
 
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [isLoadingMonsters, setIsLoadingMonsters] = useState(true);
-  const [monsterFilter, setMonsterFilter] = useState<EntityFilter>('all');
-  const [monsterSort, setMonsterSort] = useState<SortMode>('recent');
-  const [monsterSearch, setMonsterSearch] = useState('');
-  const [monsterViewMode, setMonsterViewMode] = useState<ViewMode>('grid');
-  const [monsterFiltersOpen, setMonsterFiltersOpen] = useState(false);
-  const [monsterCampaignFilter, setMonsterCampaignFilter] = useState('');
-  const [monsterChapterFilter, setMonsterChapterFilter] = useState('');
-  const [monsterRulesetFilter, setMonsterRulesetFilter] = useState('');
-  const [monsterPage, setMonsterPage] = useState(1);
-  const [monsterPageSize, setMonsterPageSize] = useState<number>(12);
+   const [monsterSort, setMonsterSort] = useState<SortMode>('recent');
+   const [monsterSearch, setMonsterSearch] = useState('');
+   const [monsterViewMode, setMonsterViewMode] = useState<ViewMode>('grid');
   const [showMonsterRulesetPicker, setShowMonsterRulesetPicker] = useState(false);
   // Bozza di un nuovo Mostro aperta da "+ Nuovo Mostro": stesso pattern di
   // draftNpc sopra - resta solo qui, non entra in monsters ne' viene
@@ -862,35 +911,38 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
   const [unassignEntry, setUnassignEntry] = useState<CatalogEntry | null>(null);
   const [deleteEntry, setDeleteEntry] = useState<CatalogEntry | null>(null);
 
+  const npcLoadSequence = useRef(0);
+  const monsterLoadSequence = useRef(0);
   const loadNpcs = async () => {
     if (!user?.id) return;
+    const sequence = ++npcLoadSequence.current;
     setIsLoadingNpcs(true);
     try {
-      setNpcs(await loadNPCsByOwner(user.id));
+      const entries = await loadNPCsByOwner(user.id);
+      if (sequence === npcLoadSequence.current) setNpcs(entries);
     } finally {
-      setIsLoadingNpcs(false);
+      if (sequence === npcLoadSequence.current) setIsLoadingNpcs(false);
     }
   };
 
   const loadMonstersList = async () => {
     if (!user?.id) return;
+    const sequence = ++monsterLoadSequence.current;
     setIsLoadingMonsters(true);
     try {
-      setMonsters(await loadMonstersByOwner(user.id));
+      const entries = await loadMonstersByOwner(user.id);
+      if (sequence === monsterLoadSequence.current) setMonsters(entries);
     } finally {
-      setIsLoadingMonsters(false);
+      if (sequence === monsterLoadSequence.current) setIsLoadingMonsters(false);
     }
   };
 
-  useEffect(() => { void loadNpcs(); }, [user?.id]);
-  useEffect(() => { void loadMonstersList(); }, [user?.id]);
+  useEffect(() => { void loadNpcs(); }, [user?.id, catalogRevision]);
+  useEffect(() => { void loadMonstersList(); }, [user?.id, catalogRevision]);
 
   // Torna a pagina 1 ogni volta che ricerca/filtri/ordinamento cambiano,
   // stesso comportamento di MonstersManager.tsx (altrimenti si potrebbe
   // restare su una pagina che i nuovi risultati non hanno piu').
-  useEffect(() => { setCharPage(1); }, [charSearch, charFilter, charCampaignFilter, charRulesetFilter, charSort, charPageSize]);
-  useEffect(() => { setNpcPage(1); }, [npcSearch, npcFilter, npcCampaignFilter, npcChapterFilter, npcRulesetFilter, npcSort, npcPageSize]);
-  useEffect(() => { setMonsterPage(1); }, [monsterSearch, monsterFilter, monsterCampaignFilter, monsterChapterFilter, monsterRulesetFilter, monsterSort, monsterPageSize]);
 
   const entityName = (entry: CatalogEntry) =>
     entry.entity.name?.trim() || (entry.kind === 'npc' ? 'PNG senza nome' : 'Mostro senza nome');
@@ -905,15 +957,13 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
   // gerarchico Campagna/Capitolo dei pannelli Filtri (PG/PNG/Mostri) - a
   // differenza del vecchio fetch-per-badge (limitato alle sole campagne che
   // avevano gia' un'entita' con capitolo assegnato), qui serve la lista
-  // completa di ogni campagna, dato che il select deve mostrare tutte le
-  // capitoli subito, non solo dopo aver scelto una campagna. campaigns e'
-  // owned, joinedCampaigns e' partecipate (PG puo' appartenere a entrambe,
-  // PNG/Mostri solo a owned - fetchare l'unione e' un superset innocuo).
+   // completa delle campagne possedute. L'endpoint capitoli è riservato al GM:
+   // non interrogare le campagne joined da giocatore (risponderebbero 404).
   const [chaptersByCampaignId, setChaptersByCampaignId] = useState<Map<string, Chapter[]>>(new Map());
-  const allCampaignIdsKey = [...campaigns, ...joinedCampaigns].map(c => c.id).join(',');
+   const allCampaignIdsKey = campaigns.map(c => c.id).join(',');
 
   useEffect(() => {
-    const ids = Array.from(new Set([...campaigns, ...joinedCampaigns].map(c => c.id)));
+     const ids = Array.from(new Set(campaigns.map(c => c.id)));
     if (ids.length === 0) {
       setChaptersByCampaignId(new Map());
       return;
@@ -1207,11 +1257,18 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         variant={variant}
         name={name}
         subtitle={typeLabel}
-        badge={<RulesetTag rulesetId={entity.ruleset ?? 'hsc'} />}
+         badge={<CatalogRulesetTag ruleset={entity.ruleset} onPaper={!!polaroidInfoBackgroundUrl} />}
         photoUrl={photoUrl}
         photoSourceUrl={photoSourceUrl}
-        photoCropArea={photoCropArea}
-        hiddenBadge={!entity.visibleToPlayers}
+         photoCropArea={photoCropArea}
+         polaroidFrameUrl={polaroidFrameUrl}
+         polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
+          polaroidInfoBackgroundUrl={polaroidInfoBackgroundUrl}
+          polaroidListBackgroundUrl={softLineNotepad}
+         paperDecorationUrl={kind === 'npc' ? npcPaperDecorationUrl : monsterStamp}
+         paperDecorationKind={kind === 'npc' ? 'key' : 'stamp'}
+         paperStainUrl={kind === 'monster' ? monsterBloodStain : npcInkStain}
+         hiddenBadge={!entity.visibleToPlayers}
         tokenColor={entity.tokenColor}
         tokenBackgroundColor={entity.tokenBackgroundColor}
         tokenBorderStyle={entity.tokenBorderStyle}
@@ -1221,7 +1278,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         onClick={() => onOpenDetail(kind, entity.id)}
         cornerAction={
           <EntityKebabMenu
-            colors={menuColors}
+            colors={{panel:'var(--dash-surface)',border:'var(--dash-border-soft)',text:'var(--dash-text)'}}
             buttonClassName={photoCornerButtonClass}
             items={[
               {
@@ -1301,7 +1358,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
           />
         }
       >
-        <div className="flex items-center gap-1.5 truncate text-[11px] text-[var(--dash-accent-2)]">
+         <div className={`flex items-center gap-1.5 truncate text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
           <MapPin className="h-3 w-3 shrink-0" />
           <span className="truncate">
             {isUnassigned
@@ -1315,10 +1372,8 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
 
   // sezione toolbar+griglia condivisa da tab PNG e tab Mostri (stessa struttura, sorgente dati diversa)
   const renderEntityTab = (params: {
-    entries: CatalogEntry[];
-    filter: EntityFilter;
-    setFilter: (f: EntityFilter) => void;
-    sort: SortMode;
+     entries: CatalogEntry[];
+     sort: SortMode;
     setSort: (s: SortMode) => void;
     search: string;
     setSearch: (s: string) => void;
@@ -1327,165 +1382,68 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
     isLoading: boolean;
     labelSingular: string; // "PNG" / "mostro"
     labelPluralLower: string; // "PNG" / "mostri"
-    campaignFilter: string;
-    setCampaignFilter: (id: string) => void;
-    chapterFilter: string;
-    setChapterFilter: (id: string) => void;
-    rulesetFilter: string;
-    setRulesetFilter: (id: string) => void;
-    filtersOpen: boolean;
-    setFiltersOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
-    page: number;
-    setPage: (p: number) => void;
-    pageSize: number;
-    setPageSize: (s: number) => void;
-  }) => {
-    const {
-      entries, filter, setFilter, sort, setSort, search, setSearch, viewMode, setViewMode, isLoading, labelSingular, labelPluralLower,
-      campaignFilter, setCampaignFilter, chapterFilter, setChapterFilter,
-      rulesetFilter, setRulesetFilter,
-      filtersOpen, setFiltersOpen, page, setPage, pageSize, setPageSize,
-    } = params;
-    const assigned = entries.filter(e => e.entity.campaignId);
-    const unassigned = entries.filter(e => !e.entity.campaignId);
-    const filtered = sortEntries(searchEntries(filterEntries(entries, filter, campaignFilter, chapterFilter, rulesetFilter), search), sort);
-    const { pageItems: paged, totalPages, safePage, startIndex, endIndex } = paginateItems(filtered, page, pageSize);
+     campaignItems?: CampaignCatalogNpc[];
+   }) => {
+     const {
+       entries, sort, setSort, search, setSearch, viewMode, setViewMode, isLoading, labelSingular, labelPluralLower,
+       campaignItems = [],
+     } = params;
+     const filtered = sortEntries(searchEntries(entries, search), sort);
+     const visibleCampaignItems = campaignItems.filter(item =>
+       (!search.trim() || [item.name, item.description, item.campaignName].some(value =>
+         value?.toLocaleLowerCase('it').includes(search.trim().toLocaleLowerCase('it')))));
+    const catalogItems = [
+      ...filtered.map(entry=>({key:`native:${entry.entity.id}`,campaignId:entry.entity.campaignId,
+        ruleset:entry.entity.ruleset,value:{entry} as {entry?:CatalogEntry; campaignItem?:CampaignCatalogNpc}})),
+      ...visibleCampaignItems.filter(item=>!filtered.some(entry=>entry.entity.id===item.id)).map(item=>({
+        key:`campaign:${item.campaignId}:${item.id}`,campaignId:item.campaignId,ruleset:item.ruleset,
+        value:{campaignItem:item} as {entry?:CatalogEntry;campaignItem?:CampaignCatalogNpc},
+      })),
+    ];
 
     return (
       <div className="space-y-4">
         <EntityFilterToolbar
           search={search}
           onSearchChange={setSearch}
-          searchPlaceholder={`Cerca ${labelPluralLower}...`}
-          sort={sort}
-          onSortChange={setSort}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-          filtersOpen={filtersOpen}
-          onToggleFilters={() => setFiltersOpen(v => !v)}
-          filtersPanel={
-            <div className="grid gap-3 lg:grid-cols-4">
-              <div className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3">
-                <div className="text-sm font-semibold text-[var(--dash-text-strong)]">Campagna / Capitolo</div>
-                <select
-                  value={chapterFilter ? `${campaignFilter}::${chapterFilter}` : campaignFilter}
-                  onChange={e => {
-                    const { campaignId, chapterId } = decodeCampaignChapterValue(e.target.value);
-                    setCampaignFilter(campaignId);
-                    setChapterFilter(chapterId);
-                  }}
-                  className="mt-2 w-full rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)]"
-                >
-                  <option value="">Tutte le campagne</option>
-                  {buildCampaignChapterOptions(campaigns, chaptersByCampaignId)}
-                </select>
-              </div>
-
-              <div className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3">
-                <div className="text-sm font-semibold text-[var(--dash-text-strong)]">Set di regole</div>
-                <select
-                  value={rulesetFilter}
-                  onChange={e => setRulesetFilter(e.target.value)}
-                  className="mt-2 w-full rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)]"
-                >
-                  <option value="">Tutti i set di regole</option>
-                  {VISIBLE_RULESETS.map(rs => (
-                    <option key={rs.id} value={rs.id}>{rs.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3 lg:col-span-2">
-                <div className="text-sm font-semibold text-[var(--dash-text-strong)]">Parole chiave</div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {['Boss', 'Occulti', 'Umanoidi'].map(label => (
-                    <button
-                      key={label}
-                      type="button"
-                      className="group relative rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-3 py-2 text-xs text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)]"
-                    >
-                      {label}
-                      <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-xl border border-[var(--dash-accent)] bg-[var(--dash-panel)] px-3 py-1.5 text-xs text-[var(--dash-text-strong)] shadow-xl group-hover:block">
-                        In arrivo: richiede l'assegnazione tag ai {labelPluralLower}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-xs text-[var(--dash-muted)]">
-                  Questi filtri diventeranno operativi quando aggiungeremo l'assegnazione tag alla scheda.
-                </p>
-              </div>
-            </div>
-          }
-        >
-          <button type="button" onClick={() => setFilter('all')} className={pillClass(filter === 'all')}>
-            <Sparkles className="h-3 w-3" />
-            Tutti <span className="opacity-70">({entries.length})</span>
-          </button>
-          <button type="button" onClick={() => setFilter('assigned')} className={pillClass(filter === 'assigned')}>
-            <Sparkles className="h-3 w-3" />
-            In campagna <span className="opacity-70">({assigned.length})</span>
-          </button>
-          <button type="button" onClick={() => setFilter('unassigned')} className={pillClass(filter === 'unassigned')}>
-            <Sparkles className="h-3 w-3" />
-            Non in campagna <span className="opacity-70">({unassigned.length})</span>
-          </button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className={pillClass(false, true)} aria-disabled>
-                Richiedibile
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Non disponibile per questo set di regole</TooltipContent>
-          </Tooltip>
-        </EntityFilterToolbar>
+           searchPlaceholder={`Cerca ${labelPluralLower}...`}
+           sort={sort}
+           onSortChange={setSort}
+           viewMode={viewMode}
+           onViewModeChange={setViewMode}
+           viewPlacement="after-sort"
+         />
 
         {isLoading ? (
           <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[var(--dash-muted)]" /></div>
-        ) : filtered.length === 0 ? (
+        ) : catalogItems.length === 0 ? (
           <div className={`${GRID_CONTAINER_CLASS} rounded-2xl border border-dashed border-[var(--dash-border-soft)] bg-[var(--dash-surface)]/60 px-6 py-12 text-center`}>
             <p className="text-sm text-[var(--dash-muted)]">
-              {entries.length === 0
+              {entries.length + campaignItems.length === 0
                 ? `Non hai ancora creato nessun ${labelSingular}.`
                 : search.trim()
                   ? `Nessun ${labelSingular} trovato per "${search.trim()}".`
-                  : filter === 'assigned'
-                    ? `Nessun ${labelSingular} in campagna con questo filtro.`
-                    : filter === 'unassigned'
-                      ? `Nessun ${labelSingular} scollegato da una campagna.`
-                      : `Nessun ${labelSingular} trovato.`}
+                   : `Nessun ${labelSingular} trovato.`}
             </p>
           </div>
         ) : (
-          <>
-            {viewMode === 'list' ? (
-              <div className={LIST_CONTAINER_CLASS}>
-                <div className="space-y-2">
-                  {paged.map(entry => renderEntityCard(entry, 'list'))}
-                </div>
-              </div>
-            ) : (
-              <div className={GRID_CONTAINER_CLASS}>
-                <div className={GRID_CLASS}>
-                  {paged.map(entry => renderEntityCard(entry))}
-                </div>
-              </div>
-            )}
-
-            <div className={GRID_CONTAINER_CLASS}>
-              <EntityPagination
-                page={safePage}
-                onPageChange={setPage}
-                pageSize={pageSize}
-                onPageSizeChange={setPageSize}
-                totalPages={totalPages}
-                startIndex={startIndex}
-                endIndex={endIndex}
-                totalItems={filtered.length}
-                itemLabelPlural={labelPluralLower}
-              />
-            </div>
-          </>
+          <CatalogSections key={labelPluralLower} items={catalogItems} campaigns={[...campaigns,...joinedCampaigns]}
+            viewMode={viewMode} polaroid={!!polaroidFrameUrl} label={labelPluralLower} labelSingular={labelSingular}
+            renderCard={(item,variant)=>item.entry?renderEntityCard(item.entry,variant):
+              item.campaignItem?<EntityCard
+                  variant={variant} name={item.campaignItem.name} subtitle={item.campaignItem.description}
+                  photoUrl={item.campaignItem.portraitImageUrl} photoSourceUrl={item.campaignItem.portraitSourceImageUrl}
+                  photoCropArea={item.campaignItem.portraitCropArea} polaroidFrameUrl={polaroidFrameUrl}
+                  polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
+                   polaroidInfoBackgroundUrl={polaroidInfoBackgroundUrl}
+                   polaroidListBackgroundUrl={softLineNotepad}
+                   paperDecorationUrl={npcPaperDecorationUrl} paperDecorationKind="key"
+                   paperStainUrl={npcInkStain}
+                   badge={<CatalogRulesetTag ruleset={item.campaignItem.ruleset as RulesetId|null} onPaper={!!polaroidInfoBackgroundUrl}/>}
+                  onClick={() => onOpenCampaignNpc?.(item.campaignItem!.campaignId, item.campaignItem!.id)}>
+                   <span className="text-[11px] font-semibold text-[var(--dash-bg)]">{item.campaignItem.campaignName}</span>
+                </EntityCard>:null}
+          />
         )}
       </div>
     );
@@ -1539,29 +1497,33 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
 
         {activeTab === 'characters' && (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={openJoinFlow}
+            <button type="button" onClick={onJoinInvite ?? openJoinFlow}
               className="inline-flex items-center gap-2 rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-4 py-2.5 text-sm font-medium text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)]">
               <DoorOpen className="h-4 w-4" /> Hai un codice invito?
             </button>
             <button type="button" onClick={() => { setEditingCharacter(null); setShowCharacterRulesetPicker(true); }}
-              className="group inline-flex items-center gap-2 rounded-2xl border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-accent-2)]">
+              className="group inline-flex min-w-[192px] items-center justify-center gap-2 rounded-2xl border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-accent-2)]">
               <Plus className="h-4 w-4 group-hover:animate-[plusPulse_0.75s_ease-in-out_infinite]" /> Nuovo personaggio
             </button>
           </div>
         )}
 
         {activeTab === 'npcs' && (
-          <button type="button" onClick={() => setShowNpcRulesetPicker(true)}
-            className="group inline-flex items-center gap-2 rounded-2xl border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-accent-2)]">
-            <Plus className="h-4 w-4 group-hover:animate-[plusPulse_0.75s_ease-in-out_infinite]" /> Nuovo PNG
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setShowNpcRulesetPicker(true)}
+              className="group inline-flex min-w-[192px] items-center justify-center gap-2 rounded-2xl border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-accent-2)]">
+              <Plus className="h-4 w-4 group-hover:animate-[plusPulse_0.75s_ease-in-out_infinite]" /> Nuovo PNG
+            </button>
+          </div>
         )}
 
         {activeTab === 'monsters' && (
-          <button type="button" onClick={() => setShowMonsterRulesetPicker(true)}
-            className="group inline-flex items-center gap-2 rounded-2xl border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-accent-2)]">
-            <Plus className="h-4 w-4 group-hover:animate-[plusPulse_0.75s_ease-in-out_infinite]" /> Nuovo Mostro
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setShowMonsterRulesetPicker(true)}
+              className="group inline-flex min-w-[192px] items-center justify-center gap-2 rounded-2xl border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-accent-2)]">
+              <Plus className="h-4 w-4 group-hover:animate-[plusPulse_0.75s_ease-in-out_infinite]" /> Nuovo Mostro
+            </button>
+          </div>
         )}
       </div>
 
@@ -1571,154 +1533,54 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
             search={charSearch}
             onSearchChange={setCharSearch}
             searchPlaceholder="Cerca personaggi..."
-            sort={charSort}
-            onSortChange={setCharSort}
-            viewMode={charViewMode}
-            onViewModeChange={setCharViewMode}
-            filtersOpen={charFiltersOpen}
-            onToggleFilters={() => setCharFiltersOpen(v => !v)}
-            filtersPanel={
-              <div className="grid gap-3 lg:grid-cols-4">
-                <div className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3">
-                  <div className="text-sm font-semibold text-[var(--dash-text-strong)]">Campagna</div>
-                  <select
-                    value={charCampaignFilter}
-                    onChange={e => setCharCampaignFilter(e.target.value)}
-                    className="mt-2 w-full rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)]"
-                  >
-                    <option value="">Tutte le campagne</option>
-                    {allCampaignOptions.map(c => (
-                      <option key={c.id} value={c.id}>{c.name} {c.suffix}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3">
-                  <div className="text-sm font-semibold text-[var(--dash-text-strong)]">Set di regole</div>
-                  <select
-                    value={charRulesetFilter}
-                    onChange={e => setCharRulesetFilter(e.target.value)}
-                    className="mt-2 w-full rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)]"
-                  >
-                    <option value="">Tutti i set di regole</option>
-                    {VISIBLE_RULESETS.map(rs => (
-                      <option key={rs.id} value={rs.id}>{rs.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-3 lg:col-span-2">
-                  <div className="text-sm font-semibold text-[var(--dash-text-strong)]">Parole chiave</div>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {['Boss', 'Occulti', 'Umanoidi'].map(label => (
-                      <button
-                        key={label}
-                        type="button"
-                        className="group relative rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-3 py-2 text-xs text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)]"
-                      >
-                        {label}
-                        <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-xl border border-[var(--dash-accent)] bg-[var(--dash-panel)] px-3 py-1.5 text-xs text-[var(--dash-text-strong)] shadow-xl group-hover:block">
-                          In arrivo: richiede l'assegnazione tag ai personaggi
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-2 text-xs text-[var(--dash-muted)]">
-                    Questi filtri diventeranno operativi quando aggiungeremo l'assegnazione tag alla scheda personaggio.
-                  </p>
-                </div>
-              </div>
-            }
-          >
-            <button type="button" onClick={() => setCharFilter('all')} className={pillClass(charFilter === 'all')}>
-              <Sparkles className="h-3 w-3" />
-              Tutti <span className="opacity-70">({characters.length})</span>
-            </button>
-            <button type="button" onClick={() => setCharFilter('assigned')} className={pillClass(charFilter === 'assigned')}>
-              <Sparkles className="h-3 w-3" />
-              In campagna <span className="opacity-70">({assignedCharacters.length})</span>
-            </button>
-            <button type="button" onClick={() => setCharFilter('unassigned')} className={pillClass(charFilter === 'unassigned')}>
-              <Sparkles className="h-3 w-3" />
-              Non in campagna <span className="opacity-70">({unassignedCharacters.length})</span>
-            </button>
-            <button type="button" onClick={() => setCharFilter('available')} className={pillClass(charFilter === 'available')}>
-              <Sparkles className="h-3 w-3" />
-              I miei precompilati <span className="opacity-70">({availableForPlayersCharacters.length})</span>
-            </button>
-          </EntityFilterToolbar>
-
-          <div className={GRID_CONTAINER_CLASS}>
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">
-              <Users className="h-4 w-4" /> {charSectionLabel}
-            </h2>
-          </div>
+             sort={charSort}
+             onSortChange={setCharSort}
+             viewMode={charViewMode}
+             onViewModeChange={setCharViewMode}
+             viewPlacement="after-sort"
+           />
 
           {isLoading && !hasLoadedCharactersOnce ? (
             <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[var(--dash-muted)]" /></div>
           ) : filteredCharacters.length === 0 ? (
             <div className={`${GRID_CONTAINER_CLASS} rounded-2xl border border-dashed border-[var(--dash-border-soft)] bg-[var(--dash-surface)]/60 px-6 py-12 text-center`}>
               <p className="text-sm text-[var(--dash-muted)]">
-                {characters.length === 0
-                  ? 'Non hai ancora creato nessun personaggio.'
-                  : charSearch.trim()
-                    ? `Nessun personaggio trovato per "${charSearch.trim()}".`
-                    : charFilter === 'assigned'
-                      ? 'Nessun personaggio in campagna con questo filtro.'
-                      : charFilter === 'unassigned'
-                        ? 'Nessun personaggio scollegato da una campagna.'
-                        : charFilter === 'available'
-                          ? 'Nessun personaggio marcato come disponibile per i giocatori.'
-                          : 'Nessun personaggio trovato.'}
+                 {characters.length === 0
+                   ? 'Non hai ancora creato nessun personaggio.'
+                   : charSearch.trim()
+                     ? `Nessun personaggio trovato per "${charSearch.trim()}".`
+                     : 'Nessun personaggio trovato.'}
               </p>
             </div>
-          ) : charViewMode === 'list' ? (
-            <div className={LIST_CONTAINER_CLASS}>
-              <div className="space-y-2">
-                {pagedCharacters.map(char => renderCharacterCard(char, 'list'))}
-              </div>
-            </div>
           ) : (
-            <div className={GRID_CONTAINER_CLASS}>
-              <div className={GRID_CLASS}>
-                {pagedCharacters.map(char => renderCharacterCard(char))}
-              </div>
-            </div>
+            <CatalogSections key="characters" items={filteredCharacters.map(char=>({
+              key:char.id,campaignId:char.campaignId,ruleset:char.ruleset,value:char,
+            }))} campaigns={[...campaigns,...joinedCampaigns]} viewMode={charViewMode}
+              polaroid={!!polaroidFrameUrl} label="personaggi" labelSingular="personaggio"
+               isPremade={char=>!!char.availableForPlayers&&!!char.campaignId&&
+                 campaigns.some(campaign=>campaign.id===char.campaignId)&&
+                 (char.originalOwnerProfileId==null||char.originalOwnerProfileId===char.ownerProfileId)}
+               isOwn={char=>char.ownerProfileId===user?.id&&!char._arubaCatalogCustodian}
+              renderCard={(char,variant)=>renderCharacterCard(char,variant)}/>
           )}
 
           {availableCharacters.length > 0 && (
             <div className={GRID_CONTAINER_CLASS}>
               <h2 className="mb-2 flex items-center gap-2 border-t border-[var(--dash-border-soft)] pt-4 text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">
-                <UserPlus className="h-4 w-4" /> PG disponibili da richiedere
+                <UserCog className="h-4 w-4" /> Precompilati da richiedere
               </h2>
-              <div className={GRID_CLASS}>
+               <div className={polaroidFrameUrl ? POLAROID_GRID_CLASS : GRID_CLASS}>
                 {availableCharacters.map(char => renderAvailableCharacterCard(char))}
               </div>
             </div>
           )}
 
-          {showCharacterGrid && (
-            <div className={GRID_CONTAINER_CLASS}>
-              <EntityPagination
-                page={charSafePage}
-                onPageChange={setCharPage}
-                pageSize={charPageSize}
-                onPageSizeChange={setCharPageSize}
-                totalPages={charTotalPages}
-                startIndex={charStartIndex}
-                endIndex={charEndIndex}
-                totalItems={filteredCharacters.length}
-                itemLabelPlural="personaggi"
-              />
-            </div>
-          )}
         </div>
       )}
 
       {activeTab === 'npcs' && renderEntityTab({
-        entries: npcEntries,
-        filter: npcFilter,
-        setFilter: setNpcFilter,
+         entries: npcEntries,
+         campaignItems: campaignNpcs,
         sort: npcSort,
         setSort: setNpcSort,
         search: npcSearch,
@@ -1726,26 +1588,12 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         viewMode: npcViewMode,
         setViewMode: setNpcViewMode,
         isLoading: isLoadingNpcs,
-        labelSingular: 'PNG',
-        labelPluralLower: 'PNG',
-        campaignFilter: npcCampaignFilter,
-        setCampaignFilter: setNpcCampaignFilter,
-        chapterFilter: npcChapterFilter,
-        setChapterFilter: setNpcChapterFilter,
-        rulesetFilter: npcRulesetFilter,
-        setRulesetFilter: setNpcRulesetFilter,
-        filtersOpen: npcFiltersOpen,
-        setFiltersOpen: setNpcFiltersOpen,
-        page: npcPage,
-        setPage: setNpcPage,
-        pageSize: npcPageSize,
-        setPageSize: setNpcPageSize,
+         labelSingular: 'PNG',
+         labelPluralLower: 'PNG',
       })}
 
       {activeTab === 'monsters' && renderEntityTab({
-        entries: monsterEntries,
-        filter: monsterFilter,
-        setFilter: setMonsterFilter,
+         entries: monsterEntries,
         sort: monsterSort,
         setSort: setMonsterSort,
         search: monsterSearch,
@@ -1753,20 +1601,8 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         viewMode: monsterViewMode,
         setViewMode: setMonsterViewMode,
         isLoading: isLoadingMonsters,
-        labelSingular: 'mostro',
-        labelPluralLower: 'mostri',
-        campaignFilter: monsterCampaignFilter,
-        setCampaignFilter: setMonsterCampaignFilter,
-        chapterFilter: monsterChapterFilter,
-        setChapterFilter: setMonsterChapterFilter,
-        rulesetFilter: monsterRulesetFilter,
-        setRulesetFilter: setMonsterRulesetFilter,
-        filtersOpen: monsterFiltersOpen,
-        setFiltersOpen: setMonsterFiltersOpen,
-        page: monsterPage,
-        setPage: setMonsterPage,
-        pageSize: monsterPageSize,
-        setPageSize: setMonsterPageSize,
+         labelSingular: 'mostro',
+         labelPluralLower: 'mostri',
       })}
 
       {showCharacterRulesetPicker && (
@@ -1890,7 +1726,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
                 type="button"
                 onClick={handleConfirmCopyEntity}
                 disabled={!copyTargetId || isCopying}
-                style={{ backgroundColor: menuColors.border, color: '#f4efe8', opacity: !copyTargetId || isCopying ? 0.5 : 1 }}
+                 style={{ backgroundColor: menuColors.border, color: 'var(--dash-text-strong)', opacity: !copyTargetId || isCopying ? 0.5 : 1 }}
                 className="rounded-lg px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-80"
               >
                 {isCopying ? 'Copia in corso...' : 'Conferma'}
@@ -1937,6 +1773,26 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
         />
       )}
 
+      {reclaimConfirmChar && (
+        <ConfirmDialog
+          title={`Riprendere ${reclaimConfirmChar.name}?`}
+          message={`Il giocatore perderà il controllo dell'originale. Iscrizione alla campagna, altri PG e copie personali resteranno invariati.${reclaimError ? ` Errore: ${reclaimError}` : ''}`}
+          confirmLabel="Riprendi personaggio"
+          danger={false}
+          onCancel={() => { if (!reclaimPending.current) setReclaimConfirmChar(null); }}
+          onConfirm={async () => {
+            if (reclaimPending.current || !onReclaimCharacter) return;
+            reclaimPending.current = true;
+            try {
+              await onReclaimCharacter(reclaimConfirmChar.id);
+              setReclaimConfirmChar(null);
+              await load();
+            } catch (error) {
+              setReclaimError(error instanceof Error ? error.message : String(error));
+            } finally { reclaimPending.current = false; }
+          }}
+        />
+      )}
       {releaseConfirmChar && (
         <ConfirmDialog
           title="Rilasciare questo personaggio?"
@@ -2033,6 +1889,11 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
                 </button>
               </div>
             )}
+            {detailContext.entityType === 'character' && (detailData as OwnedCharacter)._arubaCatalogCustodian && (
+              <p role="status" className="px-4 py-2 text-sm">
+                Richiesto da {(detailData as OwnedCharacter).requestedByName ?? 'giocatore'} · Originale di tua proprietà
+              </p>
+            )}
             <EntityDetailView
               entityType={detailContext.entityType}
               entity={detailData}
@@ -2042,7 +1903,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail }:
                 else if (detailContext.entityType === 'monster') handleMonsterDetailUpdate(updated);
                 else persistEntity(detailContext.entityType, updated);
               }}
-              canEdit
+              canEdit={!(detailData as OwnedCharacter)._arubaCatalogCustodian}
               campaignId={detailData.campaignId ?? null}
               accessToken={session?.access_token}
               isHSC={isHSC}

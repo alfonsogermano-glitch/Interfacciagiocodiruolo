@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from '@phosphor-icons/react';
 
 // Estratto da SessionCharactersPanel.tsx (Personaggi/PNG/Mostri) - riusato
 // identico da SessionNotesPanel.tsx (Note della Campagna/Note del GM), stessa

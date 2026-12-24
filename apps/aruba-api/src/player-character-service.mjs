@@ -22,7 +22,7 @@ export function createPlayerCharacterService({pool}){
     coverImageUrl:assetUrl(r.id,r.cover_asset_id),
    }))};
   },
-  async list(playerId,campaignId){
+   async list(playerId,campaignId){
    if(typeof playerId!=='string'||!UUID.test(playerId)||
       typeof campaignId!=='string'||!UUID.test(campaignId))
     throw new CampaignRejected('Campagna non valida',400);
@@ -31,7 +31,31 @@ export function createPlayerCharacterService({pool}){
    const {rows}=await pool.query(
     'SELECT * FROM hollowgate_vtt.list_assigned_player_character_sheets($1,$2)',
     [playerId,campaignId]);
-   return {characters:rows.map(map)};
-  },
- };
+    return {characters:rows.map(map)};
+   },
+   async listMemberSheets(playerId,campaignId){
+    if(!UUID.test(playerId??'')||!UUID.test(campaignId??''))
+     throw new CampaignRejected('Campagna non valida',400);
+    const [characters,npcs,monsters]=await Promise.all([
+     // Unassigned campaign-native PGs remain claimable, but are not party sheets.
+     pool.query('SELECT * FROM hollowgate_vtt.list_assigned_member_player_character_sheets($1,$2)',[playerId,campaignId]),
+     pool.query('SELECT * FROM hollowgate_vtt.list_member_visible_narrative_sheets($1,$2,$3)',[playerId,campaignId,'npcs']),
+     pool.query('SELECT * FROM hollowgate_vtt.list_member_visible_narrative_sheets($1,$2,$3)',[playerId,campaignId,'monsters']),
+    ]);
+    if(characters.rows.length>1000||npcs.rows.length>1000||monsters.rows.length>1000)
+     throw new Error('Too many campaign sheets');
+    return {characters:characters.rows.map(map),
+     npcs:npcs.rows.map(row=>({id:row.id,campaignId:row.campaign_id,...row.payload})),
+     monsters:monsters.rows.map(row=>({id:row.id,campaignId:row.campaign_id,...row.payload}))};
+   },
+   async readClaimed(playerId,campaignId,characterId){
+    if(!UUID.test(playerId??'')||!UUID.test(campaignId??'')||!UUID.test(characterId??''))
+     throw new CampaignRejected('Identificatore non valido',400);
+    const {rows}=await pool.query(
+     'SELECT * FROM hollowgate_vtt.read_claimed_player_character_sheet($1,$2,$3)',
+     [playerId,campaignId,characterId]);
+    if(!rows[0])throw new CampaignRejected('Scheda non disponibile',404);
+    return {character:map(rows[0])};
+   },
+  };
 }

@@ -1,7 +1,7 @@
 import { Node, Extension, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, type NodeViewProps } from '@tiptap/react';
 import { Selection, NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { ChevronRight } from 'lucide-react';
+import { CaretRightIcon as ChevronRight } from '@phosphor-icons/react';
 import { canInsertNoteContainer } from './noteContainerPolicy';
 import { BlockRow, reassertCollapseSelectionAfterRender } from './tiptapBlockRow';
 import { NoteCaretNavigation } from './noteCaretNavigation';

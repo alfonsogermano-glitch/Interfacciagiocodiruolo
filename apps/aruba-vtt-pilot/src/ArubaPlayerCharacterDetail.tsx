@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ArrowLeft} from 'lucide-react';
+import {ArrowLeftIcon as ArrowLeft} from '@phosphor-icons/react';
 import {EntityDetailView} from '../../../src/app/components/session/shared/EntityDetailView';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {EntityDetailRail,type EntityDetailRailSection} from '../../../src/app/components/session/shared/EntityDetailRail';

@@ -1,5 +1,39 @@
 # Original menus and right-column Sheets parity
 
+## Note refinement candidate 15
+
+Author-specific visibility commands, no privacy lock, opaque themed popup,
+and atomic Restore All were applied by the user through systemd on 2026-11-26.
+Public index/all assets match release 15 and API readiness is healthy.
+See `NOTE-MENU-REFINEMENT-2026-11-26.md`. Authenticated user acceptance pending.
+
+## User acceptance defects, 2026-11-26
+
+Release 13 is live but user acceptance found real failures: PG menu unmounts
+during pending writes, restored private Notes have no GM privacy command,
+PNG/Monster menus are missing, and trash empty remains unsupported.
+Additionally, an unauthenticated public copy-PG route probe returns 404:
+the old fixture-only copy test did NOT establish a live backend service.
+Candidate 14 addresses these defects and adds guarded trash SQL/API;
+copy-PG is explicitly unavailable until an actual server capability exists.
+See `MENUS-14-2026-11-26.md`. After the user's SSH timeout, public index/assets
+were independently verified as release 14; the new trash route reaches its
+authentication gate and API readiness is healthy. Authenticated acceptance
+remains pending. Do not retry apply or discard the existing backup.
+
+## Latest corrective batch
+
+See `SHEETS-ACTIONS-2026-11-25.md` for release candidate
+`20261125-sheets-actions-13`: verified original custom-tab lifecycle across
+PG/PNG/Monster, save/retry/leave guards, persisted tab drag ordering and PG row
+copy dialog. 558 tests pass; focused Chromium fixtures pass. Applied by the user
+2026-11-26 at 11:56:03Z; public index/assets hashes and API readiness verified.
+Authenticated production UI acceptance is still pending.
+The older candidate notes below are historical, not the current acceptance
+state. In particular, the three Scheda/Immagine/Token icons remain ABSENT from
+the session's embedded right-column sheets, as requested; they belong only to
+the separate Personaggi detail context.
+
 User requests complete old-site functional parity without manually listing
 individual features. The original source is the acceptance reference. This is
 not complete yet; avoid describing the current incremental candidate as 100%.

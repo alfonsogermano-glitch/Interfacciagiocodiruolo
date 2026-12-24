@@ -15,6 +15,7 @@ export function createCampaignRosterService({pool}){
    return {members:rows.map(r=>({
     userId:r.user_id,displayName:r.display_name,role:r.member_role,
     joinedAt:r.joined_at,
+    ...(typeof r.avatar_url==='string'&&r.avatar_url?{avatarUrl:'/vtt/user-avatar/'+r.user_id+'/content'}:{}),
    }))};
   }
  };

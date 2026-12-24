@@ -10,6 +10,7 @@ async function serve(enabled,callback){
   list:async(...args)=>{calls.push(['list',...args]);return {items:[]};},
   save:async(...args)=>{calls.push(['save',...args]);return {item:args[3]};},
   remove:async(...args)=>{calls.push(['remove',...args]);return {deleted:true};},
+  setVisibility:async(...args)=>{calls.push(['visibility',...args]);return {id:args[3],visibleToPlayers:args[4].visibleToPlayers};},
  }:null;
  const baseService={list:async()=>({}),save:async()=>({}),remove:async()=>({})};
  const handler=createAuthHttpHandler({origin,login:async()=>{},revokeSession:async()=>{},getSessionUser:async value=>value===token?{id:owner}:null,
@@ -30,4 +31,17 @@ test('narrative routes are cookie-derived, same-origin and kind-scoped',async()=
 });
 test('narrative routes stay unavailable without explicit feature service',async()=>{
  await serve(false,async base=>assert.equal((await fetch(base+`/vtt/campaigns/${campaign}/narrative/npcs`,{headers:{cookie:'__Host-hg_session='+token}})).status,404));
+});
+test('narrow narrative visibility mutation requires cookie, Origin and exact route',async()=>{
+ await serve(true,async(base,calls)=>{
+  const url=base+`/vtt/campaigns/${campaign}/narrative/npcs/${item}/visibility`;
+  const cookie={cookie:'__Host-hg_session='+token};
+  const input={method:'PATCH',headers:{...cookie,origin,'content-type':'application/json'},body:'{"visibleToPlayers":true}'};
+  assert.equal((await fetch(url,{...input,headers:{origin,'content-type':'application/json'}})).status,401);
+  assert.equal((await fetch(url,{...input,headers:{...cookie,'content-type':'application/json'}})).status,403);
+  assert.equal((await fetch(url,{headers:cookie})).status,405);
+  assert.equal((await fetch(url+'?ownerId=forged',input)).status,400);
+  assert.equal((await fetch(url,input)).status,200);
+  assert.deepEqual(calls,[['visibility',owner,campaign,'npcs',item,{visibleToPlayers:true}]]);
+ });
 });

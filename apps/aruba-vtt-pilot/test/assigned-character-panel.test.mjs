@@ -46,7 +46,9 @@ test('player read capability is constrained to server-enabled assignments',()=>{
 test('player-facing original sheet edits only the independently verified claim',()=>{
  const source=readFileSync(new URL('../src/ArubaAssignedCharacterPanel.tsx',import.meta.url),'utf8');
  assert.match(source,/EntityDetailView entityType="character"/);
- assert.match(source,/canEdit=\{claimsEnabled&&claimedCharacterId===selected\.id&&!releasing\}/);
+   assert.match(source,/canEdit=\{editable&&\(selected\.canEditPersonal\|\|claimsEnabled&&claimedCharacterIds\.has\(selected\.id\)\)&&!releasing\}/);
+  assert.match(source,/personal\?await personalCampaignSheet\(fetch,campaignId,id,undefined\)/);
+  assert.match(source,/readClaimedPlayerSheet\(fetch,campaignId,id\)/);
  assert.match(source,/saveClaimedCharacterSheet/);
  assert.doesNotMatch(source,/saveFullCharacterSheet|archiveOwnedCharacter|setCharacterAssignment/);
 });
@@ -54,11 +56,13 @@ test('player-facing original sheet edits only the independently verified claim',
 test('detail access is rechecked on open and on focus; stale GM permissions never reused',()=>{
  const source=readFileSync(new URL('../src/ArubaAssignedCharacterPanel.tsx',import.meta.url),'utf8');
  assert.match(source,/async function openAssigned\(id:string\)/);
- assert.match(source,/Promise\.all\(\[listAssignedPlayerCharacters\(fetch,campaignId\),claimsEnabled\?getCurrentCharacterClaim/);
+   assert.match(source,/Promise\.all\(\[listMemberPlayerSheets\(fetch,campaignId\),claimsEnabled\?listPlayerCharacterClaims/);
  assert.match(source,/window.addEventListener\('focus',focus\)/);
  assert.match(source,/document.addEventListener\('visibilitychange',visible\)/);
  assert.match(source,/setOpenId\(null\)/);
- assert.doesNotMatch(source,/setInterval|localStorage|sessionStorage/);
+  assert.doesNotMatch(source,/setInterval|sessionStorage/);
+  assert.match(source,/writeSheetGroups\(window\.localStorage,groupKey,groups\)/);
+  assert.match(source,/const fresh=sheets\.characters/);
 });
 
 test('player visual asset list accepts only same-campaign bounded metadata',async()=>{
@@ -125,7 +129,7 @@ test('assigned player loads authorized portrait separately and strips inherited 
  assert.match(source,/portraitImageUrl:portrait\?\?undefined/);
  assert.match(source,/portraitSourceImageUrl:undefined,portraitCropArea:null/);
  assert.match(source,/resolveAuthorizedPlayerMedia\(selected\.sheetData,campaignId,visualAssets\)/);
- assert.match(source,/coverImageUrl:media\?\.coverImageUrl/);
+ assert.match(source,/coverImageUrl:selected\.personalCoverUrl\?\?media\?\.coverImageUrl/);
  assert.match(source,/setPortrait\(null\)/);
  assert.doesNotMatch(source,/saveCharacterPortrait|uploadCropped|PUT|supabase\.storage/);
 });

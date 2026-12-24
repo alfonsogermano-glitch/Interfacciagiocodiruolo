@@ -2,67 +2,48 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-const editor=readFileSync(new URL('../src/ArubaChapterSceneEditor.tsx',import.meta.url),'utf8');
-const original=readFileSync(new URL('../../../src/app/components/gm/ChapterScenesEditor.tsx',import.meta.url),'utf8');
+const manager=readFileSync(new URL('../src/ArubaOriginalChapterManager.tsx',import.meta.url),'utf8');
+const scenesEditor=readFileSync(new URL('../src/ArubaOriginalChapterScenesEditor.tsx',import.meta.url),'utf8');
+const adapter=readFileSync(new URL('../src/ArubaChapterEntities.ts',import.meta.url),'utf8');
+const originalManager=readFileSync(new URL('../../../src/app/components/gm/ChapterManager.tsx',import.meta.url),'utf8');
+const originalScenes=readFileSync(new URL('../../../src/app/components/gm/ChapterScenesEditor.tsx',import.meta.url),'utf8');
 const pilot=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
 
-test('renders the original Chapter map overview semantics for Scene regions',()=>{
- for(const contract of ['viewBox="0 0 100 100"','preserveAspectRatio="none"','<rect','<polygon','fillOpacity','vectorEffect="non-scaling-stroke"']){
-  assert.ok(original.includes(contract),`original contract missing ${contract}`);
-  assert.ok(editor.includes(contract),`Aruba contract missing ${contract}`);
+test('reuses the original ChapterScenesEditor UI and map overview semantics',()=>{
+ for(const contract of ['data-chapter-scenes-editor','viewBox="0 0 100 100"','preserveAspectRatio="none"','<rect','<polygon','fillOpacity','vectorEffect="non-scaling-stroke"']){
+  assert.ok(originalScenes.includes(contract),`original contract missing ${contract}`);
+  assert.ok(scenesEditor.includes(contract),`Aruba scenes editor missing ${contract}`);
  }
- assert.match(editor,/chapter\.mapMetadata\.previewUrl\?\?chapter\.mapUrl/);
- assert.match(editor,/grid\.gridVisible/);
+ assert.match(scenesEditor,/chapter\.mapMetadata\.previewUrl \?\? chapter\.mapUrl/);
+ assert.match(scenesEditor,/grid\.gridVisible/);
 });
 
-test('limits Scene branches to the selected Chapter exactly like the original editor',()=>{
- assert.match(original,/chapterScenes\.filter\(scene => scene\.id !== draft\.id\)/);
- assert.match(editor,/scenes\.filter\(s=>s\.id!==draftScene\.id\)/);
- assert.doesNotMatch(editor,/\(graph\?\.scenes\?\?\[\]\)\.filter\(s=>s\.id!==draftScene\.id\)/);
-});
-
-test('keeps the original Chapter and Scene panel order while unsupported content stays gated',()=>{
- for(const label of ['Panoramica','Mappa','Contenuti','Scene','Diramazioni'])assert.ok(editor.includes(`'${label}'`));
- for(const label of ['Dettagli','Mappa','Contenuti','Diramazioni'])assert.ok(editor.includes(`'${label}'`));
- assert.match(editor,/\['content','Contenuti',Boxes,!contentEnabled\]/);
- assert.match(editor,/ArubaNarrativeScopeContent/);
- assert.match(editor,/role="tablist" aria-label="Sezioni capitolo"/);
- assert.match(editor,/role="tablist" aria-label="Sezioni scena"/);
-});
-
-test('matches original explicit view edit save cancel lifecycle for Chapters and Scenes',()=>{
- for(const label of ['Modifica Capitolo','Salva modifiche Capitolo','Annulla modifiche Capitolo','Modifica Scena','Salva modifiche Scena','Annulla modifiche Scena']){
-  assert.ok(editor.includes(`aria-label="${label}"`),`missing ${label}`);
+test('reuses the original ChapterManager panel order and editor labels',()=>{
+ for(const contract of ['Nuovo Capitolo','Tipo Capitolo','Capitolo attivo','Già attivo','Mappa generale','Scegli file dal PC','Immagini fino a 50 MB']){
+  assert.ok(originalManager.includes(contract),`original contract missing ${contract}`);
+  assert.ok(manager.includes(contract),`Aruba ChapterManager missing ${contract}`);
  }
- assert.match(editor,/disabled=\{!chapterEditing\}/);
- assert.match(editor,/disabled=\{!sceneEditing\}/);
- assert.match(editor,/setChapterEditing\(false\)/);
- assert.match(editor,/setSceneEditing\(false\)/);
- assert.match(editor,/disabled=\{busy\|\|!chapterDirty/);
- assert.match(editor,/disabled=\{busy\|\|!sceneDirty/);
- assert.match(editor,/changeChapterPanel\(id\)/);
- assert.match(editor,/changeScenePanel\(id\)/);
+ for(const label of ['Panoramica','Mappa','Contenuti','Scene','Diramazioni'])assert.ok(manager.includes(`'${label}'`));
+ for(const label of ['Dettagli','Mappa','Contenuti','Diramazioni'])assert.ok(scenesEditor.includes(`'${label}'`));
+ assert.doesNotMatch(manager,/services\/supabase|persistenceOwner|uploadContentAsset/);
+ assert.doesNotMatch(scenesEditor,/services\/supabase|from '\.\/useEntityTabs'/);
 });
 
-test('accepts real HTTPS map URLs and rejects legacy or insecure transports',()=>{
- const line=editor.split('\n').find(item=>item.includes('const validMediaUrl='));
- assert.ok(line,'validMediaUrl contract missing');
- const expression=line.slice(line.indexOf('=>')+2).replace(/;\s*$/,'');
- const validMediaUrl=new Function('url',`return (${expression})`);
- assert.equal(validMediaUrl('https://aruba-test.invalid/test-map.png'),true);
- assert.equal(validMediaUrl('https://cdn.example.invalid/maps/atrio.webp'),true);
- assert.equal(validMediaUrl('http://aruba-test.invalid/test-map.png'),false);
- assert.equal(validMediaUrl('https://legacy.supabase.co/map.png'),false);
- assert.equal(validMediaUrl(''),true);
-});
-
-test('mounts the Chapter and Scene editor from the real pilot navigation',()=>{
- assert.match(pilot,/section==='chapters'&&activeCampaign&&\s*<ArubaChapterSceneEditor/);
- assert.match(pilot,/enabled=\{user\.chaptersEnabled&&user\.scenesEnabled\}/);
- const sectionType=pilot.match(/type Section=([^;]+);/)?.[1];
- assert.ok(sectionType,'Section type missing');
- for(const section of ['home','campaigns','characters','session','chapters','preparation','sheets',
-  'npcs','monsters','clues','equipment','map','situations','phases','combat','assets']){
-  assert.ok(sectionType.split('|').includes(`'${section}'`),`Missing existing section: ${section}`);
+test('routes every Chapter and Scene write through the authenticated Aruba adapter',()=>{
+ for(const contract of ['listArubaChapters','listArubaScenes','saveArubaChapter','saveArubaScene','deleteArubaChapter','deleteArubaScene','reorderScenes']){
+  assert.ok(adapter.includes(contract),`adapter missing ${contract}`);
  }
+ assert.doesNotMatch(adapter,/supabase|localStorage/i);
+ assert.match(manager,/import \{[\s\S]*?loadChapters,[\s\S]*?saveChapter as saveChapterToSupabase,[\s\S]*?deleteChapter as deleteChapterFromSupabase[\s\S]*?\} from '\.\/ArubaChapterEntities'/);
+});
+
+test('map upload uses the private Aruba chapter-map endpoint',()=>{
+ assert.match(manager,/uploadArubaChapterMap\(fetch\.bind\(window\), campaignId, chapterDraft\.id, blob, file\.name\)/);
+ assert.match(manager,/createChapterMapWebp/);
+ assert.match(manager,/Mappa caricata e salvata nel Capitolo\./);
+});
+
+test('mounts the original ChapterManager from the real pilot navigation',()=>{
+ assert.match(pilot,/import \{ChapterManager\} from '\.\/ArubaOriginalChapterManager'/);
+ assert.match(pilot,/section==='chapters'&&activeCampaign&&activeCampaignOwned&&user\.chaptersEnabled&&user\.scenesEnabled&&\s*<div className="aruba-chapters-page px-6 py-6"><ChapterManager key=\{activeCampaign\.id\} campaignId=\{activeCampaign\.id\}\/><\/div>/);
 });

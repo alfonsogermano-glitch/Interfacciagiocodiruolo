@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Swords, Heart, Shield } from 'lucide-react';
+import { SwordIcon as Swords, HeartIcon as Heart, ShieldIcon as Shield } from '@phosphor-icons/react';
 import { generateUUID } from '../../../lib/uuid';
 import { useCampaignDocument } from '../shared/useCampaignDocument';
 import { useCampaign } from '../../campaigns/CampaignContext';

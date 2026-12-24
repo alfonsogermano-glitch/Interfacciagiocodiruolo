@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs';
 import {maskArubaTrashRow,maskArubaSessionNotesTrashHeader,maskArubaTrashItemPreview} from './src/ArubaSafeNotesTransforms.mjs';
 import {localLandingPlugin} from './local-landing-plugin.mjs';
 import {acknowledgeOriginalCatalogCreation} from './src/ArubaCatalogTransforms.mjs';
+import {originalNoteStyles} from './original-note-styles.mjs';
 // Rollup module IDs use forward slashes. Returning Windows backslash paths
 // from resolveId creates duplicate React context modules with separate state.
 const resolve=(...parts)=>resolvePath(...parts).replaceAll('\\','/');
@@ -14,6 +15,9 @@ const root=dirname(fileURLToPath(import.meta.url));
 // Ship the migrated Notes panel; backend capabilities and ownership still
 // gate access. An explicit 0 keeps an emergency build-time opt-out.
 const campaignNotesEnabled=process.env.HG_CAMPAIGN_NOTES_CONTRACT!=='0';
+// Personal archive is compiled by default; live server capabilities still
+// gate its transports. Emergency opt-out is explicit, never an omitted flag.
+const personalCatalogEnabled=process.env.HG_CATALOG_CONTRACT!=='0';
 const localHttps=process.env.HG_LOCAL_HTTPS==='1'?{
   key:readFileSync(resolve(root,'../../certs/local/localhost-key.pem')),
   cert:readFileSync(resolve(root,'../../certs/local/localhost-cert.pem')),
@@ -50,11 +54,20 @@ export default defineConfig({
   publicDir:resolve(root,'../../public'),
   // Keep the ORIGINAL 8-step HSC wizard source unmodified; only replace its
   // Supabase-dependent image picker until Aruba image storage is available.
-  plugins:[...(process.env.HG_LOCAL_FULL==='1'?[localLandingPlugin({root})]:[]),{
+  plugins:[{
+    name:'aruba-original-note-styles',
+    resolveId(id){if(id==='aruba-original-note-theme.css')return '\0aruba-original-note-theme.css';},
+    load(id){
+      if(id!=='\0aruba-original-note-theme.css')return;
+      const file=resolve(root,'../../src/styles/theme.css');
+      this.addWatchFile(file);
+      return originalNoteStyles(readFileSync(file,'utf8'));
+    },
+  },...(process.env.HG_LOCAL_FULL==='1'?[localLandingPlugin({root})]:[]),{
     name:'aruba-original-game-map-isolation',
     enforce:'pre',
     generateBundle(_options,bundle){
-      if(process.env.HG_CATALOG_CONTRACT!=='1')return;
+      if(!personalCatalogEnabled)return;
       for(const chunk of Object.values(bundle)){
        if(chunk.type!=='chunk')continue;
        for(const id of Object.keys(chunk.modules)){
@@ -64,8 +77,10 @@ export default defineConfig({
       }
     },
      resolveId(id,importer){
+      // Original TopBar is mounted by the Aruba pilot: shared icon imports
+      if(id==="@phosphor-icons/react")return resolve(import.meta.dirname,"node_modules/@phosphor-icons/react/dist/index.es.js");
       if(id==='aruba-original-catalog-entry')return resolve(root,
-        process.env.HG_CATALOG_CONTRACT==='1'?'src/ArubaOriginalCatalog.tsx':'src/ArubaCatalogUnavailable.tsx');
+        personalCatalogEnabled?'src/ArubaOriginalCatalog.tsx':'src/ArubaCatalogUnavailable.tsx');
       if(importer?.endsWith('/src/hooks/useJoinByCodeFlow.ts')){
         if(id==='../app/auth/AuthContext')return originalTopbarAdapter;
         if(id==='../app/campaigns/CampaignContext')return resolve(root,'src/ArubaOriginalCatalog.tsx');
@@ -81,9 +96,12 @@ export default defineConfig({
        if(importer?.includes('/src/app/components/session/dice/')){
          if(id==='../../../auth/AuthContext'||id==='../../../campaigns/CampaignContext'||id==='./DiceSessionContext'||id==='./Dice3DOverlay')
            return resolve(root,'src/ArubaDiceTools.tsx');
+         if(id==='../../../../services/realtime/diceRealtime')return resolve(root,'src/ArubaDiceRealtimeGuard.ts');
          if(id==='../../../../services/supabase/diceFormulasService')return resolve(root,'src/ArubaDiceFormulasService.ts');
          if(id==='../../../../services/supabase/diceFormulaFoldersService'||id==='../../../../services/supabase/diceCustomDiceService')
-           return resolve(root,'src/ArubaNoteRuntime.tsx');
+            return resolve(root,'src/ArubaDiceLibraryAdapter.ts');
+         if(id==='../../../../services/supabase/diceFaceAssetService')
+            return resolve(root,'src/ArubaDiceFaceAssetAdapter.ts');
        }
        // Specific Notes contexts must win over the generic original-shell
        // aliases below, or opening Notes throws "Campaign scope mancante".
@@ -93,11 +111,18 @@ export default defineConfig({
        }
        if(campaignNotesEnabled&&importer?.endsWith('/src/app/components/session/shared/NoteListRow.tsx')&&id==='../../../auth/AuthContext')
          return resolve(root,'src/ArubaCampaignNotesContext.tsx');
+       // Verified dice contexts MUST precede the generic null Notes contexts.
+       if(importer?.endsWith('/NoteModifierMenu.tsx')||importer?.endsWith('/ArchivioView.tsx')){
+         if(id==='../../../auth/AuthContext'||id==='../../../campaigns/CampaignContext')
+           return resolve(root,'src/ArubaDiceScope.tsx');
+         if(id==='../../../../services/supabase/diceCustomDiceService'||id==='../../../../services/supabase/diceFormulaFoldersService')
+           return resolve(root,'src/ArubaDiceLibraryAdapter.ts');
+       }
        if(importer?.includes('/src/app/components/session/shared/')&&
           (id==='../../../campaigns/CampaignContext'||id==='../../../auth/AuthContext'))
          return resolve(root,'src/ArubaNoteRuntime.tsx');
        if((importer?.includes('/src/app/')||importer?.includes('/src/services/'))&&/(?:\.\.\/)+(?:app\/)?auth\/AuthContext$/.test(id))return resolve(root,'src/ArubaOriginalTopBarAdapter.tsx');
-      if(importer?.includes('/src/app/')&&/(?:\.\.\/)+campaigns\/CampaignContext$/.test(id))return resolve(root,'src/ArubaCampaignScopeContext.tsx');
+      if(importer?.includes('/src/app/')&&!importer.endsWith('/src/app/layout/TopBar.tsx')&&/(?:\.\.\/)+campaigns\/CampaignContext$/.test(id))return resolve(root,'src/ArubaCampaignScopeContext.tsx');
       if((importer?.endsWith('/src/app/components/gm/GameMap.tsx')||importer?.endsWith('/src/app/components/shared/useCampaignDocument.ts'))&&id==='../../campaigns/CampaignContext')return resolve(root,'src/ArubaCampaignScopeContext.tsx');
       if(importer?.endsWith('/src/app/components/session/shared/EntityImageExtras.tsx')&&Object.hasOwn(entityImageImports,id))return resolve(root,'src/'+entityImageImports[id]);
       if(importer?.endsWith('/src/app/components/shared/PortraitCropEditor.tsx')&&id==='../../../services/storage/visualAssetsStorage')return resolve(root,'src/ArubaVisualAssetsStorage.ts');
@@ -109,6 +134,10 @@ export default defineConfig({
         if(id==='../../../services/storage/persistenceMode')return resolve(root,'src/ArubaEncounterPersistenceMode.ts');
         if(id==='../../../lib/supabaseClient')return resolve(root,'src/ArubaEncounterNarrativeClient.ts');
         if(id==='../session/useActiveScene')return resolve(root,'src/ArubaEncounterActiveScene.ts');
+      }
+      if(importer?.endsWith('/src/services/campaign/sceneEncounter.ts')){
+        if(id==='../../lib/supabaseClient')return resolve(root,'src/ArubaEncounterNarrativeClient.ts');
+        if(id==='../storage/persistenceMode')return resolve(root,'src/ArubaEncounterPersistenceMode.ts');
       }
       if(importer?.includes('/src/app/components/session/')&&/(?:CampaignChatPanel|SessionChatPanel|PrivateChatPanel|ChatImageAttachment)\.tsx$/.test(importer)){
         if(id==='../../../services/realtime/campaignPresence')return resolve(root,'src/ArubaCampaignPresence.ts');
@@ -122,8 +151,6 @@ export default defineConfig({
         if(id==='../../../services/storage/contentAssets')return resolve(root,'src/ArubaChatContentAssets.ts');
         if(id==='./dice/DiceSessionContext')return resolve(root,'src/ArubaChatDiceSession.ts');
         if(id==='../../../../services/supabase/diceFormulasService')return resolve(root,'src/ArubaDiceFormulasService.ts');
-        if(id==='../../../../services/supabase/diceFormulaFoldersService')return resolve(root,'src/ArubaNoteRuntime.tsx');
-        if(id==='../../../../services/supabase/diceCustomDiceService')return resolve(root,'src/ArubaNoteRuntime.tsx');
       }
       if(importer?.endsWith('/src/app/components/session/SessionWorkspace.tsx')){
         if(id==='../../../services/supabase/entitiesService')return resolve(root,'src/ArubaSessionEntitiesService.ts');
@@ -162,16 +189,25 @@ export default defineConfig({
       if(id.endsWith('/src/app/layout/LeftSidebar.tsx')){
         if(!code.includes('src="/hollowgate-logo.png"'))throw Error('Original LeftSidebar logo contract changed');
         if(!code.includes('src="/icon-source-1024.png"'))throw Error('Original LeftSidebar campaign icon contract changed');
-        return code
-          .replace('src="/hollowgate-logo.png"','src="/vtt/hollowgate-logo.png"')
-          .replace('src="/icon-source-1024.png"','src="/vtt/icon-source-1024.png"');
       }
       if(id.endsWith('/src/app/components/shared/CampaignBannerDisplay.tsx')){
         if(!code.includes('src="/icon-source-1024.png"'))throw Error('Original CampaignBannerDisplay logo contract changed');
-        return code.replace('src="/icon-source-1024.png"','src="/vtt/icon-source-1024.png"');
       }
-      if(id.includes('/src/app/')&&code.includes('src="/icon-source-1024.png"'))
-        return code.replaceAll('src="/icon-source-1024.png"','src="/vtt/icon-source-1024.png"');
+      if(id.includes('/src/app/')){
+        let changed=false;
+        for(const [from,to] of [
+          ['src="/icon-source-1024.png"','src="/vtt/assets/icon-source-1024.png"'],
+          ['src="/hollowgate-logo.png"','src="/vtt/assets/hollowgate-logo.png"'],
+          ['src="/death-skull.svg"','src="/vtt/assets/death-skull.svg"'],
+        ]){
+          if(code.includes(from)){code=code.replaceAll(from,to);changed=true;}
+        }
+        if(code.includes('src="/condition-')){
+          code=code.replace(/src="\/(condition-[a-z0-9-]+\.(?:svg|png))"/g,'src="/vtt/assets/$1"');
+          changed=true;
+        }
+        if(changed)return code;
+      }
       return null;
     },
   },{
@@ -202,7 +238,8 @@ export default defineConfig({
       if(id==='aruba-original-session-notes-entry')
          return resolve(root,campaignNotesEnabled?
           'src/ArubaOriginalSessionNotesBoundary.tsx':
-          'src/ArubaOriginalNotesDisabled.tsx');
+           'src/ArubaOriginalNotesDisabled.tsx');
+      if(id==='aruba-campaign-trash-menu')return resolve(root,'src/ArubaCampaignTrashMenu.tsx');
       if(["class-variance-authority","clsx","tailwind-merge","react-popper","@popperjs/core","react-resizable-panels"].includes(id) && importer?.includes('/src/app/'))
         return this.resolve(id,resolve(root,'src/ArubaEntityDependencies.tsx'),{skipSelf:true});
       if((id.startsWith('@radix-ui/')||id==='@iconify/react'||id==='sonner') &&
@@ -237,7 +274,7 @@ export default defineConfig({
           '../../../auth/AuthContext':'ArubaNoteRuntime.tsx',
           '../../../campaigns/CampaignContext':'ArubaNoteRuntime.tsx',
           '../../../../services/supabase/diceCustomDiceService':'ArubaNoteRuntime.tsx',
-          '../dice/DiceSessionContext':'ArubaNoteRuntime.tsx',
+          '../dice/DiceSessionContext':'ArubaDiceTools.tsx',
         };
         if(Object.hasOwn(isolated,id))return resolve(root,'src/'+isolated[id]);
       }
@@ -276,7 +313,7 @@ export default defineConfig({
         const map={
           './useEntityTabs':'ArubaBaseEntityTabs.ts',
           '../../../campaigns/RulesetContext':'ArubaEntityDependencies.tsx',
-          './EntityImageTab':'ArubaEntityDependencies.tsx',
+          './EntityImageTab':'ArubaPersonalCharacterImageTab.tsx',
           './EntityImageExtras':'ArubaEntityDependencies.tsx',
           '../../../../services/supabase/entitiesService':'ArubaEntityDependencies.tsx',
           '../../../../services/supabase/charactersService':'ArubaEntityDependencies.tsx',
@@ -302,7 +339,7 @@ export default defineConfig({
       if(id==='./ui/tooltip' && /\/src\/app\/components\/(FrischezzaTracker|FoliaSpiral)\.tsx$/.test(importer??''))
         return resolve(root,'src/ArubaTooltip.tsx');
       if(id==='../shared/ImageCropUploadModal' && importer?.endsWith('/src/app/components/gm/CharacterCreationWizard.tsx'))
-        return resolve(root,'src/ArubaImagePending.tsx');
+        return resolve(root,'src/ArubaWizardImageCrop.tsx');
       return null;
     },
   },{

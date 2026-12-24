@@ -19,6 +19,6 @@ export function ArubaPortraitEntityCard({campaignId,characterId,enabled=false,..
   return()=>{active=false;};
  },[campaignId,characterId,enabled]);
  // Don't forward an inherited Supabase photo URL from the backend card props.
- return <EntityCard {...card} photoUrl={photo} photoSourceUrl={null}
+  return <EntityCard {...card} photoUrl={photo} photoSourceUrl={null}
   photoCropArea={null}/>;
 }

@@ -14,7 +14,7 @@ export function ArubaOriginalSessionWorkspace({campaign,userId,onClose}:{campaig
  return <section className="aruba-original-session-workspace" aria-label="Workspace mappa Aruba">
   <CampaignScopeOverride campaign={campaign}>
    <SessionWorkspace campaignId={campaign.id} campaignName={campaign.name}
-     campaignLogoUrl={null} isOwner currentUserId={userId} currentUserAccessToken={null}
+      campaignLogoUrl={campaign.logoUrl??null} isOwner currentUserId={userId} currentUserAccessToken={null}
      allowOwnerPublicationWithoutChannel
      onAuthoritativeMapRuntime={register}
     onEndSession={async()=>onClose()}/>

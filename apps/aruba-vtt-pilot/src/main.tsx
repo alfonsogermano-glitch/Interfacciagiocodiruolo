@@ -1,37 +1,46 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
+import {Toaster} from 'sonner';
 import {ArubaChatHeartbeat} from './ArubaChatHeartbeat';
+import {ArubaCampaignDeletion} from './ArubaCampaignDeletion';
 import {loadPilotSession,logoutPilot,createOwnedCampaign,updateOwnedCampaign,RULESETS} from './client.mjs';
 import {loadCampaignCollections} from './campaign-collections.mjs';
+import {loadCampaignRecency,rememberCampaignOpened,selectRecentCampaign} from './campaign-recency.mjs';
 import './styles.css';
+import './account-palettes.css';
+import 'aruba-original-note-theme.css';
 import './legacy-wizard.css';
 import IconStudy from './icon-study';
-import {ArubaDiceToolsProvider,ArubaOriginalDicePanel,ArubaOriginalDiceFloating} from './ArubaDiceTools';
+import {ArubaSessionDiceBoundary,ArubaOriginalDicePanel,ArubaOriginalDiceFloating} from './ArubaDiceTools';
+import {setArubaDiceScope} from './ArubaDiceLibraryAdapter';
 import {ArubaCharacterDrafts} from './ArubaCharacterDrafts';
 import {ArubaCharacterDetailPanel} from './ArubaCharacterDetailPanel';
 import {ArubaNotesRoute} from './ArubaNotesRoute';
 import {ArubaCampaignsPage} from './ArubaCampaignsPage';
 import {ArubaCampaignHome} from './ArubaCampaignHome';
 import {ArubaCampaignBrandingDialog} from './ArubaCampaignBranding';
-import {ArubaJoinInviteDialog,ArubaOwnerInviteDialog} from './ArubaCampaignInvites';
+import {ArubaAccountInviteDialog,ArubaJoinInviteDialog,ArubaOwnerInviteDialog} from './ArubaCampaignInvites';
 import {ArubaSessionRightRail} from './ArubaSessionRightRail';
 import {ArubaSessionCombatPanel} from './ArubaSessionCombatPanel';
 import {ArubaSessionEncounterPanel} from './ArubaSessionEncounterPanel';
 import {ArubaSessionChatPanel} from './ArubaSessionChatPanel';
 import {ArubaGmLiveScene} from './ArubaGmLiveScene';
+import {probeArubaHostRoom,ARUBA_PLAYER_ROOM_POLL_MS} from './ArubaPlayerRoomProbe.mjs';
 import {ArubaSessionCharactersPanel} from './ArubaSessionCharactersPanel';
 import {ArubaSheetBoundary} from './ArubaSheetBoundary';
 import {ArubaCampaignCharacterCards,type SessionEntityOpenRequest} from './ArubaCampaignCharacterCards';
 import {ArubaCampaignPlayerRows} from './ArubaCampaignPlayerRows';
-import {ArubaAssignedCharacterPanel} from './ArubaAssignedCharacterPanel';
+import {ArubaPlayerSessionSheetsPanel} from './ArubaPlayerSessionSheetsPanel';
+import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {ArubaPlayerCharacterDetail} from './ArubaPlayerCharacterDetail';
 import {ArubaGmSectionSidebar} from './ArubaGmSectionSidebar';
-import {ArubaChapterSceneEditor} from './ArubaChapterSceneEditor';
+import {ChapterManager} from './ArubaOriginalChapterManager';
 import {ArubaNarrativeManager} from './ArubaNarrativeManager';
 import {ArubaSceneEncounterManager} from './ArubaSceneEncounterManager';
 import {ArubaEquipmentCatalog} from './ArubaEquipmentCatalog';
 import {ArubaOriginalGameMap} from './ArubaOriginalGameMap';
 import {ArubaOriginalSessionWorkspace} from './ArubaOriginalSessionWorkspace';
+import {NoteImageMapProvider} from '../../../src/app/components/session/shared/NoteImageMapContext';
 import {ArubaOriginalPlayerSessionWorkspace} from './ArubaOriginalPlayerSessionWorkspace';
 import {ArubaOriginalGamePhases} from './ArubaOriginalGamePhases';
 import {ArubaOriginalCombatTracker} from './ArubaOriginalCombatTracker';
@@ -42,13 +51,20 @@ import {TopBar} from '../../../src/app/layout/TopBar';
 import {AppShell} from '../../../src/app/layout/AppShell';
 import {CampaignBannerDisplay} from '../../../src/app/components/shared/CampaignBannerDisplay';
 import {DiceAppearanceProvider} from './ArubaDiceAppearanceContext';
-import {ArubaTopBarQaIdentity} from './ArubaOriginalTopBarAdapter';
+import {ArubaTopBarQaIdentity,setArubaTopBarInviteState,setArubaTopBarCampaignRefresh} from './ArubaOriginalTopBarAdapter';
+import {AccountNoticeDialog,type AccountNoticeKind} from './AccountNoticeDialog';
+import {ArubaLeaveCampaignDialog} from './ArubaLeaveCampaignDialog';
+import {ArubaAccountSettings} from './ArubaAccountSettings';
+import {readSettings,writeSettings,DEFAULT_SETTINGS} from './account-settings.mjs';
+import {listCampaignAccountInvites,respondCampaignAccountInvite,listCampaignInvitees,sendCampaignAccountInvite,leaveJoinedCampaign} from './client.mjs';
+import {ArubaNewsPage} from './ArubaNewsPage';
+import {ArubaBugReportDialog} from './ArubaBugReportDialog';
 import type {Campaign as OriginalCampaign} from '../../../src/app/campaigns/campaignTypes';
 import {HouseIcon,UsersThreeIcon,ScrollIcon,GitBranchIcon,PlayIcon,FileTextIcon,IdentificationBadgeIcon,GhostIcon,LightbulbIcon,BookmarkSimpleIcon,MapTrifoldIcon,ImageIcon,SwordIcon,LightningIcon,UserCircleIcon,DoorOpenIcon} from '@phosphor-icons/react';
 
-type PilotUser={id:string;email:string;displayName:string;role:'admin'|'standard';characterAvailabilityEnabled:boolean;characterAssignmentsEnabled:boolean;playerCharactersEnabled:boolean;characterClaimsEnabled:boolean;characterPortraitsEnabled:boolean;logicalCharactersEnabled:boolean;campaignsEnabled:boolean;campaignInvitesEnabled:boolean;charactersEnabled:boolean;chaptersEnabled:boolean;scenesEnabled:boolean;narrativeContentEnabled:boolean;narrativeEntityNotesEnabled:boolean;equipmentCatalogEnabled:boolean;visualAssetsEnabled:boolean;campaignDocumentsEnabled:boolean;campaignChatEnabled:boolean;diceFormulasEnabled:boolean;entityNotesEnabled:boolean;campaignNotesEnabled:boolean;campaignNoteFoldersEnabled:boolean;originalNotesPanelEnabled:boolean;campaignRosterEnabled:boolean;gameSessionEnabled:boolean;campaignMemberships:{userId:string;campaignId:string;role:'gm'|'player'}[]};
-type Campaign={id:string;ownerId:string;name:string;description:string;ruleset:string;createdAt:string;updatedAt?:string;logoUrl?:string|null;coverImageUrl?:string|null};
-type Status={state:'loading'}|{state:'unauthorized'}|{state:'error'}|{state:'ready';user:PilotUser};
+type PilotUser={id:string;email:string;displayName:string;avatarUrl?:string;role:'admin'|'standard';characterAvailabilityEnabled:boolean;characterAssignmentsEnabled:boolean;playerCharactersEnabled:boolean;characterClaimsEnabled:boolean;characterPortraitsEnabled:boolean;logicalCharactersEnabled:boolean;campaignsEnabled:boolean;campaignInvitesEnabled:boolean;charactersEnabled:boolean;chaptersEnabled:boolean;scenesEnabled:boolean;narrativeContentEnabled:boolean;narrativeEntityNotesEnabled:boolean;equipmentCatalogEnabled:boolean;visualAssetsEnabled:boolean;campaignDocumentsEnabled:boolean;campaignChatEnabled:boolean;diceFormulasEnabled:boolean;diceLibraryCoreEnabled:boolean;diceFaceImagesEnabled:boolean;entityNotesEnabled:boolean;campaignNotesEnabled:boolean;campaignNoteFoldersEnabled:boolean;originalNotesPanelEnabled:boolean;campaignRosterEnabled:boolean;gameSessionEnabled:boolean;campaignMemberships:{userId:string;campaignId:string;role:'gm'|'player'}[]};
+type Campaign={id:string;ownerId:string;name:string;description:string;ruleset:string;createdAt:string;updatedAt?:string;lastOpenedAt?:string;logoUrl?:string|null;coverImageUrl?:string|null};
+type Status={state:'loading'}|{state:'unauthorized'}|{state:'error'}|{state:'ready';user:PilotUser&{nativeCatalogEnabled?:boolean;logicalCharacterCatalogEnabled?:boolean;accountAdminEnabled?:boolean;accountProfileEnabled?:boolean}};
 type Section='home'|'campaigns'|'characters'|'session'|'chapters'|'preparation'|'sheets'|'npcs'|'monsters'|'clues'|'equipment'|'map'|'situations'|'phases'|'combat'|'assets';
 const fetcher=fetch.bind(window);
 // Keep the independently tested original Hollowgate left/right navigation contract.
@@ -74,8 +90,13 @@ const gmMenu=[
 const menu=[...leftMenu,...gmMenu];
 function App(){
  const [status,setStatus]=useState<Status>({state:'loading'});
+  const [accountNotice,setAccountNotice]=useState<AccountNoticeKind|null>(null);
   const [topbarNotice,setTopbarNotice]=useState<string|null>(null);
-  const [socialLinkProviders,setSocialLinkProviders]=useState<string[]>([]);
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [savedSettings,setSavedSettings]=useState(DEFAULT_SETTINGS);
+  const [settingsDraft,setSettingsDraft]=useState(DEFAULT_SETTINGS);
+  const [newsOpen,setNewsOpen]=useState(false);
+  const [bugOpen,setBugOpen]=useState(false);
  const [section,setSection]=useState<Section>('home');
  const [sessionPanel,setSessionPanel]=useState<'chat'|'notes'|'characters'|'dice'|'encounters'|'combat'|null>(null);
  const [sessionCharacterRequest,setSessionCharacterRequest]=useState<SessionEntityOpenRequest|null>(null);
@@ -113,14 +134,17 @@ function App(){
  const [entityDetail,setEntityDetail]=useState<{kind:'characters-detail';entityType:'character';id:string;campaignId:string}|null>(null);
  const [characterCatalogRevision,setCharacterCatalogRevision]=useState(0);
  const [campaigns,setCampaigns]=useState<Campaign[]>([]);
- const [joinedCampaigns,setJoinedCampaigns]=useState<Campaign[]>([]);
+  const [joinedCampaigns,setJoinedCampaigns]=useState<Campaign[]>([]);
+  const [leaveTarget,setLeaveTarget]=useState<Campaign|null>(null);
  const [activeCampaignId,setActiveCampaignId]=useState<string|null>(null);
  const [campaignError,setCampaignError]=useState<string|null>(null);
  const [campaignLoading,setCampaignLoading]=useState(false);
+ const [campaignRecency,setCampaignRecency]=useState<Record<string,string>>({});
  const [showCreate,setShowCreate]=useState(false);
  const [showEdit,setShowEdit]=useState(false);
  const [branding,setBranding]=useState<{campaignId:string;kind:'logo'|'cover';campaignName:string;ownerId:string;existingImageUrl:string|null;otherImageUrl:string|null}|null>(null);
  const [ownerInviteCampaign,setOwnerInviteCampaign]=useState<Campaign|null>(null);
+ const [accountInviteCampaign,setAccountInviteCampaign]=useState<Campaign|null>(null);
  const [showJoinInvite,setShowJoinInvite]=useState(false);
  const [liveCampaignId,setLiveCampaignId]=useState<string|null>(null);
  const [liveChannelReady,setLiveChannelReady]=useState(false);
@@ -133,20 +157,43 @@ function App(){
   }).catch(()=>{if(alive)setStatus({state:'error'});});
   return ()=>{alive=false;};
  },[]);
- const user=status.state==='ready'?status.user:null;
+ useEffect(()=>{
+  if(status.state==='unauthorized')window.location.replace('/');
+ },[status.state]);
+  const user=status.state==='ready'?status.user:null;
+  useEffect(()=>{
+   if(!user?.id){setSavedSettings(DEFAULT_SETTINGS);setSettingsDraft(DEFAULT_SETTINGS);return;}
+   const next=readSettings(user.id);
+   setSavedSettings(next);setSettingsDraft(next);
+  },[user?.id]);
+ const personalCatalogReady=catalogContractEnabled&&user?.nativeCatalogEnabled===true&&user?.logicalCharacterCatalogEnabled===true;
  const availableCampaigns=[...campaigns,...joinedCampaigns.filter(joined=>!campaigns.some(owned=>owned.id===joined.id))];
+ const recentCampaign=selectRecentCampaign(availableCampaigns,campaignRecency);
+ useEffect(()=>{
+  if(!user?.id){setCampaignRecency({});return;}
+  setCampaignRecency(loadCampaignRecency(user.id));
+ },[user?.id]);
  const activeCampaign=(user?.campaignsEnabled||user?.playerCharactersEnabled)?availableCampaigns.find(c=>c.id===activeCampaignId)??null:null;
  const activeCampaignOwned=!!(user&&activeCampaign&&activeCampaign.ownerId===user.id&&campaigns.some(c=>c.id===activeCampaign.id));
  const activeSessionMembership=user&&activeCampaign?user.campaignMemberships.find(member=>member.userId===user.id&&member.campaignId===activeCampaign.id):undefined;
  const activeSessionRole=activeCampaignOwned?'gm':'player';
  const activeSessionEnabled=!!(user?.gameSessionEnabled&&activeSessionMembership?.role===activeSessionRole);
- // The API session must advertise all dependencies, then an owned
- // campaign must be selected, before the original Notes panel can appear.
- const notesPanelReady=!!(user?.originalNotesPanelEnabled&&user.campaignNotesEnabled&&
-  user.campaignNoteFoldersEnabled&&activeCampaign&&activeCampaign.ownerId===user.id);
- function openCampaign(id:string){
-  if(!user||!availableCampaigns.some(c=>c.id===id))return;
-  setActiveCampaignId(id);setSection('campaigns');setSessionPanel(null);closeSessionCharacter();setNarrativeOpenRequest(null);setEntityDetail(null);
+  // The selected campaign comes only from authenticated owned/joined campaign
+  // listings. The API/SQL authorize each Note by actor and visibility.
+  useEffect(()=>{
+   setArubaDiceScope(user&&activeCampaign?{userId:user.id,campaignId:activeCampaign.id,
+    enabled:user.diceLibraryCoreEnabled,faceImagesEnabled:user.diceFaceImagesEnabled}:null);
+   return ()=>setArubaDiceScope(null);
+  },[user?.id,activeCampaign?.id,user?.diceLibraryCoreEnabled,user?.diceFaceImagesEnabled]);
+  const notesPanelReady=!!(user?.originalNotesPanelEnabled&&user.campaignNotesEnabled&&
+   user.campaignNoteFoldersEnabled&&activeCampaign);
+ function rememberCampaign(id:string){
+  if(user?.id)setCampaignRecency(rememberCampaignOpened(user.id,id));
+ }
+  function openCampaign(id:string){
+   if(!user||!availableCampaigns.some(c=>c.id===id))return;
+   rememberCampaign(id);
+   setActiveCampaignId(id);setSection('session');setSessionPanel(null);closeSessionCharacter();setNarrativeOpenRequest(null);setEntityDetail(null);
    setLiveCampaignId(current=>current===id?current:null);
   setShowEdit(false);setCampaignError(null);
  }
@@ -154,11 +201,9 @@ function App(){
   setCampaigns(list=>list.map(c=>c.id===updated.id?updated:c));
   setJoinedCampaigns(list=>list.map(c=>c.id===updated.id?updated:c));
  }
- function openBranding(campaignId:string,kind:'logo'|'cover'){
-  const owned=campaigns.find(c=>c.id===campaignId)??null;
-  const joined=owned?null:joinedCampaigns.find(c=>c.id===campaignId)??null;
-  const c=owned??joined;
-  if(!c||!user)return;
+  function openBranding(campaignId:string,kind:'logo'|'cover'){
+  const c=campaigns.find(item=>item.id===campaignId)??null;
+  if(!c||!user||c.ownerId!==user.id)return;
   setBranding({campaignId,kind,campaignName:c.name,ownerId:c.ownerId,
    existingImageUrl:kind==='logo'?c.logoUrl:c.coverImageUrl,
    otherImageUrl:kind==='logo'?c.coverImageUrl:c.logoUrl});
@@ -166,14 +211,25 @@ function App(){
  function openCampaignCharacter(id:string,campaignId:string){
   const campaign=availableCampaigns.find(item=>item.id===campaignId);
   if(!user||!campaign)return;
+  rememberCampaign(campaignId);
    if(campaign.ownerId===user.id&&campaigns.some(item=>item.id===campaignId)){
     setActiveCampaignId(campaignId);setSection('sheets');setSessionPanel(null);
     setEntityDetail({kind:'characters-detail',entityType:'character',id,campaignId});return;
   }
   if(!user.playerCharactersEnabled)return;
   setActiveCampaignId(campaignId);setSection('session');setSessionPanel('characters');
-  setSessionCharacterRequest({kind:'pg',id,requestId:++requestSequence.current});
- }
+   setSessionCharacterRequest({kind:'pg',id,requestId:++requestSequence.current});
+  }
+  function editOwnedCampaignFromList(campaignId:string){
+   if(!user?.campaignsEnabled||!campaigns.some(campaign=>campaign.id===campaignId&&campaign.ownerId===user.id))return;
+   setActiveCampaignId(campaignId);setCampaignError(null);setShowEdit(true);
+  }
+  function inviteToOwnedCampaignFromList(campaignId:string){
+   if(!user?.campaignInvitesEnabled)return;
+   const campaign=campaigns.find(item=>item.id===campaignId&&item.ownerId===user.id);
+   if(campaign)setOwnerInviteCampaign(campaign);
+
+  }
  useEffect(()=>{
   // Identity/capability changes must never retain the previous account's data.
   setCampaigns([]);setJoinedCampaigns([]);setCampaignError(null);
@@ -199,6 +255,7 @@ function App(){
   try{
    const campaign=await createOwnedCampaign(fetcher,data,user.id);
    setCampaigns(current=>[campaign,...current]);
+   rememberCampaign(campaign.id);
    setActiveCampaignId(campaign.id);
    setShowCreate(false);
   }catch(error){setCampaignError(error instanceof Error?error.message:'Errore durante la creazione');}
@@ -221,54 +278,95 @@ function App(){
  }
   async function logout(){
   setClosing(true);
-  try{await logoutPilot(fetcher);window.location.assign('/login');}
+   try{await logoutPilot(fetcher);window.location.assign('/');}
   catch{setStatus({state:'error'});setClosing(false);}
   }
-  async function refreshCatalogCampaigns(){
+   async function refreshCatalogCampaigns(){
    if(!user)return;
    const result=await loadCampaignCollections(fetcher,user);
    if(result.errors.length)throw Error(result.errors.join(' '));
    setCampaigns(result.owned);setJoinedCampaigns(result.joined);
+   }
+   async function leaveCampaign(campaignId:string){
+    const campaign=joinedCampaigns.find(item=>item.id===campaignId&&item.ownerId!==user?.id);
+    if(!campaign||!user?.campaignInviteNotificationsEnabled)throw Error('Iscrizione non disponibile');
+    setCampaignError(null);
+     await leaveJoinedCampaign(fetcher,campaignId);
+     setJoinedCampaigns(current=>current.filter(item=>item.id!==campaignId));
+     setActiveCampaignId(current=>current===campaignId?null:current);
+     setSessionPanel(null);setEntityDetail(null);
+     setCharacterCatalogRevision(current=>current+1);
+     try{await refreshCatalogCampaigns();}
+     catch(error){setCampaignError(error instanceof Error?error.message:'Aggiornamento campagne non riuscito');}
+   }
+  useEffect(()=>{
+   setArubaTopBarCampaignRefresh(()=>refreshCatalogCampaigns());
+   setArubaTopBarInviteState({
+    enabled:user?.campaignInviteNotificationsEnabled===true,
+    refresh:async()=>{if(user)await refreshCatalogCampaigns();},
+    respond:async(id,action)=>{
+     if(!user?.campaignInviteNotificationsEnabled)throw Error('Inviti non abilitati');
+     const result=await respondCampaignAccountInvite(fetcher,id,action);
+     if(result.status==='accepted')await refreshCatalogCampaigns();
+     return {campaignId:result.status==='accepted'?result.campaignId:undefined};
+    },
+   });
+  },[user?.id,user?.campaignInviteNotificationsEnabled]);
+  // Player waiting room mirrors the original session polling: while the GM has
+  // not started a host room, stay on CampaignHome with no visible controls.
+  // Once the authenticated room exists, connect TURN/WebRTC and enter the map.
+  useEffect(()=>{
+   if(status.state!=='ready'||section!=='session'||!activeCampaign||activeCampaignOwned||!activeSessionEnabled)return;
+   if(liveCampaignId===activeCampaign.id)return;
+   const campaignId=activeCampaign.id;
+   let cancelled=false,timer=null,probing=false;
+   const poll=async()=>{
+    if(cancelled||probing)return;
+    probing=true;
+    const available=await probeArubaHostRoom(campaignId);
+    probing=false;
+    if(cancelled)return;
+    if(available){setLiveChannelReady(false);setLiveCampaignId(current=>current===campaignId?current:campaignId);}
+    else timer=window.setTimeout(poll,ARUBA_PLAYER_ROOM_POLL_MS);
+   };
+   timer=window.setTimeout(poll,250);
+   return ()=>{cancelled=true;if(timer!==null)window.clearTimeout(timer);};
+  },[status.state,section,activeCampaign?.id,activeCampaignOwned,activeSessionEnabled,liveCampaignId]);
+  useEffect(()=>{
+   if(section!=='session'||!activeCampaign||activeCampaignOwned||!activeSessionEnabled)return;
+   if(liveCampaignId!==activeCampaign.id||!liveChannelReady)return;
+   setSessionPanel(null);closeSessionCharacter();setEntityDetail(null);setSection('map');
+  },[section,activeCampaign?.id,activeCampaignOwned,activeSessionEnabled,liveCampaignId,liveChannelReady]);
+  function openAccountSettings(){setSettingsDraft(savedSettings);setSettingsOpen(true);}
+  function saveAccountSettings(){
+   if(!user)return;
+   try{setSavedSettings(writeSettings(user.id,settingsDraft));setSettingsOpen(false);}
+   catch{setTopbarNotice('Impossibile salvare le preferenze su questo dispositivo.');}
   }
-  async function openAccountSettings(){
-   setSocialLinkProviders([]);
-   setTopbarNotice('Le impostazioni complete saranno disponibili dopo la migrazione dei servizi Aruba.');
-   try{
-    const response=await fetcher('/auth/oauth/providers',{credentials:'same-origin',cache:'no-store'});
-    if(!response.ok)return;
-    const data=await response.json();
-    if(Array.isArray(data.providers))setSocialLinkProviders(
-     data.providers.filter((provider:unknown)=>provider==='google'||provider==='discord'));
-   }catch{/* Provider linking stays hidden when the API is unavailable. */}
-  }
-  async function linkSocialProvider(provider:string){
-   if(!socialLinkProviders.includes(provider))return;
-   try{
-    const response=await fetcher('/auth/oauth/'+provider+'/start?link=1',{
-     method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}',
-    });
-    if(!response.ok)throw new Error('Linking unavailable');
-    const {url}=await response.json();
-    const target=new URL(url);
-    if(target.protocol!=='https:'||
-      target.hostname!==(provider==='google'?'accounts.google.com':'discord.com'))
-      throw new Error('Unexpected provider');
-    window.location.assign(target.href);
-   }catch{setTopbarNotice('Collegamento non disponibile. Riprova più tardi.');}
-  }
- if(status.state!=='ready')return <main className="entrance">
+  if(status.state==='loading'||status.state==='unauthorized')return null;
+  if(status.state!=='ready')return <main className="entrance">
   <div className="identity"><span className="mark">✧</span><span className="wordmark">HOLLOWGATE</span></div>
   <section className="login-state">
-   {status.state==='loading'?<p>Verifica della sessione Aruba…</p>:
-    status.state==='unauthorized'?<><h1>Il varco è chiuso</h1><p>Accedi con il tuo account Aruba verificato.</p><a href="/login">Vai al login</a></>:
-    <><h1>Connessione non disponibile</h1><p>Non è stato possibile verificare la tua sessione.</p><a href="/login">Riprova l'accesso</a></>}
+    <h1>Connessione non disponibile</h1><p>Non è stato possibile verificare la tua sessione.</p><a href="/">Torna alla home</a>
   </section>
  </main>;
   const ownerSessionWorkspaceActive=section==='map'&&activeCampaignOwned&&user.campaignDocumentsEnabled;
   const liveSessionShellActive=(section==='session'||section==='map')&&!!activeCampaign&&liveCampaignId===activeCampaign.id&&activeSessionEnabled;
   const sessionRailActive=(section==='session'||section==='map')&&!!activeCampaign;
- return <>
-  <AppShell className="workspace" settings={{language:'it',palette:'noir',saveMode:'cloud'}}
+  return <NoteImageMapProvider campaignId={activeCampaign?.id??''}
+   enabled={!!activeCampaignOwned&&'noteImageMapEnabled' in user&&user.noteImageMapEnabled===true}>
+   <ArubaCampaignDeletion userId={user.id} campaigns={campaigns}
+    enabled={'campaignDeleteEnabled' in user&&user.campaignDeleteEnabled===true}
+    onDeleted={id=>{
+     setCampaigns(current=>current.filter(c=>c.id!==id));
+     setJoinedCampaigns(current=>current.filter(c=>c.id!==id));
+     if(activeCampaignId===id){
+      setActiveCampaignId(null);setSection('campaigns');setSessionPanel(null);
+      setSessionCharacterRequest(null);setNarrativeOpenRequest(null);setEntityDetail(null);
+      setLiveCampaignId(null);setLiveChannelReady(false);setShowEdit(false);
+     }
+    }}>
+   <AppShell className="workspace" settings={{...savedSettings,saveMode:'local'}}
    mainAreaClassName="main-area" workspaceRowClassName="main-workspace-row"
    contentClassName={`content${section==='home'?' home-content':''}`}
     contentAsMain={!ownerSessionWorkspaceActive} stableContentNode
@@ -282,22 +380,26 @@ function App(){
    onGoToCharacters={()=>{setSection('characters');setSessionPanel(null);closeSessionCharacter();setEntityDetail(null);}}
     onGoToCampaigns={()=>{setSection('campaigns');setSessionPanel(null);closeSessionCharacter();setEntityDetail(null);}}
      onSelectCampaign={campaign=>openCampaign(campaign.id)}/>}
-   topbar={<><ArubaTopBarQaIdentity user={{id:user.id,email:user.email,displayName:user.displayName,role:user.role}}>
+   topbar={<><ArubaTopBarQaIdentity user={{id:user.id,email:user.email,displayName:user.displayName,avatarUrl:user.avatarUrl,role:user.role}}>
      <TopBar activeSection={section} sessionWorkspaceActive={ownerSessionWorkspaceActive}
      onLogout={()=>{if(!closing)void logout();}}
       onOpenSettings={()=>{void openAccountSettings();}}
-     onReportBug={()=>setTopbarNotice('La segnalazione bug non è ancora collegata al servizio Aruba.')}/>
+     onOpenNews={()=>window.location.assign('/news')}
+     onReportBug={()=>setBugOpen(true)}/>
     </ArubaTopBarQaIdentity>
-     {topbarNotice&&<div role="alert" className="aruba-topbar-notice">
-      <span>{topbarNotice}</span>
-      {socialLinkProviders.length>0&&<span>Collega esplicitamente un account social già tuo:
-       {socialLinkProviders.map(provider=><button key={provider} type="button"
-        onClick={()=>{void linkSocialProvider(provider);}}>Collega {provider==='google'?'Google':'Discord'}</button>)}
-      </span>}
-      <button type="button" onClick={()=>setTopbarNotice(null)}>Chiudi</button>
-    </div>}</>}
+      {topbarNotice&&<div className="aruba-topbar-notice" role="status"><span>{topbarNotice}</span><button type="button" aria-label="Chiudi avviso" onClick={()=>setTopbarNotice(null)}>Chiudi</button></div>}
+      {accountNotice&&<AccountNoticeDialog kind={accountNotice} onClose={()=>setAccountNotice(null)}/>}
+      {leaveTarget&&<ArubaLeaveCampaignDialog name={leaveTarget.name}
+       onLeave={()=>leaveCampaign(leaveTarget.id)} onClose={()=>setLeaveTarget(null)}/>}
+      {settingsOpen&&<ArubaAccountSettings user={user} draft={settingsDraft} onDraftChange={setSettingsDraft}
+       onSave={saveAccountSettings} onClose={()=>setSettingsOpen(false)}
+       adminUsersEnabled={user.accountAdminEnabled===true}
+       onProfileUpdated={updated=>setStatus(current=>current.state==='ready'&&current.user.id===updated.id?
+        {...current,user:{...current.user,...updated}}:current)}/>}
+     {newsOpen&&<ArubaNewsPage onClose={()=>setNewsOpen(false)}/>}
+     {bugOpen&&<ArubaBugReportDialog onClose={()=>setBugOpen(false)}/>}</>}
      rightSidebar={sessionRailActive&&activeCampaign?
-    <ArubaSessionRightRail campaignId={activeCampaign.id}
+     <ArubaSessionRightRail campaignId={activeCampaign.id} userId={user.id}
      isGm={activeCampaignOwned||user.campaignMemberships.some(m=>m.userId===user.id&&m.campaignId===activeCampaign.id&&m.role==='gm')}
        notesEnabled={notesPanelReady}
        chatEnabled={user.campaignChatEnabled}
@@ -311,18 +413,30 @@ function App(){
         onToggleDice={()=>{void toggleSessionPanel('dice');}}
         onToggleEncounters={()=>{void toggleSessionPanel('encounters');}}
         onToggleCombat={()=>{void toggleSessionPanel('combat');}}/>:
-    activeCampaignOwned&&(gmMenu.some(item=>item.id===section)||section==='campaigns')?<ArubaGmSectionSidebar
+     activeCampaignOwned&&gmMenu.some(item=>item.id===section)?<ArubaGmSectionSidebar
      activeTab={section==='preparation'?'scene-encounter':section==='sheets'?'players':section==='equipment'?'equipment-catalog':section==='assets'?'visual-assets':section}
      onChangeTab={id=>{
       const target=id==='scene-encounter'?'preparation':id==='players'?'sheets':id==='equipment-catalog'?'equipment':id==='visual-assets'?'assets':id;
       setSection(target as Section);setSessionPanel(null);closeSessionCharacter();setEntityDetail(null);
-     }}/>:undefined}>
+      }}/>:undefined}>
+      <ArubaSessionDiceBoundary enabled={section==='session'||section==='map'}
+       campaign={activeCampaign} user={user} chatEnabled={user.campaignChatEnabled}>
+       <ArubaChatHeartbeat key={user.id+':'+(activeCampaign?.id??'')} campaignId={activeCampaign?.id??''} enabled={sessionRailActive&&user.campaignChatEnabled}/>
       {activeCampaign&&user.gameSessionEnabled&&user.campaignMemberships.some(m=>m.userId===user.id&&m.campaignId===activeCampaign.id&&
        m.role===(activeCampaign.ownerId===user.id?'gm':'player'))&&
-       <ArubaGmLiveScene key={`${activeCampaign.id}:live`} bootstrap={user} campaign={activeCampaign}
-        active={liveCampaignId===activeCampaign.id} visible={section==='session'&&liveCampaignId===activeCampaign.id} onChannelReady={setLiveChannelReady}/>}
+        <ArubaGmLiveScene key={`${activeCampaign.id}:live`} bootstrap={user} campaign={activeCampaign}
+         active={liveCampaignId===activeCampaign.id} visible={false}
+          onConnectFailed={()=>{if(activeCampaign.ownerId===user.id)return;
+           setLiveChannelReady(false);setLiveCampaignId(current=>current===activeCampaign.id?null:current);}}
+         onChannelReady={setLiveChannelReady}
+         onHostDisconnected={()=>{if(activeCampaign.ownerId===user.id)return;
+          setLiveChannelReady(false);setLiveCampaignId(current=>current===activeCampaign.id?null:current);
+          setSection('session');}}/>}
       {section==='home'&&<>
-      <div className="home-hero"><span className="home-hero-icon" aria-hidden="true"><GhostIcon size={28} weight="duotone"/></span><div>
+      <div className="home-hero"><span className="home-hero-icon" aria-hidden="true">
+       {user.avatarUrl?<img src={user.avatarUrl} alt="" className="h-full w-full rounded-[15px] object-cover"/>:
+        <span className="home-hero-initial">{(user.displayName.trim().split(/\s+/)[0]||'?').charAt(0).toUpperCase()}</span>}
+      </span><div>
        <div className="home-eyebrow">HOLLOW GATE DASHBOARD</div>
        <h1>Bentornato, {user.displayName}</h1>
       </div></div>
@@ -330,19 +444,19 @@ function App(){
        <div className="home-section-heading"><LightningIcon size={20} weight="duotone" aria-hidden="true"/><h2 id="home-quick-title">Azioni rapide</h2></div>
        <div className="quick-grid">
         <button type="button" className="quick-card" onClick={()=>{setSection('campaigns');if(user.campaignsEnabled)setShowCreate(true);}}>
-         <ScrollIcon className="quick-card-icon" size={36} weight="duotone" aria-hidden="true"/>
-         <h3>Crea campagna</h3><p>Avvia una nuova storia e diventa il Game Master.</p></button>
+          <div className="quick-card-heading"><ScrollIcon className="quick-card-icon" size={28} weight="duotone" aria-hidden="true"/>
+          <h3>Crea campagna</h3></div><p>Avvia una nuova storia e diventa il Game Master.</p></button>
         <button type="button" className="quick-card" onClick={()=>setSection('characters')}>
-         <UserCircleIcon className="quick-card-icon" size={36} weight="duotone" aria-hidden="true"/>
-         <h3>Crea personaggio</h3><p>Dai vita a un nuovo eroe pronto a entrare nella storia.</p></button>
+          <div className="quick-card-heading"><UserCircleIcon className="quick-card-icon" size={28} weight="duotone" aria-hidden="true"/>
+          <h3>Crea personaggio</h3></div><p>Dai vita a un nuovo eroe pronto a entrare nella storia.</p></button>
          <button type="button" className="quick-card" disabled={!user.campaignInvitesEnabled} title={user.campaignInvitesEnabled?'Inserisci un codice invito':'Inviti campagna non disponibili'} onClick={()=>{if(user.campaignInvitesEnabled)setShowJoinInvite(true);}}>
-         <DoorOpenIcon className="quick-card-icon" size={36} weight="duotone" aria-hidden="true"/>
-         <h3>Unisciti a sessione</h3><p>Inserisci un codice invito per entrare in una campagna.</p></button>
+          <div className="quick-card-heading"><DoorOpenIcon className="quick-card-icon" size={28} weight="duotone" aria-hidden="true"/>
+          <h3>Unisciti a sessione</h3></div><p>Inserisci un codice invito per entrare in una campagna.</p></button>
        </div>
       </section>
       <section className="home-section" aria-labelledby="home-recent-title">
        <div className="home-section-heading"><ScrollIcon size={20} weight="duotone" aria-hidden="true"/><h2 id="home-recent-title">Campagne recenti</h2></div>
-       <HomeRecentCampaign campaign={availableCampaigns[0]??null} loading={campaignLoading} enabled={user.campaignsEnabled||user.playerCharactersEnabled} onOpen={openCampaign}/>
+       <HomeRecentCampaign campaign={recentCampaign} loading={campaignLoading} enabled={user.campaignsEnabled||user.playerCharactersEnabled} onOpen={openCampaign}/>
        {campaignError&&<p className="error" role="alert">{campaignError}</p>}
       </section>
     </>}
@@ -350,18 +464,22 @@ function App(){
        <ArubaCampaignsPage campaigns={availableCampaigns} loading={campaignLoading} enabled={user.campaignsEnabled||user.playerCharactersEnabled}
         createEnabled={user.campaignsEnabled}
         ownerId={user.id} activeId={activeCampaignId}
-        membersEnabled={user.campaignRosterEnabled} charactersEnabled={user.charactersEnabled} playerCharactersEnabled={user.playerCharactersEnabled}
+         membersEnabled={user.campaignRosterEnabled} charactersEnabled={user.charactersEnabled} playerCharactersEnabled={user.playerCharactersEnabled}
+         characterAssignmentsEnabled={user.characterAssignmentsEnabled} characterClaimsEnabled={user.characterClaimsEnabled} presenceEnabled={user.campaignChatEnabled}
        onCreate={()=>setShowCreate(true)} onOpen={openCampaign}
-        onOpenCharacter={openCampaignCharacter}
-        onBrandingOpen={(campaignId,kind)=>{void openBranding(campaignId,kind);}}
-        brandingEnabled={user.visualAssetsEnabled&&user.campaignsEnabled}
-        onBrandingUpdated={(updated)=>{void applyCampaignBranding(updated);}}/>
-      {campaignError&&<p className="error" role="alert">{campaignError}</p>}
-       {activeCampaign&&<section className="selected-campaign" aria-label="Campagna selezionata"><div className="overline">CAMPAGNA SELEZIONATA · {activeCampaignOwned?'GAME MASTER':'GIOCATORE'}</div><h2>{activeCampaign.name}</h2><p>{activeCampaign.description||'Nessuna descrizione'}</p><p>Regolamento: {RULESETS[activeCampaign.ruleset as keyof typeof RULESETS]}</p><p className="footnote">Campagna riletta dall’API Aruba con accesso {activeCampaignOwned?'proprietario':'giocatore in sola lettura'}.</p><button type="button" onClick={()=>{setSessionPanel(null);setSection('session');}}>Entra nella campagna</button>{activeCampaignOwned&&<button type="button" onClick={()=>setShowEdit(true)}>Modifica nome e descrizione</button>}<button type="button" onClick={()=>{setActiveCampaignId(null);setSessionPanel(null);setShowEdit(false);}}>Chiudi selezione</button></section>}
+         onOpenCharacter={openCampaignCharacter}
+         onBrandingOpen={(campaignId,kind)=>{void openBranding(campaignId,kind);}}
+         onEditCampaign={editOwnedCampaignFromList}
+          onInviteCampaign={inviteToOwnedCampaignFromList}
+          onLeaveCampaign={campaignId=>setLeaveTarget(joinedCampaigns.find(item=>item.id===campaignId)??null)}
+          leaveEnabled={user.campaignInviteNotificationsEnabled===true}
+         editEnabled={user.campaignsEnabled} inviteEnabled={user.campaignInvitesEnabled}
+         brandingEnabled={user.visualAssetsEnabled&&user.campaignsEnabled}
+         onBrandingUpdated={(updated)=>{void applyCampaignBranding(updated);}}/>
+       {campaignError&&<p className="error" role="alert">{campaignError}</p>}
     </>}
-    {section==='characters'&&!catalogContractEnabled&&<>
-      {user.playerCharactersEnabled&&<ArubaAssignedCharacterPanel portraitsEnabled={user.characterPortraitsEnabled} visualAssetsEnabled={user.visualAssetsEnabled} claimsEnabled={user.characterClaimsEnabled} />}
-      {user.charactersEnabled?
+     {section==='characters'&&!personalCatalogReady&&<>
+       {user.charactersEnabled?
        <ArubaCharacterDrafts campaigns={campaigns} activeCampaignId={activeCampaignId} ownerId={user.id}
         catalogRevision={characterCatalogRevision} portraitsEnabled={user.characterPortraitsEnabled} onOpenDetail={(id,campaignId)=>setEntityDetail({kind:'characters-detail',entityType:'character',id,campaignId})}/>:
        <div className="empty">Servizio personaggi in preparazione.</div>}
@@ -370,18 +488,17 @@ function App(){
        <ArubaSheetBoundary key={activeCampaign.id} label="Campagna"><ArubaCampaignHome campaign={activeCampaign} revision={characterCatalogRevision}
        onOpenCharacter={openSessionCharacter}
         onOpenNarrative={openNarrativeEntity}
-       onGoToManagement={()=>{setSessionPanel(null);closeSessionCharacter();setSection('campaigns');}}
-        onEditCampaign={()=>{if(activeCampaignOwned)setShowEdit(true);}}
+       onGoToManagement={()=>{setSessionPanel(null);closeSessionCharacter();setSection('chapters');}}
+         onEditCampaign={()=>{if(activeCampaignOwned)setShowEdit(true);}}
         brandingEnabled={user.visualAssetsEnabled}
          onBrandingOpen={(kind)=>{void openBranding(activeCampaign.id,kind);}}
         inviteEnabled={user.campaignInvitesEnabled&&activeCampaignOwned}
         onInvite={()=>{if(user.campaignInvitesEnabled&&activeCampaignOwned)setOwnerInviteCampaign(activeCampaign);}}
         sessionEnabled={activeSessionEnabled}
          sessionActive={liveCampaignId===activeCampaign.id}
-         sessionReady={liveChannelReady}
-         onToggleSession={()=>{if(activeSessionEnabled){setLiveChannelReady(false);setLiveCampaignId(current=>current===activeCampaign.id?null:activeCampaign.id);}}}
-         onOpenMap={()=>{if(activeSessionEnabled&&liveCampaignId===activeCampaign.id&&liveChannelReady){setSessionPanel(null);setSection('map');}}}
-       viewer={{id:user.id,displayName:user.displayName,
+         onToggleSession={()=>{if(!activeSessionEnabled)return;const active=liveCampaignId===activeCampaign.id;setLiveChannelReady(false);setLiveCampaignId(current=>current===activeCampaign.id?null:activeCampaign.id);if(!active&&activeCampaignOwned){setSessionPanel(null);closeSessionCharacter();setEntityDetail(null);setSection('map');}}}
+          onOpenMap={()=>{if(activeSessionEnabled&&liveCampaignId===activeCampaign.id&&(activeCampaignOwned||liveChannelReady)){setSessionPanel(null);setSection('map');}}}
+         viewer={{id:user.id,displayName:user.displayName,campaignChatEnabled:user.campaignChatEnabled,
         campaignRosterEnabled:user.campaignRosterEnabled,charactersEnabled:user.charactersEnabled,
         characterAvailabilityEnabled:user.characterAvailabilityEnabled,
         characterAssignmentsEnabled:user.characterAssignmentsEnabled,
@@ -398,11 +515,15 @@ function App(){
        {sessionPanel==='chat'&&user.campaignChatEnabled&&
         <ArubaSessionChatPanel campaign={{...activeCampaign,ruleset:activeCampaign.ruleset as OriginalCampaign['ruleset'],updatedAt:activeCampaign.updatedAt??activeCampaign.createdAt}} user={{id:user.id,email:user.email,displayName:user.displayName,role:user.role}} onClose={()=>setSessionPanel(null)}/>}
       {sessionPanel==='notes'&&notesPanelReady&&
-       <ArubaNotesRoute key={activeCampaign.id} campaignId={activeCampaign.id}
-        userId={user.id} ownerId={activeCampaign.ownerId}
+        <ArubaNotesRoute key={activeCampaign.id} campaignId={activeCampaign.id}
+         userId={user.id} ownerId={activeCampaign.ownerId}
+         trashEmptyEnabled={'campaignTrashEmptyEnabled' in user&&user.campaignTrashEmptyEnabled===true}
+         trashRestoreAllEnabled={'campaignTrashRestoreAllEnabled' in user&&user.campaignTrashRestoreAllEnabled===true}
+         noteImagesEnabled={'noteImagesEnabled' in user&&user.noteImagesEnabled===true}
         onClose={()=>setSessionPanel(null)}/>}
        {sessionPanel==='characters'&&activeCampaignOwned&&user.charactersEnabled&&
-        <ArubaSessionCharactersPanel key={activeCampaign.id} campaignId={activeCampaign.id}
+         <ArubaSessionCharactersPanel key={activeCampaign.id} campaignId={activeCampaign.id}
+          copyEnabled={'characterCopyEnabled' in user&&user.characterCopyEnabled===true}
          narrativeEnabled={user.narrativeContentEnabled}
          ruleset={activeCampaign.ruleset} notesEnabled={user.entityNotesEnabled}
          narrativeNotesEnabled={user.narrativeEntityNotesEnabled}
@@ -412,13 +533,15 @@ function App(){
          ownerId={user.id} ownerDisplayName={user.displayName} initialSelection={narrativeOpenRequest??sessionCharacterRequest}
          onClose={()=>{setSessionPanel(null);closeSessionCharacter();}}
         />}
-      {sessionPanel==='characters'&&!sessionCharacterRequest&&!activeCampaignOwned&&user.playerCharactersEnabled&&
-       <ArubaAssignedCharacterPanel key={activeCampaign.id+':player-panel'} fixedCampaignId={activeCampaign.id}
-        portraitsEnabled={user.characterPortraitsEnabled} visualAssetsEnabled={user.visualAssetsEnabled} claimsEnabled={user.characterClaimsEnabled}/>}
+       {sessionPanel==='characters'&&!sessionCharacterRequest&&!activeCampaignOwned&&user.playerCharactersEnabled&&
+          <ArubaPlayerSessionSheetsPanel key={activeCampaign.id+':player-panel'} campaignId={activeCampaign.id} userId={user.id}
+          onClose={()=>setSessionPanel(null)} portraitsEnabled={user.characterPortraitsEnabled}
+          visualAssetsEnabled={user.visualAssetsEnabled} claimsEnabled={user.characterClaimsEnabled}/>}
     </div>}
-    {section==='chapters'&&activeCampaign&&
-     <ArubaChapterSceneEditor key={activeCampaign.id} campaignId={activeCampaign.id}
-      enabled={user.chaptersEnabled&&user.scenesEnabled} contentEnabled={user.narrativeContentEnabled}/>}
+     {section==='chapters'&&activeCampaign&&activeCampaignOwned&&user.chaptersEnabled&&user.scenesEnabled&&
+      <div className="aruba-chapters-page px-6 py-6"><ChapterManager key={activeCampaign.id} campaignId={activeCampaign.id}/></div>}
+     {section==='chapters'&&activeCampaign&&!(activeCampaignOwned&&user.chaptersEnabled&&user.scenesEnabled)&&
+      <div className="px-6 py-6"><p role="status">Il servizio Capitoli e Scene non è ancora attivo su questo ambiente Aruba.</p></div>}
     {section==='chapters'&&!activeCampaign&&<div className="placeholder">
       <span className="placeholder-mark">✧</span><h2>Seleziona prima una campagna</h2>
       <p>Capitoli e Scene sono disponibili soltanto nel contesto di una campagna Aruba selezionata.</p>
@@ -426,7 +549,7 @@ function App(){
     {section==='preparation'&&activeCampaign&&<ArubaSceneEncounterManager key={activeCampaign.id} campaignId={activeCampaign.id} enabled={user.chaptersEnabled&&user.scenesEnabled&&user.narrativeContentEnabled}/>}
     {section==='preparation'&&!activeCampaign&&<div className="placeholder"><span className="placeholder-mark">✧</span><h2>Seleziona prima una campagna</h2><p>La preparazione richiede una campagna Aruba selezionata.</p></div>}
     {section==='sheets'&&activeCampaign&&<section className="aruba-sheets-route" aria-label="Schede della campagna"><div className="overline">PERSONAGGI DELLA CAMPAGNA</div><h1>Schede</h1><p className="muted">Personaggi, disponibilità e assegnazioni verificati dal backend Aruba.</p>
-     {user.charactersEnabled?(user.campaignRosterEnabled?<ArubaCampaignPlayerRows key={`${activeCampaign.id}:${characterCatalogRevision}`} campaignId={activeCampaign.id} ownerId={user.id} revision={characterCatalogRevision} availabilityEnabled={user.characterAvailabilityEnabled} assignmentsEnabled={user.characterAssignmentsEnabled} claimsEnabled={user.characterClaimsEnabled} portraitsEnabled={user.characterPortraitsEnabled} onOpenCharacter={id=>setEntityDetail({kind:'characters-detail',entityType:'character',id,campaignId:activeCampaign.id})}/>:<ArubaCampaignCharacterCards key={`${activeCampaign.id}:${characterCatalogRevision}`} campaignId={activeCampaign.id} ownerId={user.id} revision={characterCatalogRevision} portraitsEnabled={user.characterPortraitsEnabled} onOpenCharacter={id=>setEntityDetail({kind:'characters-detail',entityType:'character',id,campaignId:activeCampaign.id})}/>):<div className="placeholder"><h2>Servizio schede non disponibile</h2><p>La capability Aruba non è attiva.</p></div>}
+      {user.charactersEnabled?(user.campaignRosterEnabled?<ArubaCampaignPlayerRows key={`${activeCampaign.id}:${characterCatalogRevision}`} campaignId={activeCampaign.id} ownerId={user.id} revision={characterCatalogRevision} availabilityEnabled={user.characterAvailabilityEnabled} assignmentsEnabled={user.characterAssignmentsEnabled} claimsEnabled={user.characterClaimsEnabled} portraitsEnabled={user.characterPortraitsEnabled} presenceEnabled={user.campaignChatEnabled} onOpenCharacter={id=>setEntityDetail({kind:'characters-detail',entityType:'character',id,campaignId:activeCampaign.id})}/>:<ArubaCampaignCharacterCards key={`${activeCampaign.id}:${characterCatalogRevision}`} campaignId={activeCampaign.id} ownerId={user.id} revision={characterCatalogRevision} portraitsEnabled={user.characterPortraitsEnabled} onOpenCharacter={id=>setEntityDetail({kind:'characters-detail',entityType:'character',id,campaignId:activeCampaign.id})}/>):<div className="placeholder"><h2>Servizio schede non disponibile</h2><p>La capability Aruba non è attiva.</p></div>}
     </section>}
     {section==='sheets'&&!activeCampaign&&<div className="placeholder"><span className="placeholder-mark">✧</span><h2>Seleziona prima una campagna</h2><p>Le Schede richiedono una campagna Aruba selezionata.</p></div>}
     {section==='situations'&&activeCampaign&&<ArubaNarrativeManager key={`${activeCampaign.id}:events`} campaignId={activeCampaign.id} kind="events" enabled={user.narrativeContentEnabled}/>}
@@ -435,17 +558,21 @@ function App(){
     {section==='equipment'&&!activeCampaign&&<div className="placeholder"><span className="placeholder-mark">✧</span><h2>Seleziona prima una campagna</h2><p>L’Archivio Oggetti richiede una campagna Aruba selezionata.</p></div>}
     {section==='map'&&activeCampaign&&activeCampaignOwned&&user.campaignDocumentsEnabled&&
      <ArubaOriginalSessionWorkspace campaign={{...activeCampaign,ruleset:activeCampaign.ruleset as OriginalCampaign['ruleset'],updatedAt:activeCampaign.createdAt}}
-      userId={user.id} onClose={()=>setSection('campaigns')}/>}
+      userId={user.id} onClose={()=>{setLiveChannelReady(false);setLiveCampaignId(current=>current===activeCampaign.id?null:current);setSessionPanel(null);closeSessionCharacter();setEntityDetail(null);setSection('session');}}/>}
     {section==='map'&&activeCampaign&&!activeCampaignOwned&&user.gameSessionEnabled&&liveCampaignId===activeCampaign.id&&liveChannelReady&&
       <ArubaOriginalPlayerSessionWorkspace campaign={{...activeCampaign,ruleset:activeCampaign.ruleset as OriginalCampaign['ruleset'],updatedAt:activeCampaign.createdAt}}
        userId={user.id} onClose={()=>setSection('session')}/>}
     {section==='map'&&activeCampaign&&((activeCampaignOwned&&!user.campaignDocumentsEnabled)||(!activeCampaignOwned&&(!user.gameSessionEnabled||liveCampaignId!==activeCampaign.id||!liveChannelReady)))&&
       <ArubaOriginalGameMap campaign={{...activeCampaign,ruleset:activeCampaign.ruleset as OriginalCampaign['ruleset'],updatedAt:activeCampaign.createdAt}} enabled={false}/>}
     {section==='map'&&sessionPanel==='notes'&&notesPanelReady&&activeCampaign&&
-     <ArubaNotesRoute key={activeCampaign.id+':map-notes'} campaignId={activeCampaign.id}
+      <ArubaNotesRoute key={activeCampaign.id+':map-notes'} campaignId={activeCampaign.id}
+       trashEmptyEnabled={'campaignTrashEmptyEnabled' in user&&user.campaignTrashEmptyEnabled===true}
+       trashRestoreAllEnabled={'campaignTrashRestoreAllEnabled' in user&&user.campaignTrashRestoreAllEnabled===true}
+       noteImagesEnabled={'noteImagesEnabled' in user&&user.noteImagesEnabled===true}
       userId={user.id} ownerId={activeCampaign.ownerId} onClose={()=>setSessionPanel(null)}/>}
      {section==='map'&&sessionPanel==='characters'&&activeCampaign&&activeCampaignOwned&&user.charactersEnabled&&
-      <ArubaSessionCharactersPanel key={activeCampaign.id+':map-characters'} campaignId={activeCampaign.id}
+       <ArubaSessionCharactersPanel key={activeCampaign.id+':map-characters'} campaignId={activeCampaign.id}
+        copyEnabled={'characterCopyEnabled' in user&&user.characterCopyEnabled===true}
        narrativeEnabled={user.narrativeContentEnabled}
        ruleset={activeCampaign.ruleset} notesEnabled={user.entityNotesEnabled}
        narrativeNotesEnabled={user.narrativeEntityNotesEnabled}
@@ -453,9 +580,10 @@ function App(){
        registerPanelGuard={registerSessionSheetsGuard}
        onChanged={()=>setCharacterCatalogRevision(n=>n+1)}
        ownerId={user.id} ownerDisplayName={user.displayName} initialSelection={narrativeOpenRequest??sessionCharacterRequest} onClose={()=>{setSessionPanel(null);closeSessionCharacter();}}/>}
-    {section==='map'&&sessionPanel==='characters'&&!sessionCharacterRequest&&activeCampaign&&!activeCampaignOwned&&user.playerCharactersEnabled&&
-     <ArubaAssignedCharacterPanel key={activeCampaign.id+':map-player-panel'} fixedCampaignId={activeCampaign.id}
-      portraitsEnabled={user.characterPortraitsEnabled} visualAssetsEnabled={user.visualAssetsEnabled} claimsEnabled={user.characterClaimsEnabled}/>}
+     {section==='map'&&sessionPanel==='characters'&&!sessionCharacterRequest&&activeCampaign&&!activeCampaignOwned&&user.playerCharactersEnabled&&
+        <ArubaPlayerSessionSheetsPanel key={activeCampaign.id+':map-player-panel'} campaignId={activeCampaign.id} userId={user.id}
+        onClose={()=>setSessionPanel(null)} portraitsEnabled={user.characterPortraitsEnabled}
+        visualAssetsEnabled={user.visualAssetsEnabled} claimsEnabled={user.characterClaimsEnabled}/>}
     {section==='map'&&sessionPanel==='combat'&&activeCampaign&&activeCampaignOwned&&user.campaignDocumentsEnabled&&user.narrativeContentEnabled&&
      <ArubaSessionCombatPanel campaign={{...activeCampaign,ruleset:activeCampaign.ruleset as OriginalCampaign['ruleset'],updatedAt:activeCampaign.updatedAt??activeCampaign.createdAt}} onClose={()=>setSessionPanel(null)}/>}
     {section==='map'&&sessionPanel==='encounters'&&activeCampaign&&activeCampaignOwned&&user.chaptersEnabled&&user.scenesEnabled&&user.narrativeContentEnabled&&user.campaignDocumentsEnabled&&
@@ -468,7 +596,18 @@ function App(){
     {section==='combat'&&activeCampaign&&<ArubaOriginalCombatTracker campaign={{...activeCampaign,ruleset:activeCampaign.ruleset as OriginalCampaign['ruleset'],updatedAt:activeCampaign.createdAt}} enabled={user.campaignDocumentsEnabled&&user.narrativeContentEnabled}/>}
     {section==='combat'&&!activeCampaign&&<div className="placeholder"><span className="placeholder-mark">✧</span><h2>Seleziona prima una campagna</h2><p>Il Combattimento richiede una campagna Aruba selezionata.</p></div>}
     {section==='assets'&&activeCampaign&&<ArubaOriginalVisualAssets campaignId={activeCampaign.id} enabled={user.visualAssetsEnabled}/>}
-    {section==='characters'&&catalogContractEnabled&&<ArubaOriginalCatalog user={user}
+     {section==='characters'&&personalCatalogReady&&<ArubaOriginalCatalog user={user}
+       onJoinInvite={()=>setShowJoinInvite(true)}
+       narrativeEnabled={user.narrativeContentEnabled}
+       onOpenCampaignNpc={(campaignId,id)=>{
+        if(!campaigns.some(campaign=>campaign.id===campaignId&&campaign.ownerId===user.id))return;
+        setActiveCampaignId(campaignId);
+        setSection('session');
+        setEntityDetail(null);
+        setSessionCharacterRequest(null);
+        setNarrativeOpenRequest({kind:'npcs',id,requestId:++requestSequence.current});
+        setSessionPanel('characters');
+       }}
      campaigns={campaigns.map(c=>({...c,ruleset:c.ruleset as OriginalCampaign['ruleset'],updatedAt:c.updatedAt??c.createdAt}))}
      joinedCampaigns={joinedCampaigns.map(c=>({...c,ruleset:c.ruleset as OriginalCampaign['ruleset'],updatedAt:c.updatedAt??c.createdAt}))}
      refreshCampaigns={refreshCatalogCampaigns} refreshJoinedCampaigns={refreshCatalogCampaigns}/>}
@@ -490,12 +629,10 @@ function App(){
     onChanged={()=>setCharacterCatalogRevision(n=>n+1)}
     onArchived={()=>{setCharacterCatalogRevision(n=>n+1);setEntityDetail(null);}}
    />}
-     {(section==='session'||section==='map')&&activeCampaign&&<ArubaDiceToolsProvider key={activeCampaign.id+':'+user.id}
-      campaign={activeCampaign} user={user} chatEnabled={user.campaignChatEnabled}>
-       <ArubaChatHeartbeat key={user.id+':'+(activeCampaign?.id??'')} campaignId={activeCampaign?.id??''} enabled={sessionRailActive&&user.campaignChatEnabled}/>
+     {(section==='session'||section==='map')&&activeCampaign&&<>
       <ArubaOriginalDiceFloating/>
       {sessionPanel==='dice'&&<ArubaOriginalDicePanel enabled={user.diceFormulasEnabled} onClose={()=>setSessionPanel(null)}/>}
-     </ArubaDiceToolsProvider>}
+     </>}
    {showEdit&&activeCampaign&&activeCampaignOwned&&user.campaignsEnabled&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowEdit(false)}>
     <form onSubmit={event=>void editCampaign(event)} className="modal" aria-label="Modifica campagna" onClick={event=>event.stopPropagation()} key={activeCampaign.id}>
       <div className="overline">MODIFICA CAMPAGNA</div><h2>Modifica {activeCampaign.name}</h2>
@@ -518,11 +655,16 @@ function App(){
      <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setShowCreate(false)}>Annulla</button>
        <button type="submit" disabled={submitting}>{submitting?'Creazione…':'Crea campagna'}</button></div>
     </form>
-     </div>}
-    {ownerInviteCampaign&&user.campaignInvitesEnabled&&ownerInviteCampaign.ownerId===user.id&&<ArubaOwnerInviteDialog
-     campaign={ownerInviteCampaign} userId={user.id} onClose={()=>setOwnerInviteCampaign(null)}/>}
+   </div>}
+    {accountInviteCampaign&&user.campaignInviteNotificationsEnabled===true&&accountInviteCampaign.ownerId===user.id&&<ArubaAccountInviteDialog
+      campaign={accountInviteCampaign} userId={user.id} onClose={()=>setAccountInviteCampaign(null)}
+      onInvited={()=>setTopbarNotice("Invito inviato: comparira nella campanella del destinatario.")}/>}
+     {ownerInviteCampaign&&user.campaignInvitesEnabled&&ownerInviteCampaign.ownerId===user.id&&<ArubaOwnerInviteDialog
+      campaign={ownerInviteCampaign} userId={user.id} onClose={()=>setOwnerInviteCampaign(null)}
+      accountInviteEnabled={user.campaignInviteNotificationsEnabled===true}
+      onInviteAccount={()=>{setAccountInviteCampaign(ownerInviteCampaign);setOwnerInviteCampaign(null);}}/>}
     {showJoinInvite&&user.campaignInvitesEnabled&&<ArubaJoinInviteDialog userId={user.id} onClose={()=>setShowJoinInvite(false)}
-     onJoined={joined=>{setJoinedCampaigns(list=>list.some(item=>item.id===joined.id)?list:[joined,...list]);setActiveCampaignId(joined.id);setShowJoinInvite(false);setSection('session');}}/>}
+     onJoined={joined=>{rememberCampaign(joined.id);setJoinedCampaigns(list=>list.some(item=>item.id===joined.id)?list:[joined,...list]);setActiveCampaignId(joined.id);setShowJoinInvite(false);setSection('session');}}/>}
    {branding&&<ArubaCampaignBrandingDialog
     campaignId={branding.campaignId}
     campaignName={branding.campaignName}
@@ -530,21 +672,24 @@ function App(){
     ownerId={branding.ownerId}
     existingImageUrl={branding.existingImageUrl}
     otherImageUrl={branding.otherImageUrl}
-    onUpdated={async(updated)=>{setBranding(null);await applyCampaignBranding(updated);}}
+    onUpdated={(updated)=>{applyCampaignBranding(updated);}}
     onClose={()=>setBranding(null)}
    />}
-  </AppShell>
-  </>;
+      </ArubaSessionDiceBoundary>
+   </AppShell>
+   </ArubaCampaignDeletion>
+  </NoteImageMapProvider>;
 }
 function HomeRecentCampaign({campaign,loading,enabled,onOpen}:{campaign:Campaign|null;loading:boolean;enabled:boolean;onOpen:(id:string)=>void}){
  if(!enabled)return <div className="home-campaign-empty"><ScrollIcon size={40} weight="duotone" aria-hidden="true"/><p>La gestione delle campagne sarà disponibile dopo la migrazione PostgreSQL 008.</p></div>;
  if(loading)return <div className="home-campaign-empty"><ScrollIcon size={40} weight="duotone" aria-hidden="true"/><p>Caricamento campagne Aruba…</p></div>;
  if(!campaign)return <div className="home-campaign-empty"><ScrollIcon size={40} weight="duotone" aria-hidden="true"/><p>Nessuna campagna creata.</p></div>;
- const recent:OriginalCampaign={id:campaign.id,name:campaign.name,description:campaign.description,
-  ruleset:campaign.ruleset as OriginalCampaign['ruleset'],ownerId:campaign.ownerId,
-  createdAt:campaign.createdAt,updatedAt:campaign.createdAt};
- return <button type="button" className="home-campaign-card group relative flex w-full flex-col overflow-hidden rounded-2xl border-2 border-[var(--dash-border-soft)] bg-[var(--dash-surface)] text-left transition-all hover:-translate-y-0.5 hover:border-[var(--dash-accent)] hover:shadow-[0_8px_28px_var(--dash-card-shadow)]" onClick={()=>onOpen(campaign.id)}>
+  const recent:OriginalCampaign={id:campaign.id,name:campaign.name,description:campaign.description,
+   ruleset:campaign.ruleset as OriginalCampaign['ruleset'],ownerId:campaign.ownerId,
+   createdAt:campaign.createdAt,updatedAt:campaign.updatedAt??campaign.createdAt,
+   logoUrl:campaign.logoUrl??undefined,coverImageUrl:campaign.coverImageUrl??undefined};
+ return <button type="button" data-campaign-id={campaign.id} className="home-campaign-card group relative flex w-full flex-col overflow-hidden rounded-2xl border-2 border-[var(--dash-border-soft)] bg-[var(--dash-surface)] text-left transition-all hover:-translate-y-0.5 hover:border-[var(--dash-accent)] hover:shadow-[0_8px_28px_var(--dash-card-shadow)]" onClick={()=>onOpen(campaign.id)}>
   <CampaignBannerDisplay campaign={recent} size="compact"/>
  </button>;
 }
-createRoot(document.getElementById('root')!).render(window.location.pathname==='/vtt/icon-study'?<IconStudy/>:<DiceAppearanceProvider><App/></DiceAppearanceProvider>);
+createRoot(document.getElementById('root')!).render(window.location.pathname==='/vtt/icon-study'?<IconStudy/>:<DiceAppearanceProvider><App/><Toaster position="bottom-right" theme="dark" richColors closeButton/></DiceAppearanceProvider>);

@@ -3,10 +3,10 @@ import {ArrowLeftIcon} from '@phosphor-icons/react';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {EntityDetailRail,type EntityDetailRailSection} from '../../../src/app/components/session/shared/EntityDetailRail';
 import {EntityDetailView} from '../../../src/app/components/session/shared/EntityDetailView';
-import {saveArubaNarrativeContent} from './client.mjs';
+import {saveArubaNarrativeContent,setArubaNarrativeVisibility} from './client.mjs';
 import {loadNarrativeDetail} from './narrative-detail-loader.mjs';
 import {ArubaNarrativeNotesProvider} from './ArubaNotesCapability';
-import {awaitArubaNoteWrites} from './ArubaNotesWriteRegistry.mjs';
+import {awaitArubaNoteWrites,subscribeArubaNoteError} from './ArubaNotesWriteRegistry.mjs';
 import {ArubaNarrativeImageEditor} from './ArubaNarrativeImageEditor';
 import type {RulesetId} from '../../../src/app/campaigns/campaignTypes';
 import {ArubaSheetBoundary} from './ArubaSheetBoundary';
@@ -14,17 +14,26 @@ import {ArubaSheetBoundary} from './ArubaSheetBoundary';
 type Kind='npcs'|'monsters';
 type Item={id:string;campaignId:string;name:string;[key:string]:unknown};
 
-export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,isHSC,ruleset,notesEnabled,visualAssetsEnabled,onClose,embedded=false,registerLeaveGuard,onSaved}:{
+export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,isHSC,ruleset,notesEnabled,visualAssetsEnabled,onClose,embedded=false,registerLeaveGuard,onSaved,requestedAction,onActionConsumed}:{
   campaignId:string;kind:Kind;entityId:string;requestId:number;isHSC:boolean;ruleset:string;notesEnabled:boolean;visualAssetsEnabled:boolean;onClose:()=>void;
   embedded?:boolean;registerLeaveGuard?:(guard:(()=>Promise<void>)|null)=>void;
   onSaved?:(item:Item)=>void;
+  requestedAction?:{action:'rename'|'visibility';requestId:number};
+  onActionConsumed?:(id:number)=>void;
 }){
  const [item,setItem]=useState<Item|null>(null),[loading,setLoading]=useState(true);
   const [chapters,setChapters]=useState<any[]>([]);
   const [chapterWarning,setChapterWarning]=useState<string|null>(null);
   const [placementAvailable,setPlacementAvailable]=useState(false);
  const [error,setError]=useState<string|null>(null),[saving,setSaving]=useState(false);
- const [section,setSection]=useState<EntityDetailRailSection>('scheda');
+  const [section,setSection]=useState<EntityDetailRailSection>('scheda');
+  const [notesError,setNotesError]=useState<string|null>(null);
+  const detailRoot=useRef<HTMLDivElement|null>(null);
+  const consumedAction=useRef<number|null>(null);
+  useEffect(()=>{
+   if(!notesEnabled){setNotesError(null);return;}
+   return subscribeArubaNoteError(campaignId,entityId,setNotesError);
+  },[notesEnabled,campaignId,entityId]);
   const saveQueue=useRef<Promise<void>>(Promise.resolve());
   const editRevision=useRef(0);
   const pendingSaves=useRef(0),saveError=useRef<string|null>(null);
@@ -58,12 +67,36 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
    const saved=await saveArubaNarrativeContent(fetch.bind(window),campaignId,kind,next);
    saveError.current=null;setError(null);
    setItem(current=>revision===editRevision.current&&current?.id===saved.id?saved as Item:current);
-    onSaved?.(saved as Item);
+     if(revision===editRevision.current)onSaved?.(saved as Item);
   }).catch(reason=>{
    const message=reason instanceof Error?reason.message:'Salvataggio non riuscito';
    saveError.current=message;setError(message);
   }).finally(()=>{pendingSaves.current-=1;if(pendingSaves.current===0)setSaving(false);});
- };
+  };
+  const updateVisibility=(current:Item)=>{
+   const visibleToPlayers=current.visibleToPlayers!==true;
+   const revision=++editRevision.current;
+   setError(null);saveError.current=null;setSaving(true);pendingSaves.current+=1;
+   saveQueue.current=saveQueue.current.catch(()=>{}).then(async()=>{
+    await setArubaNarrativeVisibility(fetch.bind(window),campaignId,kind,current.id,visibleToPlayers);
+    const saved={...current,visibleToPlayers,
+     ...('visible_to_players' in current?{visible_to_players:visibleToPlayers}:{})};
+    if(revision===editRevision.current){setItem(saved);onSaved?.(saved);}
+   }).catch(reason=>{
+    const message=reason instanceof Error?reason.message:'Visibilità non aggiornata';
+    saveError.current=message;setError(message);
+   }).finally(()=>{pendingSaves.current-=1;if(pendingSaves.current===0)setSaving(false);});
+  };
+  useEffect(()=>{
+   if(!requestedAction||loading||!item||consumedAction.current===requestedAction.requestId)return;
+    consumedAction.current=requestedAction.requestId;
+    onActionConsumed?.(requestedAction.requestId);
+   if(requestedAction.action==='rename'){
+    const input=detailRoot.current?.querySelector<HTMLInputElement>(
+     kind==='npcs'?'input[placeholder="Nome del PNG"]':'input[placeholder="Nome del Mostro"]');
+    input?.focus();input?.select();
+   }else updateVisibility(item);
+  },[requestedAction,loading,item]);
  const closeAfterSave=()=>{void saveQueue.current.then(async()=>{
   if(saveError.current!==null)return;
   try{if(notesEnabled)await awaitArubaNoteWrites(campaignId,entityId);onClose();}
@@ -71,9 +104,12 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
  });};
   const label=kind==='npcs'?'PNG':'mostro';
   if(embedded)return <ArubaNarrativeNotesProvider enabled={notesEnabled} campaignId={campaignId} kind={kind} entityId={entityId}>
-   <div data-session-sheet-detail={kind} data-campaign-id={campaignId} data-entity-id={entityId}>
-    {loading?<p role="status">Caricamento {label} da Aruba…</p>:item?<>
-     {error&&<p role="alert" className="error">{error}</p>}
+    <div ref={detailRoot} data-session-sheet-detail={kind} data-campaign-id={campaignId} data-entity-id={entityId}>
+     {notesError&&<p role="alert" className="error">Tab non salvate: {notesError}</p>}
+     {loading?<p role="status">Caricamento {label}…</p>:item?<>
+      {error&&<p role="alert" className="error">{error}</p>}
+      {saveError.current&&<button type="button" onClick={()=>updateItem(item)}>Riprova salvataggio scheda</button>}
+      {saving&&<p role="status">Salvataggio in corso…</p>}
      {chapterWarning&&<p role="status" className="muted">{chapterWarning}</p>}
      <ArubaSheetBoundary><EntityDetailView entityType={kind==='npcs'?'npc':'monster'} entity={item}
       onUpdate={updateItem} canEdit campaignId={campaignId} accessToken={null}
@@ -93,8 +129,11 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
     <div className="aruba-entity-slide-content"><div className="aruba-entity-back-column">
      <button type="button" onClick={closeAfterSave} disabled={saving}><ArrowLeftIcon size={17} weight="duotone"/> {saving?'Salvataggio…':'Torna alla sessione'}</button>
     </div><div className="aruba-entity-detail-main">
-     {loading?<p role="status">Caricamento {label} da Aruba…</p>:item?<>
-       {error&&<p role="alert" className="error">{error}</p>}
+      {notesError&&<p role="alert" className="error">Tab non salvate: {notesError}</p>}
+      {loading?<p role="status">Caricamento {label}…</p>:item?<>
+        {error&&<p role="alert" className="error">{error}</p>}
+        {saveError.current&&<button type="button" onClick={()=>updateItem(item)}>Riprova salvataggio scheda</button>}
+        {saving&&<p role="status">Salvataggio in corso…</p>}
        {chapterWarning&&<p role="status" className="muted">{chapterWarning}</p>}
        <ArubaSheetBoundary><EntityDetailView entityType={kind==='npcs'?'npc':'monster'} entity={item} onUpdate={updateItem} canEdit
        campaignId={campaignId} accessToken={null} isHSC={isHSC} showRail={false} activeSection={section}
@@ -104,7 +143,7 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
        arubaRuleset={ruleset as RulesetId}
        arubaPortraitEditor={visualAssetsEnabled?<ArubaNarrativeImageEditor entity={item as any} campaignId={campaignId}
         kind={kind} onUpdate={next=>updateItem(next as Item)}/>:
-         <p className="muted" role="status">Asset grafici Aruba non abilitati: immagini e cornici non sono modificabili.</p>}/></ArubaSheetBoundary></>:error?<p role="alert" className="error">{error}</p>:null}
+          <p className="muted" role="status">Asset grafici non abilitati: immagini e cornici non sono modificabili.</p>}/></ArubaSheetBoundary></>:error?<p role="alert" className="error">{error}</p>:null}
    </div></div>
   </SlideOverPanel>
   <div className="aruba-entity-rail" aria-label={`Barra contestuale ${label}`}>

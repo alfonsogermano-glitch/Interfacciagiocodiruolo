@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { EyeOff } from 'lucide-react';
+import { EyeSlashIcon as EyeOff } from '@phosphor-icons/react';
 import { TokenShapePreview } from '../../shared/TokenShapePreview';
 import { EntityPortraitImage } from '../../shared/EntityPortraitImage';
 import type { CropAreaPercent } from '../../shared/SourceCroppedImage';

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Ghost, Lightbulb, MapPin, Play, Scroll, Swords } from 'lucide-react';
+import { GhostIcon as Ghost, LightbulbIcon as Lightbulb, MapPinIcon as MapPin, PlayIcon as Play, ScrollIcon as Scroll, SwordIcon as Swords } from '@phosphor-icons/react';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { CAMPAIGN_STORAGE_KEYS } from '../../../services/campaign/campaignStorageKeys';
 import { buildActiveScenePublication } from '../../../services/campaign/activeScene';

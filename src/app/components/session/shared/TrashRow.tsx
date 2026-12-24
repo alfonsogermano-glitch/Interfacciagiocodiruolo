@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowCounterClockwiseIcon as RotateCcw, TrashIcon as Trash2 } from '@phosphor-icons/react';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 

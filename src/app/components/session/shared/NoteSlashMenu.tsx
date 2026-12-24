@@ -150,10 +150,11 @@ export function NoteSlashMenu({ editor, editable }: NoteSlashMenuProps) {
     const slashPos = getNoteSlashPosition(editor.state);
     if (slashPos === null || !removeNoteSlashTrigger(editor, slashPos)) {
       closeNoteSlashMenu(editor);
-      return;
+      return false;
     }
-    runSecondaryNoteCommand(editor, value);
+    const applied=runSecondaryNoteCommand(editor, value);
     setOpenSecondaryId(null);
+    return applied;
   }, [editor]);
 
   useEffect(() => {

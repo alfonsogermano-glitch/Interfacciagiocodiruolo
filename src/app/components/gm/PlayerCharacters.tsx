@@ -673,12 +673,12 @@ const showToast = (message: string) => {
     <div className="group relative">
       <button
         onClick={() => deleteCharacter(char.id)}
-        className="flex h-9 w-9 cursor-help items-center justify-center rounded-md border border-[var(--dash-danger-border)] bg-[var(--dash-danger-bg)]/95 text-[var(--dash-danger-text)] transition-colors hover:bg-[var(--dash-danger-hover)]"
+        className="flex h-9 w-9 cursor-help items-center justify-center rounded-md border border-[var(--dash-danger-border)] bg-[var(--dash-danger-bg)]/95 text-red-400 transition-colors hover:bg-red-500/15 hover:text-red-300"
       >
         <X className="h-5 w-5" />
       </button>
 
-      <div className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden whitespace-nowrap rounded-md border border-[var(--dash-danger-hover)] bg-[var(--dash-danger-bg)] px-3 py-2 text-xs text-[var(--dash-danger-text)] shadow-xl group-hover:block">
+      <div className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden whitespace-nowrap rounded-md border border-[var(--dash-danger-hover)] bg-[var(--dash-danger-bg)] px-3 py-2 text-xs text-red-400 shadow-xl group-hover:block group-hover:text-red-300">
         Elimina personaggio
         <div className="absolute right-3 top-full h-2 w-2 rotate-45 border-r border-b border-[var(--dash-danger-hover)] bg-[var(--dash-danger-bg)]" />
       </div>

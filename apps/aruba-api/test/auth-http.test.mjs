@@ -26,6 +26,22 @@ async function withServer(authHandler, callback) {
   finally { await new Promise(resolve => app.close(resolve)); }
 }
 
+test('user avatar content route is authorized and serves bounded bytes',async()=>{
+ const actor='a1080000-0000-4000-8000-000000000001';
+ const target='a1080000-0000-4000-8000-000000000002';
+ const calls=[];
+ const handler=createAuthHttpHandler({origin:ORIGIN,login:async()=>{},
+  getSessionUser:async token=>token===TOKEN?{id:actor}:null,revokeSession:async()=>{},
+  userAvatars:{read:async(a,u)=>{calls.push([a,u]);return {mimeType:'image/jpeg',bytes:Buffer.from([1,2,3])};}}});
+ await withServer(handler,async url=>{
+  const res=await fetch(url+`/vtt/user-avatar/${target}/content`,{headers:{cookie:'__Host-hg_session='+TOKEN}});
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get('content-type'),'image/jpeg');
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())],[1,2,3]);
+  assert.deepEqual(calls,[[actor,target]]);
+  assert.equal((await fetch(url+`/vtt/user-avatar/${target}/content`)).status,401);
+ });
+});
 test('HTTP auth is disabled unless explicitly provided',async()=>{
   await withServer(null, async url=>{
     const res=await fetch(url+'/auth/me');
@@ -105,6 +121,7 @@ test('VTT pilot bootstrap only accepts an active Aruba cookie; game capabilities
       capabilities:{
         campaigns:{read:false,write:false},
         campaignInvites:{read:false,write:false},
+        campaignInviteNotifications:{read:false,write:false},
         chapters:{read:false,write:false},
         scenes:{read:false,write:false},
         narrativeContent:{read:false,write:false},
@@ -112,11 +129,15 @@ test('VTT pilot bootstrap only accepts an active Aruba cookie; game capabilities
         campaignDocuments:{read:false,write:false},
         campaignChat:{read:false,write:false},
         diceFormulas:{read:false,write:false},
+        diceLibraryCore:{read:false,write:false},
+        diceFaceImages:{read:false,write:false},
         visualAssets:{read:false,write:false},
         characters:{read:false,write:false},
         characterAvailability:{read:false,write:false},
         characterAssignments:{read:false,write:false},
         playerCharacters:{read:false,write:false},
+        playerSheets:{read:false,write:false},
+        playerClaimedSheet:{read:false,write:false},
         characterClaims:{read:false,write:false},
         characterPortraits:{read:false,write:false},
         logicalCharacters:{read:false,write:false},
@@ -126,6 +147,10 @@ test('VTT pilot bootstrap only accepts an active Aruba cookie; game capabilities
         campaignNoteFolders:{read:false,write:false},
         campaignRoster:{read:false,write:false},
         originalNotesPanel:{read:false,write:false},
+        campaignTrashEmpty:{read:false,write:false},
+        campaignTrashRestoreAll:{read:false,write:false},
+        noteImages:{read:false,write:false},
+        noteImageMap:{read:false,write:false},
         gameSession:false,
       },
     });

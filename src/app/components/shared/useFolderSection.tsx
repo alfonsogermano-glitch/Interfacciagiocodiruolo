@@ -236,15 +236,22 @@ export function useFolderSection<
       return;
     }
     let cancelled = false;
-    loadFolders(campaignId, entityType, SERVER_BASE, accessToken ?? "")
+    const reload = () => loadFolders(campaignId, entityType, SERVER_BASE, accessToken ?? "")
       .then((loaded) => {
         if (!cancelled) setFolders(loaded);
       })
       .catch((err) =>
         console.error(`Errore caricamento cartelle ${entityType}:`, err),
       );
+    void reload();
+    const onNotesChanged = (event: Event) => {
+      if (!['gmnotes', 'campaignnotes'].includes(entityType)) return;
+      if ((event as CustomEvent).detail?.campaignId === campaignId) void reload();
+    };
+    window.addEventListener('hollowgate:campaign-notes-changed', onNotesChanged);
     return () => {
       cancelled = true;
+      window.removeEventListener('hollowgate:campaign-notes-changed', onNotesChanged);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId, sessionKey, enabled, entityType]);

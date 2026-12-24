@@ -1,5 +1,10 @@
 import type {ChatAttachment} from './ArubaChatService';
 import {rewriteArubaLegacyMedia} from './ArubaLegacyMedia.mjs';
+import {subscribeChatRefresh} from './chat-event-refresh.mjs';
+import {subscribeCampaignPresence} from './campaign-presence-stream.mjs';
+export function subscribeParticipantUpdates(campaignId:string,callback:(people:CampaignChatParticipant[])=>void){
+ return subscribeCampaignPresence(campaignId,callback);
+}
 export const PRIVATE_CHAT_BUCKET='aruba-chat-attachments';export const PRIVATE_CHAT_PAGE_SIZE=50;
 export interface CampaignChatParticipant{id:string;name:string;avatarUrl?:string;isGm:boolean;isOnline?:boolean}
 export interface PrivateChatMessage{id:string;campaignId:string;kind:'message'|'attachment';senderId:string;senderName:string;senderAvatarUrl?:string;recipientId:string;recipientName:string;recipientAvatarUrl?:string;content:string;createdAt:string;attachment?:ChatAttachment;deletedAt?:string}
@@ -12,7 +17,25 @@ export async function loadPrivateChatMessages(campaignId:string,peerId:string,_b
 export async function sendPrivateChatMessage(input:{campaignId:string;senderId:string;recipientId:string;content?:string;attachment?:ChatAttachment}){return (await req(`${root(input.campaignId)}/private`,{method:'POST',body:JSON.stringify({recipientId:input.recipientId,content:input.content,attachment:input.attachment})})).message as PrivateChatMessage;}
 export async function deletePrivateChatMessage(messageId:string){const scope=sessionStorage.getItem('hollowgate.aruba.chat-campaign');if(!scope)throw new Error('Campagna Chat mancante');await req(`${root(scope)}/private/${messageId}`,{method:'DELETE'});}
 export async function clearPrivateChat(campaignId:string,peerId:string,_senderId:string){await req(`${root(campaignId)}/private-clear/${peerId}`,{method:'DELETE'});}
-export function subscribePrivateChat(campaignId:string,userId:string,onMessage:(message:PrivateChatMessage)=>void,onStatus?:(ready:boolean)=>void){let alive=true;let known=new Map<string,string>();const refresh=async()=>{try{const rows=await loadPrivateChatInbox(campaignId);if(!alive)return;for(const row of rows){const stamp=row.deletedAt??row.createdAt;if(known.get(row.id)!==stamp){known.set(row.id,stamp);if(row.senderId===userId||row.recipientId===userId)onMessage(row);}}onStatus?.(true);}catch{if(alive)onStatus?.(false);}};void refresh();const timer=setInterval(()=>void refresh(),2000);return()=>{alive=false;clearInterval(timer);};}
+export function subscribePrivateChat(campaignId:string,userId:string,onMessage:(message:PrivateChatMessage)=>void,onStatus?:(ready:boolean)=>void){
+ let alive=true;
+ const known=new Map<string,string>();
+ const stop=subscribeChatRefresh(campaignId,async()=>{
+  const rows=await loadPrivateChatInbox(campaignId);
+  if(!alive)return;
+  for(const row of rows){
+   const stamp=JSON.stringify(row);
+   if(known.get(row.id)!==stamp){
+    known.set(row.id,stamp);
+    if(row.senderId===userId||row.recipientId===userId)onMessage(row);
+   }
+  }
+  // Always re-read authoritative inbox too: clear/delete may remove rows
+  // rather than return tombstones.
+  onStatus?.(true);
+ },{privateChat:true,onError:()=>{if(alive)onStatus?.(false);}});
+ return()=>{alive=false;stop();};
+}
 export function privateChatPeer(message:PrivateChatMessage,userId:string):CampaignChatParticipant{return message.senderId===userId?{id:message.recipientId,name:message.recipientName,isGm:false}:{id:message.senderId,name:message.senderName,isGm:false};}
 export function belongsToPrivateThread(message:PrivateChatMessage,userId:string,peerId:string){return message.senderId===userId&&message.recipientId===peerId||message.senderId===peerId&&message.recipientId===userId;}
 export function mergePrivateMessages(current:PrivateChatMessage[],incoming:PrivateChatMessage[]){const map=new Map(current.map(x=>[x.id,x]));for(const row of incoming)map.set(row.id,row);return [...map.values()].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));}

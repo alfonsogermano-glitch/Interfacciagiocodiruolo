@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { User, Brain, Heart, Star, Lock, AlertTriangle, Plus, Minus } from 'lucide-react';
+import { UserIcon as User, BrainIcon as Brain, HeartIcon as Heart, StarIcon as Star, LockIcon as Lock, WarningIcon as AlertTriangle, PlusIcon as Plus, MinusIcon as Minus } from '@phosphor-icons/react';
 import { FrischezzaTracker } from '../../FrischezzaTracker';
 import { FoliaSpiral } from '../../FoliaSpiral';
 import { ConditionsPanel } from '../../ConditionsPanel';
@@ -539,6 +539,7 @@ export function EntityDetailView({
                 <input
                   type="text"
                   value={entity.name}
+                  aria-label="Nome personaggio"
                   onChange={(e) => onUpdate({ ...entity, name: e.target.value })}
                   disabled={!canEdit}
                   className="w-full rounded-lg border border-transparent bg-transparent px-1 text-xl font-semibold text-[var(--dash-text-strong)] outline-none transition-colors hover:border-[var(--dash-border-soft)] focus:border-[var(--dash-accent)] disabled:cursor-not-allowed"

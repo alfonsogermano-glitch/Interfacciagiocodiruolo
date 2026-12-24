@@ -8,12 +8,13 @@ import type { SessionMapDrawing, SessionMapDrawingKind, SessionMapPoint } from '
 import type { SessionMapPoi } from '../../../types/sessionMapPoi';
 import type { SessionMapFog, SessionMapFogKind } from '../../../types/sessionMapFog';
 import { registerSessionMapTokenDropHandler } from './sessionMapTokenDropStore';
+import {MapNoteImageGraphic} from './MapNoteImageGraphic';
+import {NOTE_IMAGE_MAP_DRAG_TYPE,noteImageMapSource,useNoteImageMap} from './shared/NoteImageMapContext';
 import { TokenGhostShape } from '../shared/TokenGhostShape';
 import { MARGIN_SCALE } from '../shared/tokenShapes';
 import { getRotatedRectBounds, getRotatedSquareBounds, isBoundsFullyContained, pointInPolygon, polygonCoverage, reconcileMapObjectOrder, rectangleCoverage, type MapLayerMove, type MapObjectRef } from './mapObjectLayers';
-import { Accessibility, AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, ArrowUp, BatteryLow, Bed, Biohazard, Bold, ChevronsDown, ChevronsUp, CircleX, ClipboardCopy, ClipboardPaste, CloudFog, Cog, EarOff, Eye, EyeOff, Flashlight, Ghost, GripHorizontal, Hand, Heart, HeartCrack, Italic, Layers3, Link, Lock, LockKeyhole, Magnet, Maximize2, Minus, Mountain, Orbit, Palette, Pin, Plus, ScanEye, Shapes, Skull, Slash, SlidersHorizontal, Spline, Star, Strikethrough, Trash2, Type, Underline, Unlock, UserRoundX, X, type LucideIcon } from 'lucide-react';
+import { PersonArmsSpreadIcon as Accessibility, TextAlignCenterIcon as AlignCenter, TextAlignLeftIcon as AlignLeft, TextAlignRightIcon as AlignRight, ArrowDownIcon as ArrowDown, ArrowRightIcon as ArrowRight, ArrowUpIcon as ArrowUp, BatteryLowIcon as BatteryLow, BedIcon as Bed, BiohazardIcon as Biohazard, TextBIcon as Bold, CaretDoubleDownIcon as ChevronsDown, CaretDoubleUpIcon as ChevronsUp, XCircleIcon as CircleX, ClipboardTextIcon as ClipboardCopy, ClipboardTextIcon as ClipboardPaste, CloudFogIcon as CloudFog, GearIcon as Cog, EarSlashIcon as EarOff, EyeIcon as Eye, EyeSlashIcon as EyeOff, FlashlightIcon as Flashlight, GhostIcon as Ghost, DotsSixIcon as GripHorizontal, HandIcon as Hand, HeartIcon as Heart, HeartBreakIcon as HeartCrack, TextItalicIcon as Italic, StackIcon as Layers3, LinkIcon as Link, LockIcon as Lock, LockKeyIcon as LockKeyhole, MagnetIcon as Magnet, ArrowsOutIcon as Maximize2, MinusIcon as Minus, MountainsIcon as Mountain, PlanetIcon as Orbit, PaletteIcon as Palette, PushPinIcon as Pin, PlusIcon as Plus, ScanIcon as ScanEye, ShapesIcon as Shapes, SkullIcon as Skull, LineSegmentIcon as Slash, SlidersHorizontalIcon as SlidersHorizontal, BezierCurveIcon as Spline, StarIcon as Star, TextStrikethroughIcon as Strikethrough, TrashIcon as Trash2, TextTIcon as Type, TextUnderlineIcon as Underline, LockOpenIcon as Unlock, UserMinusIcon as UserRoundX, XIcon as X, CopyIcon as Copy, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
-import { Copy } from '../IconeCopia';
 import { NoteIconGlyph, NoteIconGrid } from './shared/NoteIconGrid';
 import { ContextHint } from './shared/ContextHint';
 import { computeVisibilityPolygon, filterSegmentsNearCircle, type AnalysisSegment } from '../../../lib/battleMapAnalysis';
@@ -444,6 +445,7 @@ function curvedTextPath(drawing: SessionMapDrawing) {
 }
 
 function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlighted = false) {
+  if(drawing.kind==='image')return <MapNoteImageGraphic drawing={drawing} interactive={interactive} highlighted={highlighted}/>;
   const dash = drawingLineDash(drawing.style.lineStyle);
   const common = {
     fill: drawing.kind === 'line' || drawing.kind === 'freehand' ? 'none' : drawing.style.fillColor,
@@ -833,7 +835,7 @@ const TOKEN_LABEL_COLORS = ['#111827', '#374151', '#7f1d1d', '#b91c1c', '#9a3412
 const STANDARD_TOKEN_CONDITIONS: {
   key: string;
   name: string;
-  icon: LucideIcon;
+  icon: PhosphorIcon;
 }[] = [
   { key: 'blinded', name: 'Accecato', icon: EyeOff },
   { key: 'charmed', name: 'Affascinato', icon: Heart },
@@ -854,7 +856,7 @@ const STANDARD_TOKEN_CONDITIONS: {
   { key: 'restrained', name: 'Trattenuto', icon: LockKeyhole },
 ];
 
-function getTokenConditionIcon(condition: SessionMapTokenCondition): LucideIcon {
+function getTokenConditionIcon(condition: SessionMapTokenCondition): PhosphorIcon {
   return STANDARD_TOKEN_CONDITIONS.find((item) => item.key === condition.standardKey)?.icon ?? Star;
 }
 
@@ -985,6 +987,7 @@ function readStoredView(mapId: string): ViewTransform {
 }
 
 export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwner, currentUserId, currentUserAccessToken, mapPlacement, gridSettings, mapTokens = [], mapDrawings = [], mapFog = [], mapPois = [], mapObjectOrder, remoteTokenPositions = {}, remotePoiPositions = {}, remoteDrawingPositions = {}, remoteConeDirections = {}, onPoiCreate, onPoiMove, onPoiMovePreview, onPoiChange, onPoiDelete, onPoiDuplicate, onPoiPaste, onPoiLayerMove, onDrawingCreate, onDrawingChange, onDrawingsChange, onDrawingsMove, onDrawingMovePreview, onConeDirectionPreview, onDrawingTransformsChange, onDrawingDelete, onDrawingsDelete, onDrawingDuplicate, onDrawingsDuplicate, onDrawingLayerMove, onDrawingsLayerMove, onDrawingsCreateMagnetGroup, onDrawingMagnetDisable, onFogCreate, onFogReplaceAll, onFogChange, onFogsChange, onFogsMove, onFogTransformsChange, onFogExplorationChange, onFogDelete, onFogsDelete, onFogCoverFullMap, onMapPlacementChange, onTokenDrop, onTokensMove, onTokenMovePreview, onTokenLayerMove, onTokensLayerMove, onTokenLockChange, onTokenChange, onTokensChange, onTokenTransformsChange, onTokenDelete, onTokensDelete, onTokensCreateMagnetGroup, onTokenMagnetEnabledChange, onTokenMagnetLink, onTokenMagnetUnlink }: MapViewportProps) {
+  const noteImageMap=useNoteImageMap();
   const objectOrder = useMemo(() => reconcileMapObjectOrder(mapObjectOrder, [['drawing', mapDrawings], ['token', mapTokens], ['poi', mapPois]]), [mapDrawings, mapObjectOrder, mapPois, mapTokens]);
   const objectZIndex = useMemo(() => new globalThis.Map(objectOrder.map((ref, index) => [`${ref.family}\u0000${ref.id}`, index + 3])), [objectOrder]);
   const drawingById = useMemo(() => new globalThis.Map(mapDrawings.map(item => [item.id, item])), [mapDrawings]);
@@ -4127,6 +4130,32 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       ref={viewportRef}
       key={mapId}
       data-map-viewport
+      onDragOver={event=>{
+        if(isOwner&&noteImageMap?.enabled&&event.dataTransfer.types.includes(NOTE_IMAGE_MAP_DRAG_TYPE)){
+          event.preventDefault();event.dataTransfer.dropEffect='copy';
+        }
+      }}
+      onDrop={event=>{
+        if(!isOwner||!noteImageMap?.enabled||!onDrawingCreate||
+          !event.dataTransfer.types.includes(NOTE_IMAGE_MAP_DRAG_TYPE))return;
+        event.preventDefault();event.stopPropagation();
+        let data;
+        try{data=JSON.parse(event.dataTransfer.getData(NOTE_IMAGE_MAP_DRAG_TYPE));}catch{return;}
+        if(data.campaignId!==campaignId||typeof data.src!=='string'||
+          !Number.isFinite(data.width)||!Number.isFinite(data.height)||
+          data.width<1||data.height<1||data.width>1600||data.height>1600)return;
+        const imageSrc=noteImageMapSource(data.src,campaignId??'');
+        if(!imageSrc)return;
+        const point=mapPointFromClient(event.clientX,event.clientY);
+        if(!point)return;
+        const scale=Math.min(1,400/data.width,400/data.height);
+        const width=data.width*scale,height=data.height*scale,now=new Date().toISOString();
+        onDrawingCreate({id:crypto.randomUUID(),kind:'image',imageSrc,
+          x:point.x-width*Math.max(0,Math.min(1,Number.isFinite(data.grabX)?data.grabX:.5)),
+          y:point.y-height*Math.max(0,Math.min(1,Number.isFinite(data.grabY)?data.grabY:.5)),
+          width,height,rotation:0,visible:true,createdAt:now,updatedAt:now,
+          style:{strokeColor:'#000000',fillColor:'transparent',strokeWidth:0,opacity:1,fillOpacity:0,lineStyle:'solid'}});
+      }}
       data-map-tool-active={activeTool}
       data-map-panning={panning || undefined}
       data-map-move-target={moveTargetAvailable ? 'movable' : 'fixed'}
@@ -4330,7 +4359,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                           ['sw', 0, rendered.height],
                           ['se', rendered.width, rendered.height],
                         ] as const
-                      ).map(([corner, x, y]) => <rect key={corner} className="pointer-events-auto cursor-nwse-resize" x={x - 7 / view.scale} y={y - 7 / view.scale} width={14 / view.scale} height={14 / view.scale} fill="white" stroke="#06b6d4" strokeWidth={3 / view.scale} onPointerDown={(event) => beginDrawingTransform(event, drawing, 'resize', corner)} onPointerMove={moveDrawingTransform} onPointerUp={finishDrawingTransform} onPointerCancel={finishDrawingTransform} />)}
+                      ).map(([corner, x, y]) => <rect key={corner} data-map-drawing-resize={corner} className="pointer-events-auto cursor-nwse-resize" x={x - 7 / view.scale} y={y - 7 / view.scale} width={14 / view.scale} height={14 / view.scale} fill="white" stroke="#06b6d4" strokeWidth={3 / view.scale} onPointerDown={(event) => beginDrawingTransform(event, drawing, 'resize', corner)} onPointerMove={moveDrawingTransform} onPointerUp={finishDrawingTransform} onPointerCancel={finishDrawingTransform} />)}
                     {isOwner && !drawing.pinned && (
                       <>
                         <line x1={rendered.width / 2} y1={0} x2={rendered.width / 2} y2={-28 / view.scale} stroke="#67e8f9" strokeWidth={1.5 / view.scale} />
@@ -5269,7 +5298,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   </TooltipTrigger>
                   <TooltipContent side="top">{drawing.magnetGroupId ? 'Disattiva collegamenti magnetici' : 'Collegamenti magnetici'}</TooltipContent>
                 </Tooltip>
-                <Tooltip open={drawingTooltip === 'style'}>
+                {drawing.kind!=='image'&&<Tooltip open={drawingTooltip === 'style'}>
                   <TooltipTrigger asChild>
                     <button
                       {...tooltipEvents('style')}
@@ -5289,7 +5318,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="top">{drawing.kind === 'text' ? 'Modifica testo' : drawingStyleEditorOpen ? 'Chiudi modifiche' : 'Modifica grafica'}</TooltipContent>
-                </Tooltip>
+                </Tooltip>}
                 {drawing.kind === 'text' && (
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -5300,7 +5329,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     <TooltipContent side="top">{drawingStyleEditorOpen ? 'Chiudi formattazione testo' : 'Formattazione testo'}</TooltipContent>
                   </Tooltip>
                 )}
-                {drawing.kind !== 'text' && (
+                {drawing.kind !== 'text' && drawing.kind !== 'image' && (
                   <Tooltip open={drawingTooltip === 'path'}>
                     <TooltipTrigger asChild>
                       <button
@@ -5440,7 +5469,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   </div>
                 </div>
               )}
-              {drawingStyleEditorOpen && drawing.kind !== 'text' && (
+              {drawingStyleEditorOpen && drawing.kind !== 'text' && drawing.kind !== 'image' && (
                 <>
                   <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[var(--dash-border-soft)] pt-2">
                     <label className="flex items-center justify-between gap-2 text-[var(--dash-muted)]">

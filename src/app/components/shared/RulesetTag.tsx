@@ -1,4 +1,4 @@
-import { Skull, Swords, Castle, Sparkles, FileText, BookOpen } from 'lucide-react';
+import { SkullIcon as Skull, SwordIcon as Swords, CastleTurretIcon as Castle, SparkleIcon as Sparkles, FileTextIcon as FileText, BookOpenIcon as BookOpen } from '@phosphor-icons/react';
 import { RULESETS, type RulesetId } from '../../campaigns/campaignTypes';
 
 export const RULESET_ICONS: Record<RulesetId, React.ReactNode> = {
@@ -12,8 +12,10 @@ export const RULESET_ICONS: Record<RulesetId, React.ReactNode> = {
 
 export function RulesetTag({
   rulesetId,
+  onPaper = false,
 }: {
   rulesetId: RulesetId;
+  onPaper?: boolean;
 }) {
   if (rulesetId === 'custom') return null;
   const ruleset = RULESETS[rulesetId] ?? RULESETS.custom;
@@ -24,9 +26,11 @@ export function RulesetTag({
   // sopra una foto di copertina (banner di CampaignHome, card Panoramica),
   // dove una tinta leggera si mescolava con l'immagine sottostante.
   const style = {
-    borderColor: `${ruleset.color}55`,
+    borderColor: rulesetId === 'hsc'
+      ? 'color-mix(in srgb, var(--ruleset-hsc-tag-ink) 70%, transparent)'
+      : onPaper ? '#b9a17c' : `${ruleset.color}55`,
     backgroundColor: 'rgba(0,0,0,0.85)',
-    color: ruleset.color,
+    color: rulesetId === 'hsc' ? 'var(--ruleset-hsc-tag-ink)' : onPaper ? '#f5e9d4' : ruleset.color,
   };
 
   return (

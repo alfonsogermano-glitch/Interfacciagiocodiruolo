@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type * as React from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { ArrowLeft, Clipboard, GripVertical, Maximize2, Minimize2, Pencil, Save, Trash2, Wrench, X } from 'lucide-react';
-import { Copy } from '@/app/components/IconeCopia';
+import { ArrowLeftIcon as ArrowLeft, ClipboardIcon as Clipboard, CopyIcon as Copy, DotsSixVerticalIcon as GripVertical, ArrowsOutIcon as Maximize2, ArrowsInIcon as Minimize2, PencilIcon as Pencil, FloppyDiskIcon as Save, TrashIcon as Trash2, WrenchIcon as Wrench, XIcon as X } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { usePortalContainer } from '../../ui/portal-container';
 import { useAuth } from '../../../auth/AuthContext';
 import { useCampaign } from '../../../campaigns/CampaignContext';
 import { CUSTOM_DICE_LIBRARY_CHANGED_EVENT, loadCustomDice } from '../../../../services/supabase/diceCustomDiceService';
 import { CustomDieLibraryIcon } from '../dice/CustomDieLibraryIcon';
+import { useDiceCapabilities } from '../dice/DiceCapabilitiesContext';
 import { DiceNumericStepper } from '../dice/DiceNumericStepper';
 import { useOptionalDiceSession } from '../dice/DiceSessionContext';
 import { getCustomDieQuickRollMax, toCustomDieRollSnapshot } from '../dice/diceCustomDie';
@@ -513,6 +513,7 @@ function DiceEditForm({ dicePos, modifiers, lookup, customDice, customDiceLoadin
   onSave: (name: string, formula: string, title: ModifierTitleFormat, mode: DiceMode, quantity: number, customDie: CustomDieRollSnapshot | null) => void;
   onCancel: () => void;
 }) {
+  const capabilities = useDiceCapabilities();
   const [nameDraft, setNameDraft] = useState(initialName);
   const [titleFormat, setTitleFormat] = useState(initialTitle);
   const [diceMode, setDiceMode] = useState<DiceMode>(initialMode);
@@ -804,7 +805,7 @@ function DiceEditForm({ dicePos, modifiers, lookup, customDice, customDiceLoadin
         <div className="grid grid-cols-2 gap-1.5">
           {(['standard', 'custom'] as const).map((option) => (
             <label key={option} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs ${diceMode === option ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/15 text-[var(--dash-text-strong)]' : 'border-[var(--dash-border-soft)] bg-[var(--dash-surface)] text-[var(--dash-text)]'}`}>
-              <input type="radio" name={`note-dice-mode-${dicePos}`} value={option} checked={diceMode === option} onChange={() => selectMode(option)} className="accent-[var(--dash-accent)]" />
+              <input type="radio" name={`note-dice-mode-${dicePos}`} value={option} disabled={option==='custom'&&!capabilities.library} checked={diceMode === option} onChange={() => selectMode(option)} className="accent-[var(--dash-accent)] disabled:cursor-not-allowed" />
               {option === 'standard' ? 'Standard' : 'Custom'}
             </label>
           ))}

@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { AlertCircle } from 'lucide-react';
+import { WarningCircleIcon as AlertCircle } from '@phosphor-icons/react';
 import { usePortalContainer } from '../../ui/portal-container';
 import type { NoteContainerRejection } from './noteContainerPolicy';
 

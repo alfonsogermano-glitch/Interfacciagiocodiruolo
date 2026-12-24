@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { CaretRightIcon as ChevronRight } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { type Folder, type FolderEntityType } from '../../../services/supabase/foldersService';
 import { UNFILED_DROP_ID, type FolderDropTarget } from '../session/shared/useFolderDragDrop';

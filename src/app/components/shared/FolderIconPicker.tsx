@@ -1,4 +1,4 @@
-import { Folder, X } from 'lucide-react';
+import { FolderIcon as Folder, XIcon as X } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { FOLDER_ICON_OPTIONS } from './folderIconCatalog';
 

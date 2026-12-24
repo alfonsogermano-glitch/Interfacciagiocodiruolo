@@ -1,5 +1,14 @@
 # Atomic menu services design (functional parity backlog)
 
+## Correction verified 2026-11-26
+
+The public PG `/copy-to-campaign` route returns 404 without a session instead
+of reaching an authentication gate. The codebase also has no corresponding
+character route/service. Earlier frontend fixture evidence must not be
+described as a working live backend. Candidate 14 disables the copy command
+unless the server advertises an independently implemented `characterCopy`
+capability. See `MENUS-14-2026-11-26.md`.
+
 Status: design for upcoming releases. The session Sheets visual phase is closed
 with release `20261125-sheet-visual-10` (default portrait fallback fix).
 

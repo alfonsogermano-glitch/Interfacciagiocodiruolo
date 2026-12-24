@@ -56,4 +56,25 @@ test('player-specific read trusts cookie only, never parameters; no write endpoi
   assert.deepEqual(caps.capabilities.playerCharacters,{read:true,write:false});
  });
  assert.deepEqual(calls,[['campaigns',player],['chars',player,campaign]]);
+ });
+test('member sheets and claimant-only detail require cookie and reject forged query keys',async()=>{
+ const calls=[];
+ const character='e3000000-0000-4000-8000-000000000005';
+ await serve(handler({
+  list:async()=>({characters:[]}),listCampaigns:async()=>({campaigns:[]}),
+  listMemberSheets:async(...args)=>{calls.push(['member',...args]);return {characters:[],npcs:[],monsters:[]};},
+  readClaimed:async(...args)=>{calls.push(['claimed',...args]);return {character:{id:character}};},
+ }),async base=>{
+  const list=base+'/vtt/player-sheets?campaignId='+campaign;
+  const detail=base+'/vtt/player-claimed-sheet/'+character+'?campaignId='+campaign;
+  assert.equal((await fetch(list)).status,401);
+  assert.equal((await fetch(detail)).status,401);
+  assert.equal((await fetch(list,{headers:{cookie}})).status,200);
+  assert.equal((await fetch(detail,{headers:{cookie}})).status,200);
+  assert.equal((await fetch(list+'&playerId='+player,{headers:{cookie}})).status,400);
+  assert.equal((await fetch(detail+'&ownerId='+player,{headers:{cookie}})).status,400);
+  assert.equal((await fetch(detail.replace('campaignId=','campaignId=bad&campaignId='),{headers:{cookie}})).status,400);
+  assert.equal((await fetch(list,{method:'POST',headers:{cookie,origin}})).status,404);
+ });
+ assert.deepEqual(calls,[['member',player,campaign],['claimed',player,campaign,character]]);
 });

@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
-import {Ghost,Lightbulb,MapPin,Play,Scroll,Swords} from 'lucide-react';
+import {GhostIcon as Ghost,LightbulbIcon as Lightbulb,MapPinIcon as MapPin,PlayIcon as Play,ScrollIcon as Scroll,SwordIcon as Swords} from '@phosphor-icons/react';
 import {listArubaChapters,listArubaNarrativeContent,listArubaScenes} from './client.mjs';
 
 type Chapter={id:string;title:string;mapUrl?:string|null;mapMetadata?:{gridVisible?:boolean;gridColumns?:number;gridRows?:number}};

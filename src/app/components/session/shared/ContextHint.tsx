@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Lightbulb } from 'lucide-react';
+import { LightbulbIcon as Lightbulb } from '@phosphor-icons/react';
 
 export function ContextHint({ children, title = 'Suggerimento' }: { children: ReactNode; title?: string }) {
   return (

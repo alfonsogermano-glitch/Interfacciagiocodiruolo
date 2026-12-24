@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Search, X } from 'lucide-react';
+import { ClockIcon as Clock, MagnifyingGlassIcon as Search, XIcon as X } from '@phosphor-icons/react';
 import { EMOJI_GROUPS, type EmojiGroup, type EmojiItem } from '../../../data/emojiData';
 import { EmojiFlag } from './EmojiFlag';
 import { chatEmojiAsset } from './chatEmojiAssets';

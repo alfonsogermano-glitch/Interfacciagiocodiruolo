@@ -31,3 +31,31 @@ test('writes from separate character contexts never block each other',async()=>{
  await awaitArubaNoteWrites('camp','character-B');
  release();await awaitArubaNoteWrites('camp','character-A');
 });
+test('success on a different tab cannot erase an unsaved tab failure',async()=>{
+ registerArubaNoteWrite('isolation','entity','broken',Promise.reject(Error('Tab A non salvata')));
+ await assert.rejects(()=>awaitArubaNoteWrites('isolation','entity'),/Tab A/);
+ registerArubaNoteWrite('isolation','entity','other',Promise.resolve());
+ await assert.rejects(()=>awaitArubaNoteWrites('isolation','entity'),/Tab A/);
+ registerArubaNoteWrite('isolation','entity','broken',Promise.resolve());
+ await awaitArubaNoteWrites('isolation','entity');
+});
+test('leaving drains writes added while the original pending batch settles',async()=>{
+ let releaseA,releaseB;
+ const a=new Promise(r=>{releaseA=r;});
+ const b=new Promise(r=>{releaseB=r;});
+ registerArubaNoteWrite('drain','entity','a',a);
+ let closed=false;
+ const close=awaitArubaNoteWrites('drain','entity').then(()=>{closed=true;});
+ registerArubaNoteWrite('drain','entity','b',b);
+ releaseA();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(closed,false);
+ releaseB();await close;
+ assert.equal(closed,true);
+});
+test('a throwing presentation listener cannot change persistence results',async()=>{
+ const off=subscribeArubaNoteError('observer','entity',()=>{throw Error('view failed');});
+ registerArubaNoteWrite('observer','entity','note',Promise.resolve());
+ await awaitArubaNoteWrites('observer','entity');
+ off();
+});

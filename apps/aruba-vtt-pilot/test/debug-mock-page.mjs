@@ -1,0 +1,12 @@
+import {chromium} from 'playwright-core';
+import {mockApi} from './browser-original-notes.mjs';
+const browser=await chromium.launch({headless:true,channel:'chrome'});
+const page=await browser.newPage({viewport:{width:1440,height:900}});
+page.on('console',message=>{if(message.type()==='error')console.log('CONSOLE',message.text());});
+page.on('pageerror',error=>console.log('PAGEERROR',error.message,error.stack?.slice(0,800)));
+mockApi(page);
+await page.goto('http://127.0.0.1:4188/vtt/',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(1500);
+console.log('BODY',(await page.locator('body').innerText()).slice(0,500));
+console.log('CAMPAGNE',await page.getByRole('button',{name:'Campagne',exact:true}).count());
+await browser.close();

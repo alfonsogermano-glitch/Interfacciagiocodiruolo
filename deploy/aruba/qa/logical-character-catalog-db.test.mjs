@@ -9,7 +9,7 @@ const sheetData={style:'Jock',viaggio:'Campione',ambiti:{},abilita:{},tratti:[],
 const body={name:'Mara',ruleset:'hsc',sheetData};
 async function fixture({legacyAssignment=false}={}){
  const db=new PGlite(),directory=new URL('../sql/',import.meta.url);
- for(const name of readdirSync(directory).filter(n=>/^\d{3}_.*\.sql$/.test(n)&&Number(n.slice(0,3))<=39&&![35,36,37].includes(Number(n.slice(0,3)))).sort()){
+  for(const name of readdirSync(directory).filter(n=>/^\d{3}_.*\.sql$/.test(n)&&Number(n.slice(0,3))<=39&&![35,36,37].includes(Number(n.slice(0,3)))).sort()){
   if(name.startsWith('039_')&&legacyAssignment){
    const result=await db.query("SELECT pg_get_functiondef('hollowgate_vtt.assign_logical_character_to_campaign(uuid,uuid,uuid)'::regprocedure) AS definition");
    const legacy=result.rows[0].definition.replaceAll(';RETURN;',';').replace(
@@ -21,8 +21,10 @@ async function fixture({legacyAssignment=false}={}){
  END IF;`);
    await db.exec(legacy);
   }
-  await db.exec(readFileSync(new URL(name,directory),'utf8'));
- }
+   await db.exec(readFileSync(new URL(name,directory),'utf8'));
+  }
+  // The catalog service also lists GM-custodied claimed characters (migration 060).
+  await db.exec(readFileSync(new URL('060_vtt_gm_claim_custody.sql',directory),'utf8'));
  await db.query(`INSERT INTO hollowgate_auth.users(id,email,display_name,status,email_verified_at,source) VALUES
   ($1,'pg-gm@example.invalid','GM','active',now(),'local'),($2,'pg-player@example.invalid','Player','active',now(),'local')`,[gm,player]);
  const campaign=(await db.query("INSERT INTO hollowgate_vtt.campaigns(owner_id,name,description,ruleset) VALUES($1,'QA','','hsc') RETURNING id",[gm])).rows[0].id;

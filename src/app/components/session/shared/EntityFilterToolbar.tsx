@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Search, LayoutGrid, List, ListFilter } from 'lucide-react';
+import { MagnifyingGlassIcon as Search, SquaresFourIcon as LayoutGrid, ListIcon as List, FunnelIcon as ListFilter } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 
 // Ricerca/ordinamento/vista/toggle-filtri genuinamente riusabili tra
@@ -18,6 +18,7 @@ interface EntityFilterToolbarProps {
   onSortChange: (mode: SortMode) => void;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
+  viewPlacement?: 'after-sort' | 'end';
   // Filtri/pill rapidi specifici del contesto chiamante (es. assegnato/non
   // assegnato a una campagna), renderizzati nella stessa riga tra
   // ordinamento e pulsante Filtri.
@@ -37,6 +38,7 @@ export function EntityFilterToolbar({
   onSortChange,
   viewMode,
   onViewModeChange,
+  viewPlacement = 'end',
   children,
   filtersOpen,
   onToggleFilters,
@@ -68,24 +70,7 @@ export function EntityFilterToolbar({
           <option value="name-desc">Ordina: Nome (Z-A)</option>
         </select>
 
-        {children}
-
-        {filtersPanel && onToggleFilters && (
-          <button
-            type="button"
-            onClick={onToggleFilters}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-              filtersOpen
-                ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)] text-[var(--dash-text-strong)]'
-                : 'border-[var(--dash-border-soft)] bg-[var(--dash-surface)] text-[var(--dash-muted)] hover:text-[var(--dash-text)]'
-            }`}
-          >
-            <ListFilter className="h-3.5 w-3.5" />
-            Filtri
-          </button>
-        )}
-
-        <div className="ml-auto flex gap-1 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] p-1">
+         <div className={`${viewPlacement === 'end' ? 'order-10 ml-auto ' : ''}flex h-[30px] items-center gap-1 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] p-0`}>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -120,7 +105,24 @@ export function EntityFilterToolbar({
             </TooltipTrigger>
             <TooltipContent side="top">Vista a lista</TooltipContent>
           </Tooltip>
-        </div>
+         </div>
+
+         {children}
+
+         {filtersPanel && onToggleFilters && (
+           <button
+             type="button"
+             onClick={onToggleFilters}
+             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+               filtersOpen
+                 ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)] text-[var(--dash-text-strong)]'
+                 : 'border-[var(--dash-border-soft)] bg-[var(--dash-surface)] text-[var(--dash-muted)] hover:text-[var(--dash-text)]'
+             }`}
+           >
+             <ListFilter className="h-3.5 w-3.5" />
+             Filtri
+           </button>
+         )}
       </div>
 
       {filtersOpen && filtersPanel && (

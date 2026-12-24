@@ -1,5 +1,5 @@
 import { createElement, useEffect, useMemo, useState, type ComponentType, type SVGProps } from 'react';
-import { Search, X } from 'lucide-react';
+import { MagnifyingGlassIcon as Search, XIcon as X } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
 import { ICON_CATEGORIES } from './tiptapIconData';
 import { ICON_DATA, ICON_META } from './tiptapIconData';

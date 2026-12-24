@@ -49,8 +49,8 @@ test('Caddy proxies the real character API before the VTT index.html fallback',(
 
 test('original HSC panels include theme and utility layers without resetting site chrome',()=>{
  const css=readFileSync(new URL('../src/legacy-wizard.css',import.meta.url),'utf8');
- assert.match(css,/@import "tailwindcss\/theme";/);
- assert.match(css,/@import "tailwindcss\/utilities" source\(none\);/);
+ assert.match(css,/@import "tailwindcss\/theme" layer\(theme\);/);
+ assert.match(css,/@import "tailwindcss\/utilities" layer\(utilities\) source\(none\);/);
  assert.doesNotMatch(css,/@import "tailwindcss";/);
  for(const part of ['CharacterCreationWizard','CompleteCharacterSheet','FrischezzaTracker','FoliaSpiral','ConditionsPanel','TurbePanel','EquipmentPanel'])
   assert.ok(css.includes('/'+part+'.tsx'),part+' source missing');

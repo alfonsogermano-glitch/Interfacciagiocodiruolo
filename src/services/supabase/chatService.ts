@@ -1,5 +1,12 @@
 import { supabase } from '../../lib/supabaseClient';
 import { persistenceKey } from '../storage/persistenceMode';
+// Compatibility transport for the non-Aruba build. Aruba aliases this service
+// to an event-driven subscriber with the same cleanup contract.
+export function subscribeChatUpdates(_campaignId:string,refresh:()=>Promise<void>){
+ void refresh();
+ const timer=window.setInterval(()=>void refresh(),3000);
+ return ()=>window.clearInterval(timer);
+}
 import type { DiceSkinId, RollCustomDieFace, RollResult } from '../../app/components/session/dice/diceTypes';
 
 export type ChatEntryKind = 'message' | 'roll' | 'attachment';

@@ -11,8 +11,11 @@ export function composeOwnedCampaignPlayerRows(members,characters,ownerId,assign
   if(!m||typeof m.userId!=='string'||seen.has(m.userId)||
      !['gm','player'].includes(m.role)||typeof m.displayName!=='string'||
      !m.displayName.trim())throw new Error('Partecipante non valido');
+  if(m.avatarUrl!==undefined&&(typeof m.avatarUrl!=='string'||
+   !/^(\/vtt\/user-avatar\/[0-9a-f-]{36}\/content|data:image\/|https:\/\/)/.test(m.avatarUrl)))throw new Error('Ritratto partecipante non valido');
   seen.add(m.userId);
-  return {userId:m.userId,displayName:m.displayName,role:m.role,characters:[]};
+  return {userId:m.userId,displayName:m.displayName,role:m.role,
+   ...(m.avatarUrl?{avatarUrl:m.avatarUrl}:{}),characters:[]};
  });
  const ownerRows=rows.filter(m=>m.userId===ownerId&&m.role==='gm');
  if(ownerRows.length!==1)throw new Error('GM della campagna non verificato');
@@ -53,8 +56,30 @@ export function validateOwnedCampaignPlayerSnapshot(members,characters,ownerId,a
   if(!ids.has(id)||typeof value!=='boolean')throw new Error('Disponibilità non verificata');
  }
   for(const [id] of assignments){
-  if(!availabilityEnabled||availability.get(id)!==true)throw new Error('Assegnazione a personaggio non disponibile');
+   const character=characters.find(c=>c.id===id);
+   if(character?.personalOwnerId!==undefined){
+    if(character.personalOwnerId===ownerId||assignments.get(id)!==character.personalOwnerId||
+     availability.get(id)===true||claims.has(id))throw Error('Appartenenza personale non verificata');
+   }else if(!availabilityEnabled||availability.get(id)!==true)throw new Error('Assegnazione a personaggio non disponibile');
+  }
+  for(const character of characters){
+   if(character.personalOwnerId!==undefined&&assignments.get(character.id)!==character.personalOwnerId)
+    throw Error('Personaggio personale senza appartenenza verificata');
   }
   if(claimsEnabled&&!assignmentsEnabled)throw new Error('Claim senza assegnazioni verificate');
  return rows;
+}
+
+// Claims are authoritative for a claimed sheet's presence even when the
+// legacy assignment projection omits it. Never infer a player from GM ownership.
+export function validateCampaignPresenceClaims(members,characters,claims){
+ if(!(claims instanceof Map)||claims.size>100)throw Error('Claim campagna non verificati');
+ const players=new Set(members.filter(member=>member.role==='player').map(member=>member.userId));
+ const sheets=new Map(characters.map(character=>[character.id,character]));
+ for(const [characterId,playerId] of claims){
+  const sheet=sheets.get(characterId);
+  if(!players.has(playerId)||!sheet||sheet.status!=='active'||sheet.personalOwnerId!==undefined)
+   throw Error('Presenza del personaggio richiesto non verificata');
+ }
+ return claims;
 }

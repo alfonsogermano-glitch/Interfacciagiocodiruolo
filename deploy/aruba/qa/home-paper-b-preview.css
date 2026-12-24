@@ -1,0 +1,31 @@
+/* B refinement, preview only. Irregular decoration is masked to the paper. */
+.feature-grid{width:min(100%,1200px);gap:18px}
+.feature-grid article,.feature-grid article:hover{
+ position:relative;isolation:isolate;aspect-ratio:auto;min-height:162px;
+ padding:42px 26px 20px 44px;display:flex;flex-direction:row;
+ align-items:flex-start;justify-content:flex-start;gap:10px;
+ border:0;border-radius:0;box-shadow:none;
+ background:url('/preview-media/paper-torn.png') center/100% 100% no-repeat;
+ filter:drop-shadow(0 6px 10px #0009);
+ transition:transform .24s ease,filter .24s ease;
+}
+.feature-grid article:hover{transform:translate3d(0,-6px,0);filter:drop-shadow(0 7px 12px #000b) drop-shadow(0 0 8px #c9a04eaa) drop-shadow(0 0 20px #c9a04e55)}
+.feature-grid article>div,.feature-grid .feature-icon{position:relative;z-index:2}
+.feature-grid h2{color:#302014;font:700 17px/1.2 Georgia,serif;margin:0 0 7px}
+.feature-grid p{color:#3e2e1f;font-size:13px;font-weight:700;line-height:1.45}
+.feature-grid h2,.feature-grid p{-webkit-text-stroke:1px #f4e3ba;paint-order:stroke fill}
+.feature-grid .feature-icon{color:#674119;width:23px;height:23px;flex:0 0 23px}
+.feature-grid .paper-marks{
+ position:absolute;inset:0;z-index:1;pointer-events:none;
+ mask:url('/preview-media/paper-torn.png') center/100% 100% no-repeat;
+ -webkit-mask:url('/preview-media/paper-torn.png') center/100% 100% no-repeat;
+ overflow:hidden;
+}
+.feature-grid .paper-stamp{position:absolute;height:auto;max-width:none;pointer-events:none;mix-blend-mode:multiply}
+.feature-grid .paper-keepsake{position:absolute;height:auto;max-width:none;pointer-events:none}
+.feature-grid .paper-clip{mix-blend-mode:multiply;filter:drop-shadow(1px 2px 1px #0007)}
+.feature-grid .paper-print{mix-blend-mode:multiply}
+.feature-grid article::before,.feature-grid article::after{content:none}
+@media(max-width:900px){.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.feature-grid{max-width:380px;grid-template-columns:1fr;gap:12px}.feature-grid article{min-height:156px;padding:39px 30px 20px 46px}.feature-grid h2{font-size:17px}.feature-grid p{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.feature-grid article{transition:none}.feature-grid article:hover{transform:none}}

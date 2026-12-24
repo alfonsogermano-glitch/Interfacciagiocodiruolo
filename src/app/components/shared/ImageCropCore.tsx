@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Check, Loader2, RotateCcw, Trash2, X } from 'lucide-react';
+import { CheckIcon as Check, CircleNotchIcon as Loader2, ArrowCounterClockwiseIcon as RotateCcw, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react';
 import { Images } from '../IconeRaccoltaImmagini';
 import { ImageSun } from '../IconeImmagine';
 import Cropper, { type Area } from 'react-easy-crop';
@@ -50,7 +50,7 @@ export interface ImageCropCoreProps {
   /** Optional Aruba upload transport: only the cropped JPEG is persisted.
    * Original source preservation remains a separate, disabled feature.
    * Existing legacy consumers continue to use their original storage. */
-  uploadCropped?: (blob: Blob) => Promise<{publicUrl: string}>;
+   uploadCropped?: (blob: Blob, context?: {sourceUrl:string;cropArea:Area}) => Promise<{publicUrl: string}>;
   /** Separate owner-only Aruba source transport; optional and never invoked
    * for existing consumers unless preserveSource=true. */
   uploadSource?: (blob: Blob) => Promise<{publicUrl: string}>;
@@ -315,7 +315,9 @@ export function ImageCropCore({ bucket, storagePath, cropShape = 'rect', aspect 
         uploadedSourceUrl = sourcePublicUrl.startsWith('data:') ? sourcePublicUrl : `${sourcePublicUrl}?t=${Date.now()}`;
       }
       const blob = await getCroppedBlob(rawImageSrc, croppedAreaPixels);
-      const { publicUrl } = uploadCropped ? await uploadCropped(blob) : await uploadContentAsset(bucket, storagePath, blob, { upsert: true, contentType: 'image/jpeg' });
+      const { publicUrl } = uploadCropped ? await uploadCropped(blob,
+        croppedArea ? {sourceUrl:rawImageSrc,cropArea:croppedArea} : undefined)
+        : await uploadContentAsset(bucket, storagePath, blob, { upsert: true, contentType: 'image/jpeg' });
       const uploadedUrl = publicUrl.startsWith('data:') ? publicUrl : `${publicUrl}?t=${Date.now()}`;
 
       if (selectedFile && preserveSource && !uploadSource && !uploadCropped) {
@@ -365,7 +367,7 @@ export function ImageCropCore({ bucket, storagePath, cropShape = 'rect', aspect 
       setCroppedArea(null);
     } catch (err) {
       console.error('Errore upload immagine:', err);
-      setError('Caricamento non riuscito. Riprova.');
+      setError(err instanceof Error ? err.message : 'Caricamento non riuscito. Riprova.');
     } finally {
       setIsUploading(false);
     }

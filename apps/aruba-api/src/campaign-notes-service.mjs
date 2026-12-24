@@ -1,5 +1,8 @@
 import {CampaignRejected} from './campaign-service.mjs';
 const MAX_RICH_CONTENT_BYTES=1024*1024;
+export class CampaignNoteRevisionConflict extends CampaignRejected{
+ constructor(){super('La nota è stata modificata da un altro utente. Il testo locale non è stato salvato.',409);}
+}
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id=(value,label)=>{
@@ -21,18 +24,30 @@ const map=row=>({
  parentId:row.parent_note_id,position:row.tab_position,visibility:row.visibility,
  scope:row.scope??'shared',folderId:row.folder_id??null,
  creatorId:row.creator_id??null,editorOwnerId:row.editor_owner_id??row.creator_id??null,
- updatedAt:row.updated_at??null,
+  updatedAt:row.updated_at??null,
+  ...(row.edit_revision!=null?{revision:String(row.edit_revision)}:{}),
  titleIcon:row.title_icon??null,tabOrder:row.tab_order??null,
 });
-export function createCampaignNotesService({pool}){
- if(typeof pool?.query!=='function')throw new TypeError('PostgreSQL pool required');
+export function createCampaignNotesService({pool,trashEmptyEnabled=false,trashRestoreAllEnabled=false,revisionGuardEnabled=false}){
+  if(typeof pool?.query!=='function')throw new TypeError('PostgreSQL pool required');
+  if(typeof trashEmptyEnabled!=='boolean')throw new TypeError('Invalid trash empty flag');
+   if(typeof trashRestoreAllEnabled!=='boolean')throw new TypeError('Invalid trash restore-all flag');
+   if(typeof revisionGuardEnabled!=='boolean')throw new TypeError('Invalid Note revision flag');
+   const mapRows=rows=>rows.map(row=>{
+    if(revisionGuardEnabled&&(row.edit_revision==null||
+      !/^(0|[1-9]\d*)$/.test(String(row.edit_revision))))
+     throw new Error('Authorized Note revision missing');
+    return map(row);
+   });
  async function list(ownerId,campaignId,parentId=null){
   id(ownerId,'Utente');id(campaignId,'Campagna');
   if(parentId!==null)id(parentId,'Nota padre');
   const {rows}=await pool.query(
-   'SELECT * FROM hollowgate_vtt.list_owned_campaign_notes($1,$2,$3)',
+    revisionGuardEnabled?
+     'SELECT n.*, hollowgate_vtt.member_campaign_note_revision($1,$2,n.id) AS edit_revision FROM hollowgate_vtt.list_owned_campaign_notes($1,$2,$3) n':
+     'SELECT * FROM hollowgate_vtt.list_owned_campaign_notes($1,$2,$3)',
    [ownerId,campaignId,parentId]);
-  return {notes:rows.map(map)};
+   return {notes:mapRows(rows)};
  }
  // Member reads must NEVER use the owner-only list routine: the DB filters
  // private documents and revoked memberships using the authenticated user ID.
@@ -40,9 +55,11 @@ export function createCampaignNotesService({pool}){
   id(userId,'Utente');id(campaignId,'Campagna');
   if(parentId!==null)id(parentId,'Nota padre');
   const {rows}=await pool.query(
-   'SELECT * FROM hollowgate_vtt.list_member_campaign_notes_ui($1,$2,$3)',
+    revisionGuardEnabled?
+     'SELECT n.*, hollowgate_vtt.member_campaign_note_revision($1,$2,n.id) AS edit_revision FROM hollowgate_vtt.list_member_campaign_notes_ui($1,$2,$3) n':
+     'SELECT * FROM hollowgate_vtt.list_member_campaign_notes_ui($1,$2,$3)',
    [userId,campaignId,parentId]);
-  return {notes:rows.map(map)};
+   return {notes:mapRows(rows)};
  }
  async function create(ownerId,campaignId,data){
   id(ownerId,'Utente');id(campaignId,'Campagna');
@@ -65,7 +82,12 @@ export function createCampaignNotesService({pool}){
  }
  async function save(ownerId,campaignId,noteId,data){
   [ownerId,campaignId,noteId].forEach((v,i)=>id(v,['Utente','Campagna','Nota'][i]));
-  exact(data,['title','contentRich','position','visibility']);
+   exact(data,revisionGuardEnabled?
+    ['title','contentRich','position','visibility','revision']:
+    ['title','contentRich','position','visibility']);
+   if(revisionGuardEnabled&&(!/^(0|[1-9]\d*)$/.test(data.revision??'')||
+    BigInt(data.revision)>9223372036854775807n))
+    throw new CampaignRejected('Revisione Nota non valida',400);
   const title=name(data.title);
   if(data.contentRich!==null&&
     (!data.contentRich||typeof data.contentRich!=='object'||Array.isArray(data.contentRich)||
@@ -74,15 +96,29 @@ export function createCampaignNotesService({pool}){
   if(!Number.isInteger(data.position)||data.position<0||data.position>10000||
     !['private','all'].includes(data.visibility))
    throw new CampaignRejected('Proprietà nota non valide',400);
-  const {rows}=await pool.query(
-   'SELECT hollowgate_vtt.save_member_campaign_note($1,$2,$3,$4,$5::jsonb,$6,$7) AS id',
-   [ownerId,campaignId,noteId,title,data.contentRich===null?null:JSON.stringify(data.contentRich),
-    data.position,data.visibility]);
-  if(rows[0]?.id!==noteId)
+   let savedRows;
+   try{({rows:savedRows}=await pool.query(
+     revisionGuardEnabled?
+      'SELECT hollowgate_vtt.save_member_campaign_note_if_revision($1,$2,$3,$4::bigint,$5,$6::jsonb,$7,$8) AS revision':
+      'SELECT hollowgate_vtt.save_member_campaign_note($1,$2,$3,$4,$5::jsonb,$6,$7) AS id',
+     revisionGuardEnabled?
+      [ownerId,campaignId,noteId,data.revision,title,data.contentRich===null?null:JSON.stringify(data.contentRich),data.position,data.visibility]:
+      [ownerId,campaignId,noteId,title,data.contentRich===null?null:JSON.stringify(data.contentRich),data.position,data.visibility]));}
+    catch(error){
+      if(revisionGuardEnabled&&error.code==='HG001')
+       throw new CampaignNoteRevisionConflict();
+    if(error.code==='42501'&&error.message.includes('Note image not authorized'))
+     throw new CampaignRejected('Un’immagine della nota non è disponibile o non è autorizzata',403);
+    if(error.code==='P0001'&&error.message.includes('Note image storage quota reached'))
+     throw new CampaignRejected('Quota immagini raggiunta: massimo 100 immagini distinte per tab e spazio limitato per campagna.',409);
+    throw error;
+   }
+   const rows=savedRows;
+   if(revisionGuardEnabled?rows[0]?.revision==null:rows[0]?.id!==noteId)
    throw new CampaignRejected('Nota non trovata o non autorizzata',404);
   // The SQL routine has already confirmed the exact per-campaign author/GM write.
   // Never reread only the root list: that would drop saved child tabs.
-  return {savedId:noteId};
+   return {savedId:noteId,...(revisionGuardEnabled?{revision:String(rows[0].revision)}:{})};
  }
  async function moveToFolder(ownerId,campaignId,noteId,folderId){
   [ownerId,campaignId,noteId].forEach((value,i)=>id(value,['Utente','Campagna','Nota'][i]));
@@ -165,5 +201,28 @@ export function createCampaignNotesService({pool}){
    throw new CampaignRejected('Elemento Cestino non trovato o non autorizzato',404);
   return {restoredId:itemId,kind};
  }
- return {list,listForMember,create,save,archive,moveToFolder,setTitleIcon,setSubtabOrder,changeScope,listTrash,restoreTrash};
+  async function emptyTrash(actorId,campaignId){
+   id(actorId,'Utente');id(campaignId,'Campagna');
+   const {rows}=await pool.query(
+    'SELECT * FROM hollowgate_vtt.empty_owned_campaign_trash($1,$2)',[actorId,campaignId]);
+   const row=rows[0];
+   if(!row)throw new CampaignRejected('Cestino non autorizzato o con riferimenti ancora attivi',409);
+   if(!Number.isInteger(row.notes_deleted)||row.notes_deleted<0||
+      !Number.isInteger(row.folders_deleted)||row.folders_deleted<0)
+    throw Error('Svuotamento Cestino non confermato');
+   return {emptied:true,campaignId,notesDeleted:row.notes_deleted,foldersDeleted:row.folders_deleted};
+  }
+  async function restoreAllTrash(actorId,campaignId){
+   id(actorId,'Utente');id(campaignId,'Campagna');
+   const {rows}=await pool.query(
+    'SELECT * FROM hollowgate_vtt.restore_all_owned_campaign_trash($1,$2)',[actorId,campaignId]);
+   const row=rows[0];
+   if(!row)throw new CampaignRejected('Cestino non autorizzato o con riferimenti non validi',409);
+   if(!Number.isInteger(row.notes_restored)||row.notes_restored<0||
+      !Number.isInteger(row.folders_restored)||row.folders_restored<0)
+    throw Error('Ripristino completo non confermato');
+   return {restored:true,campaignId,notesRestored:row.notes_restored,foldersRestored:row.folders_restored};
+  }
+   return {revisionGuardEnabled,list,listForMember,create,save,archive,moveToFolder,setTitleIcon,setSubtabOrder,changeScope,listTrash,restoreTrash,
+   ...(trashEmptyEnabled?{emptyTrash}:{}),...(trashRestoreAllEnabled?{restoreAllTrash}:{})};
 }

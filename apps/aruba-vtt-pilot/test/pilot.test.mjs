@@ -127,13 +127,14 @@ test('home overview follows the original HomeScreen geometry without an empty ri
  const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
  const vite=readFileSync(new URL('../vite.config.mjs',import.meta.url),'utf8');
  assert.match(code,/contentClassName=\{`content\$\{section==='home'\?' home-content':''\}`\}/);
- assert.match(vite,/src="\/vtt\/hollowgate-logo\.png"/);
- assert.match(vite,/src="\/vtt\/icon-source-1024\.png"/);
+ assert.match(vite,/src="\/vtt\/assets\/hollowgate-logo\.png"/);
+ assert.match(vite,/src="\/vtt\/assets\/icon-source-1024\.png"/);
  assert.match(code,/className="home-hero"/);
  assert.match(code,/className="home-section-heading"/);
  assert.match(code,/import \{CampaignBannerDisplay\} from '\.\.\/\.\.\/\.\.\/src\/app\/components\/shared\/CampaignBannerDisplay'/);
  assert.match(code,/<CampaignBannerDisplay campaign=\{recent\} size="compact"\/>/);
- assert.match(code,/campaign=\{availableCampaigns\[0\]\?\?null\}/);
+ assert.match(code,/campaign=\{recentCampaign\}/);
+ assert.match(code,/const recentCampaign=selectRecentCampaign\(availableCampaigns,campaignRecency\)/);
  assert.match(css,/\.home-content>\.home-section\{margin-top:56px\}/);
  assert.match(css,/\.home-content \.quick-card h3\{[^}]*font-size:18px/);
  assert.match(css,/\.home-content \.quick-card-icon\{[^}]*width:36px;height:36px;margin-bottom:16px/);
@@ -162,10 +163,12 @@ test('Aruba session reuses the ORIGINAL dice game engine and quick-roll state wi
   const src=readFileSync(new URL('../src/ArubaDiceTools.tsx',import.meta.url),'utf8');
   const quick=readFileSync(new URL('../../../src/app/components/session/dice/DiceQuickRollFloating.tsx',import.meta.url),'utf8');
  const engine=readFileSync(new URL('../../../src/app/components/session/dice/diceEngine.ts',import.meta.url),'utf8');
-  assert.match(main,/\(section==='session'\|\|section==='map'\)&&activeCampaign&&<ArubaDiceToolsProvider key=\{activeCampaign\.id\+':'\+user\.id\}/);
-  assert.match(src,/import \{rollDiceFormula\} from '\.\.\/\.\.\/\.\.\/src\/app\/components\/session\/dice\/diceEngine'/);
+   assert.match(main,/<ArubaSessionDiceBoundary enabled=\{section==='session'\|\|section==='map'\}/);
+   assert.match(src,/<ArubaDiceToolsProvider key=\{campaign\.id\+':'\+user\.id\}/);
+   assert.match(src,/import \{cryptoDiceRng,rollDiceFormula\} from '\.\.\/\.\.\/\.\.\/src\/app\/components\/session\/dice\/diceEngine'/);
   assert.match(quick,/addStandardQuickDie, buildQuickRollItems, clearQuickRoll/);
-  assert.match(src,/identity:\{campaignId:campaign.id,rollerId:user.id,rollerName:user.displayName\}/);
+   assert.match(src,/identity=\{campaignId:campaign.id,rollerId:user.id,rollerName:user.displayName\}/);
+   assert.match(src,/rollDiceFormula\(\{identity,request\}\)/);
   assert.match(src,/result.visibility==='public'/);
   assert.match(src,/secret rolls stay local/);
  assert.doesNotMatch(src,/supabase|sessionStorage|localStorage|Math\.random/);
@@ -240,7 +243,9 @@ test('original complete character sheet uses real Aruba save and owner-only soft
  const original=readFileSync(new URL('../../../src/app/components/session/shared/EntityDetailView.tsx',import.meta.url),'utf8');
  const vite=readFileSync(new URL('../vite.config.mjs',import.meta.url),'utf8');
  assert.match(source,/import \{EntityDetailView\} from/);
- assert.match(source,/onUpdate=\{update\} canEdit=\{true\}/);
+  assert.match(source,/onUpdate=\{update\} canEdit=\{!draft\.personalOwnerId\}/);
+  assert.match(source,/if\(draft\.personalOwnerId\|\|archiving\|\|busy\.current\)return/);
+  assert.match(source,/if\(draft\.personalOwnerId\|\|busy\.current\)return/);
 assert.match(source,/async function archive\(\)/);
  assert.match(source,/queue\.current=queue\.current\.catch/);
  for(const part of ['FrischezzaTracker','FoliaSpiral','ConditionsPanel','TurbePanel','EquipmentPanel'])
@@ -294,7 +299,7 @@ test('global character entry respects original three tabs and invokes wizard wit
  assert.doesNotMatch(character,/name="name" required maxLength=\{120\}/);
  assert.match(character,/createCharacterDraft\(fetch,campaignId,character\.name,ownerId\)/);
   assert.match(layout,/activeCampaignOwned&&\(gmMenu\.some\(item=>item\.id===section\)\|\|section==='campaigns'\)\?<ArubaGmSectionSidebar/);
- assert.match(styles,/main-workspace-row>\.content:has\(\.aruba-character-library\)/);
+  assert.match(styles,/main-workspace-row>\.content:has\(input\[placeholder="Cerca personaggi\.\.\."\]\)/);
 });
 
 test('Aruba imports original EntityCard and FilterToolbar visual components, with safe image adapter',()=>{
@@ -484,8 +489,19 @@ test('campaigns page mirrors the original layout with Aruba data and disabled lo
  assert.match(main,/<ArubaCampaignsPage campaigns=\{availableCampaigns\} loading=\{campaignLoading\}/);
  assert.doesNotMatch(main,/function CampaignList/);
  assert.doesNotMatch(main,/Le tue campagne/);
- assert.match(page,/h-\[156px\]/);
- assert.match(page,/w-\[154px\]/);
+  assert.match(page,/h-\[156px\]/);
+  assert.match(page,/w-\[154px\]/);
+ assert.match(page,/className="aruba-campaign-cards"/);
+  assert.match(page,/className="aruba-campaign-card flex h-\[156px\]/);
+ assert.match(css,/\.aruba-campaign-cards\{display:flex;flex-direction:column/);
+ assert.match(css,/\.aruba-character-portrait\{[^}]*width:140px/);
+ assert.match(css,/\.aruba-character-card\{[^}]*min-height:150px/);
+ assert.match(page,/function CampaignPortrait/);
+  assert.match(page,/h-full w-\[154px\]/);
+ assert.match(page,/className="relative z-10 h-full w-full object-cover"/);
+ assert.doesNotMatch(page,/linear-gradient/);
+ assert.doesNotMatch(page,/items-center justify-center p-5/);
+ assert.match(page,/isOwner=\{campaign\.ownerId===ownerId\}/);
  assert.match(page,/import \{RulesetTag\} from '\.\.\/\.\.\/\.\.\/src\/app\/components\/shared\/RulesetTag'/);
  assert.match(page,/VISIBLE_RULESETS/);
  assert.match(page,/listOwnedCampaignRoster/);
@@ -502,6 +518,10 @@ test('campaign branding validation accepts only same-campaign authenticated cont
  const branded={id:'12345678-1234-4123-8123-123456789abc',ownerId:'12345678-1234-4123-8123-123456789abc',name:'Campaign',description:'',ruleset:'hsc',createdAt:'2026-11-14',logoUrl:'/vtt/campaigns/12345678-1234-4123-8123-123456789abc/visual-assets/'+asset+'/content',coverImageUrl:null};
  assert.equal(validateCampaign(branded).logoUrl,'/vtt/campaigns/12345678-1234-4123-8123-123456789abc/visual-assets/'+asset+'/content');
  assert.equal(validateCampaign(branded).coverImageUrl,null);
+ assert.equal(validateCampaign({...branded,lastOpenedAt:'2026-12-02T10:00:00.000Z',updatedAt:'2026-12-02T09:00:00.000Z'}).lastOpenedAt,'2026-12-02T10:00:00.000Z');
+ assert.equal(validateCampaign({...branded,updatedAt:'2026-12-02T09:00:00.000Z'}).updatedAt,'2026-12-02T09:00:00.000Z');
+ assert.throws(()=>validateCampaign({...branded,lastOpenedAt:'not-a-date'}),/apertura campagna/i);
+ assert.throws(()=>validateCampaign({...branded,updatedAt:'not-a-date'}),/modifica campagna/i);
  assert.throws(()=>validateCampaign({...branded,logoUrl:'https://evil.supabase.co/vtt/campaigns/x/visual-assets/y/content'}),/copertina/i);
  assert.throws(()=>validateCampaign({...branded,coverImageUrl:'/vtt/campaigns/98765432-9876-4987-8987-987654321abc/visual-assets/'+asset+'/content'}),/copertina/i);
 });

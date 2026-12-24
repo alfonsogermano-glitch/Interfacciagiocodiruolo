@@ -4,6 +4,14 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {compareOriginalSheets} from './sheet-visual-comparison.mjs';
+import {exerciseSheetActions} from './sheet-actions-scenario.mjs';
+import {exerciseEditorParity} from './editor-parity-scenario.mjs';
+import {exerciseNoteImageUpload} from './note-image-upload-scenario.mjs';
+import {validateNoteImage} from '../../aruba-api/src/note-image-service.mjs';
+import {createHash} from 'node:crypto';
+import {exerciseMobileSheets} from './mobile-sheets-scenario.mjs';
+import {exerciseNoteImageMap} from './note-image-map-scenario.mjs';
+import {exerciseNoteCustomDice} from './note-custom-dice-scenario.mjs';
 
 const base=process.env.HG_E2E_BASE??'http://127.0.0.1:4173';
 const campaign='b0da2f75-f700-454c-9ba4-65bc0c8838ef';
@@ -16,6 +24,14 @@ const characterId='eeaa5632-f050-4eb4-a0f4-3981443bf19e';
 const playerId='2675f0a2-ad43-4f2d-ad01-6cfb9e8919b0';
 const recoveredImages=process.env.HG_E2E_RECOVERED_IMAGES==='1';
 const sheetParity=process.env.HG_E2E_SHEET_PARITY==='1';
+const sheetActions=process.env.HG_E2E_SHEET_ACTIONS==='1';
+const trashEmpty=process.env.HG_E2E_TRASH_EMPTY==='1';
+const trashRestoreAll=process.env.HG_E2E_TRASH_RESTORE_ALL==='1';
+const noteImagesEnabled=process.env.HG_E2E_NOTE_IMAGES==='1';
+const customDiceEnabled=process.env.HG_E2E_CUSTOM_DICE==='1';
+const customDieId='ba000000-0000-4000-8000-000000000010';
+const customFaceId='ba000000-0000-4000-8000-000000000011';
+const noteImageMapEnabled=noteImagesEnabled&&process.env.HG_E2E_NOTE_IMAGE_MAP==='1';
 const imageFixture='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRk0AAAAASUVORK5CYII=';
 const npcPortrait=`/vtt/campaigns/${campaign}/visual-assets/10000000-0000-4000-8000-000000000002/content`;
 const monsterPortrait=`/vtt/campaigns/${campaign}/visual-assets/10000000-0000-4000-8000-000000000003/content`;
@@ -30,16 +46,25 @@ const capability=(enabled,assignmentsEnabled=false,portraitsEnabled=false)=>({
  capabilities:{
   campaigns:{read:true,write:true},
   campaignRoster:{read:true,write:false},
-  characters:{read:true,write:true},
+   characters:{read:true,write:true},
+   characterCopy:{read:sheetActions,write:sheetActions},
   characterAvailability:{read:true,write:true},
   characterAssignments:{read:assignmentsEnabled,write:assignmentsEnabled},
    characterPortraits:{read:portraitsEnabled,write:portraitsEnabled},
    ...(sheetParity?{visualAssets:{read:true,write:true}}:{}),
-  entityNotes:{read:false,write:false},
+   entityNotes:{read:sheetActions,write:sheetActions},
+   narrativeEntityNotes:{read:sheetActions,write:sheetActions},
   campaignNotes:{read:true,write:true},
   campaignNoteFolders:{read:true,write:true},
-   originalNotesPanel:{read:enabled,write:enabled},
-   diceFormulas:{read:true,write:true},
+    originalNotesPanel:{read:enabled,write:enabled},
+    campaignTrashEmpty:{read:enabled&&trashEmpty,write:enabled&&trashEmpty},
+     campaignTrashRestoreAll:{read:enabled&&trashRestoreAll,write:enabled&&trashRestoreAll},
+      noteImages:{read:enabled&&noteImagesEnabled,write:enabled&&noteImagesEnabled},
+      noteImageMap:{read:enabled&&noteImageMapEnabled,write:enabled&&noteImageMapEnabled},
+      ...(noteImageMapEnabled?{campaignDocuments:{read:true,write:true}}:{}),
+    diceFormulas:{read:true,write:true},
+    diceLibraryCore:{read:customDiceEnabled,write:customDiceEnabled},
+    diceFaceImages:{read:customDiceEnabled,write:customDiceEnabled},
    narrativeContent:{read:true,write:true},
    chapters:{read:true,write:true},
    scenes:{read:true,write:true},
@@ -51,11 +76,15 @@ const send=(route,status,body)=>route.fulfill({
  headers:{'cache-control':'no-store'},body:JSON.stringify(body),
 });
 function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,portraitsEnabled=false}={}){
-  const store={notes:[],trash:[],folders:[],formulas:[],requests:[],next:0,rejectNextCharacterSave:false,
+   const store={notes:[],trash:[],trashFolders:[],folders:[],formulas:[],requests:[],next:0,rejectNextCharacterSave:false,
+   entityTabs:[],nextEntityTab:0,rejectNextNoteSave:false,rejectNextNarrativeSave:false,
+   copyTargetsVisible:false,rejectNextCampaignList:false,rejectNextCopy:false,copies:[],
   characterAvailability:new Map([[characterId,assignmentsEnabled]]),
   characterAssignments:new Map(),
   rejectNextAssignment:false,
-  portrait:null,
+    noteImages:new Map(),noteImageLeases:new Map(),nextImageLease:1,rejectNextImageUpload:false,
+    documents:new Map(),
+   portrait:null,
   portraitMime:'image/jpeg',
   portraitSource:null,
   characters:[{id:characterId,campaignId:campaign,ownerId:user,name:'Mara di prova',
@@ -77,6 +106,15 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
    monsters:[{id:'40000000-0000-4000-8000-000000000002',campaignId:campaign,name:'Bestia prova',description:'Mostro di test',
     ...(recoveredImages?{portraitImageUrl:monsterPortrait}:{})}],
   };
+  store.customDice=customDiceEnabled?[{
+   id:customDieId,campaignId:campaign,ownerProfileId:user,name:'Custom Note QA',sides:6,
+   quickRollQuantity:1,definitionMode:'faces',resultDisplayMode:'single',bodyColor:'#20242f',
+   symbolColor:'#ffffff',skinId:'none',effectsEnabled:false,textureScale:100,iconName:null,
+   folderId:null,sortOrder:0,createdAt:'2026-11-28T00:00:00.000Z',updatedAt:'2026-11-28T00:00:00.000Z',
+   faces:Array.from({length:6},(_,i)=>({index:i+1,role:'single',numericValue:i+1,label:'',
+    resultGroup:null,isLibraryIcon:i===0,visual:{kind:'image',assetPath:customFaceId,
+     publicUrl:`/vtt/campaigns/${campaign}/dice-face-images/${customFaceId}/content`}})),
+  }]:[];
   page.route('**/vtt/**',async route=>{
   const request=route.request(),url=new URL(request.url());
   const path=url.pathname,method=request.method();
@@ -85,7 +123,67 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
   if(path==='/vtt/'||path==='/vtt/index.html'||path.startsWith('/vtt/assets/'))
    return route.continue();
   const raw=request.postData();
-  const body=raw?JSON.parse(raw):{};
+   const body=raw?JSON.parse(raw):{};
+   const imageUpload=/^\/vtt\/campaigns\/([^/]+)\/notes\/([^/]+)\/images(?:\/([^/]+))?$/.exec(path);
+   const imageRead=/^\/vtt\/campaigns\/([^/]+)\/note-images\/([^/]+)\/content$/.exec(path);
+   const mapImageRead=/^\/vtt\/campaigns\/([^/]+)\/map-note-images\/([^/]+)\/content$/.exec(path);
+   if(mapImageRead&&method==='GET'){
+    const image=store.noteImages.get(mapImageRead[2]);
+    if(!image||![...store.documents.values()].some(d=>JSON.stringify(d).includes(mapImageRead[2])))
+     return send(route,404,{error:'Map image not referenced'});
+    return route.fulfill({status:200,contentType:image.mimeType,body:image.bytes,
+     headers:{'cache-control':'private, no-cache, must-revalidate'}});
+   }
+   const documentRoute=new RegExp('^/vtt/campaigns/'+campaign+'/documents/([^/]+)$').exec(path);
+   if(documentRoute){
+    const key=documentRoute[1];
+    if(method==='GET')return send(route,200,{value:store.documents.get(key)??null});
+    if(method==='PUT'){
+     store.requests.push({path,method,body});store.documents.set(key,body.value);
+     return send(route,200,{value:body.value});
+    }
+    if(method==='DELETE'){store.documents.delete(key);return send(route,200,{deleted:true});}
+   }
+   if(path===`/vtt/campaigns/${campaign}/chapters/60000000-0000-4000-8000-000000000001/scenes`)
+    return send(route,200,{scenes:[]});
+   if(path===`/vtt/campaigns/${campaign}/scenes`)return send(route,200,{scenes:[]});
+   if(path==='/vtt/qa-note-image-map.png')
+    return route.fulfill({status:200,contentType:'image/png',body:Buffer.from(imageFixture,'base64')});
+   if(imageUpload&&method==='POST'){
+    if(!noteImagesEnabled)return send(route,404,{error:'Not enabled'});
+    store.requests.push({path,method,body});
+    if(store.rejectNextImageUpload){store.rejectNextImageUpload=false;return send(route,409,{error:'Quota immagini di prova raggiunta'});}
+    let value;try{value=validateNoteImage(body);}catch(e){return send(route,e.status??400,{error:e.message});}
+    const digest=createHash('sha256').update(value.bytes).digest('hex');
+    let image=[...store.noteImages.values()].find(i=>i.digest===digest);
+    if(!image){
+     const id='bb000000-0000-4000-8000-'+String(store.noteImages.size+1).padStart(12,'0');
+     image={...value,id,digest};store.noteImages.set(id,image);
+    }
+    let leaseId=null;
+    if(!store.notes.some(n=>n.id===imageUpload[2]&&JSON.stringify(n.contentRich).includes(image.id))){
+     leaseId='cc000000-0000-4000-8000-'+String(store.nextImageLease++).padStart(12,'0');
+     store.noteImageLeases.set(leaseId,{imageId:image.id,noteId:imageUpload[2]});
+    }
+    if(store.imageUploadBarrier){const barrier=store.imageUploadBarrier;store.imageUploadBarrier=null;await barrier;}
+    return send(route,201,{imageId:image.id,leaseId,src:`/vtt/campaigns/${campaign}/note-images/${image.id}/content`,
+     width:value.width,height:value.height,byteLength:value.bytes.length});
+   }
+   if(imageRead&&method==='GET'){
+    if(store.rejectImageReads)return send(route,403,{error:'Accesso immagine revocato'});
+    const image=store.noteImages.get(imageRead[2]);
+    if(!image)return send(route,404,{error:'Missing image'});
+    return route.fulfill({status:200,contentType:image.mimeType,body:image.bytes,
+     headers:{'cache-control':'private, no-cache, must-revalidate',etag:'"'+image.digest+'"'}});
+   }
+   if(imageUpload&&method==='DELETE'){
+    store.requests.push({path,method,body});
+    const imageId=imageUpload[3];
+    store.noteImageLeases.delete(body.leaseId);
+    if(![...store.noteImageLeases.values()].some(l=>l.imageId===imageId)&&
+      !store.notes.some(n=>JSON.stringify(n.contentRich).includes(imageId)))store.noteImages.delete(imageId);
+    return send(route,200,{released:true});
+   }
   store.requests.push({path,method,body});
    if(path==='/vtt/bootstrap')return send(route,authorized?200:401,
     authorized?capability(enabled,assignmentsEnabled,portraitsEnabled):{error:'Non autenticato'});
@@ -143,7 +241,7 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
    store.characterAvailability.set(characterId,body.availableForPlayers);
    return send(route,200,{id:characterId,availableForPlayers:body.availableForPlayers});
   }
-   if(path==='/vtt/characters'&&method==='GET')
+    if(path==='/vtt/characters'&&method==='GET')
     return send(route,200,{characters:store.characters});
    if(path==='/vtt/characters/'+characterId&&method==='PUT'){
     if(store.rejectNextCharacterSave){
@@ -152,24 +250,66 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
     }
     if(body.campaignId!==campaign)return send(route,400,{error:'Wrong campaign'});
     Object.assign(store.characters[0],{name:body.name,sheetData:body.sheetData});
-    return send(route,200,{character:store.characters[0]});
+     return send(route,200,{character:store.characters[0]});
+    }
+   if(path==='/vtt/characters/'+characterId+'/copy-to-campaign'&&method==='POST'){
+    if(store.rejectNextCopy){store.rejectNextCopy=false;return send(route,503,{error:'Copy rejected'});}
+    const character={...structuredClone(store.characters[0]),campaignId:body.campaignId,
+     id:'70000000-0000-4000-8000-000000000001'};
+    store.copies.push(character);
+    return send(route,200,{character});
+   }
+   for(const prefix of ['/vtt/entity-notes','/vtt/narrative-entity-notes']){
+    if(path!==prefix&&!path.startsWith(prefix+'/'))continue;
+    const scope=prefix.includes('narrative')?
+     (body.kind??url.searchParams.get('kind'))+':'+(body.entityId??url.searchParams.get('entityId')):
+     'pg:'+(body.characterId??url.searchParams.get('characterId'));
+    if(method==='GET')return send(route,200,{notes:store.entityTabs.filter(n=>n.scope===scope)});
+    if(method==='POST'){
+     const note={id:'80000000-0000-4000-8000-'+String(++store.nextEntityTab).padStart(12,'0'),
+      scope,tab_name:body.tabName,content:'',content_rich:null,position:store.entityTabs.length,
+      hidden:false,visibility:'all',parent_note_id:body.parentId??null,tab_order:null};
+     store.entityTabs.push(note);return send(route,200,{note});
+    }
+    const noteId=path.slice(prefix.length+1);
+    const note=store.entityTabs.find(n=>n.id===noteId&&n.scope===scope);
+    if(!note)return send(route,404,{error:'Unauthorized tab'});
+    if(method==='PATCH'){
+     if(store.rejectNoteSaves||store.rejectNextNoteSave){store.rejectNextNoteSave=false;return send(route,503,{error:'Isolated tab save failure'});}
+     if(store.holdNoteSave)await store.holdNoteSave;
+     Object.assign(note,{tab_name:body.tabName,content:body.content,content_rich:body.contentRich,
+      position:body.position,hidden:body.hidden,visibility:body.visibility});
+     return send(route,200,{note});
+    }
+    if(method==='DELETE'){
+     if(store.rejectNextNoteDelete){store.rejectNextNoteDelete=false;return send(route,503,{error:'Isolated tab delete failure'});}
+     store.entityTabs=store.entityTabs.filter(n=>n.id!==noteId);
+     return send(route,200,{archivedId:noteId});
+    }
    }
   if(path==='/vtt/campaigns/'+campaign+'/roster'&&method==='GET')
    return send(route,200,{members:[{userId:user,displayName:'GM di prova',role:'gm'},{userId:playerId,displayName:'Giocatore prova',role:'player'}]});
-   if(path==='/vtt/campaigns'&&method==='GET')
-    return send(route,200,{campaigns:[campaignRow]});
+    if(path==='/vtt/campaigns'&&method==='GET'){
+     if(store.rejectNextCampaignList){store.rejectNextCampaignList=false;return send(route,503,{error:'List unavailable'});}
+     return send(route,200,{campaigns:[campaignRow,...(store.copyTargetsVisible?[
+      {...campaignRow,id:'90000000-0000-4000-8000-000000000001',name:'Destinazione compatibile',logoUrl:null},
+      {...campaignRow,id:'90000000-0000-4000-8000-000000000002',name:'Regolamento incompatibile',ruleset:'dnd5e',logoUrl:null},
+     ]:[])]});
+    }
    if(path===`/vtt/campaigns/${campaign}/chapters`)return send(route,200,{chapters:[
     process.env.HG_E2E_INVALID_CHAPTERS==='1'?
      {id:'60000000-0000-4000-8000-000000000001',campaignId:campaign,title:'Capitolo incompleto'}:
      {id:'60000000-0000-4000-8000-000000000001',campaignId:campaign,title:'Capitolo originale',
       description:'',notes:'',kind:'standard',isActive:true,nextChapterIds:[],
-      mapUrl:'https://njcnkovruynhtsgzgrxi.supabase.co/storage/v1/object/public/visual-assets/owner/map.webp',
+       mapUrl:noteImageMapEnabled?new URL('/vtt/qa-note-image-map.png',base).href:
+        'https://njcnkovruynhtsgzgrxi.supabase.co/storage/v1/object/public/visual-assets/owner/map.webp',
       mapMetadata:{},locationMetadata:{},created_at:'2026-01-02T03:04:05.123456+00:00',updated_at:'2026-01-02T03:04:05+00:00'},
    ]});
    for(const kind of ['npcs','monsters']){
     if(path!==`/vtt/campaigns/${campaign}/narrative/${kind}`)continue;
     if(method==='GET')return send(route,200,{items:store.narrative[kind]});
-    if(method==='PUT'){
+     if(method==='PUT'){
+      if(store.rejectNextNarrativeSave){store.rejectNextNarrativeSave=false;return send(route,503,{error:'Isolated narrative save failure'});}
      const index=store.narrative[kind].findIndex(item=>item.id===body.id);
      if(index<0||body.campaignId!==campaign)return send(route,404,{error:'Not authorized'});
      store.narrative[kind][index]=structuredClone(body);
@@ -177,6 +317,12 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
     }
    }
    const formulaBase=`/vtt/campaigns/${campaign}/dice-formulas`;
+   if(path===`/vtt/campaigns/${campaign}/custom-dice`&&method==='GET')
+    return send(route,customDiceEnabled?200:404,customDiceEnabled?{dice:store.customDice}:{error:'Disabled'});
+   if(path===`/vtt/campaigns/${campaign}/dice-folders`&&method==='GET')
+    return send(route,customDiceEnabled?200:404,customDiceEnabled?{folders:[]}:{error:'Disabled'});
+   if(path===`/vtt/campaigns/${campaign}/dice-face-images/${customFaceId}/content`)
+    return route.fulfill({status:200,contentType:'image/png',body:Buffer.from(imageFixture,'base64')});
    if(path===formulaBase&&method==='GET')return send(route,200,{formulas:store.formulas});
    if(path===formulaBase&&method==='POST'){
     const formula={id:'30000000-0000-4000-8000-000000000001',campaignId:campaign,ownerProfileId:user,
@@ -198,13 +344,31 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
     parentId:body.parentId??null,position:0,icon:null});
    return send(route,200,{folderId});
   }
-  if(path==='/vtt/campaign-notes/trash'&&method==='GET')
+   if(path==='/vtt/campaign-notes/trash'&&method==='GET')
    return send(route,200,{notes:store.trash.map(note=>({
     id:note.id,tab_name:note.title,content:'',
     entity_type:note.parentId?'note':'campaign',hidden:note.scope==='gm',
     deleted_at:'2026-11-12T14:00:00.000Z',
-   })),folders:[]});
-  if(path==='/vtt/campaign-notes/trash/restore'&&method==='POST'){
+   })),folders:store.trashFolders.map(f=>({
+    id:f.id,name:f.name,entity_type:f.scope==='gm'?'gmnotes':'campaignnotes',deleted_at:'2026-11-12T14:00:00.000Z',
+   }))});
+   if(path==='/vtt/campaign-notes/trash/restore-all'&&method==='POST'){
+    if(!trashRestoreAll||body.campaignId!==campaign||body.confirmation!=='RESTORE_ALL_TRASH')
+     return send(route,403,{error:'Restore-all not authorized'});
+    if(store.rejectNextRestoreAll){store.rejectNextRestoreAll=false;return send(route,503,{error:'Restore-all rejected'});}
+    const notesRestored=store.trash.length,foldersRestored=store.trashFolders.length;
+    store.folders.push(...store.trashFolders);store.trashFolders=[];
+    store.notes.push(...store.trash.map(n=>({...n,visibility:'private'})));store.trash=[];
+    return send(route,200,{restored:true,campaignId:campaign,notesRestored,foldersRestored});
+   }
+   if(path==='/vtt/campaign-notes/trash/empty'&&method==='POST'){
+    if(!trashEmpty||body.campaignId!==campaign||body.confirmation!=='EMPTY_TRASH')
+     return send(route,403,{error:'Trash empty not authorized'});
+    if(store.rejectNextTrashEmpty){store.rejectNextTrashEmpty=false;return send(route,503,{error:'Trash empty rejected'});}
+     const notesDeleted=store.trash.length,foldersDeleted=store.trashFolders.length;store.trash=[];store.trashFolders=[];
+     return send(route,200,{emptied:true,campaignId:campaign,notesDeleted,foldersDeleted});
+   }
+   if(path==='/vtt/campaign-notes/trash/restore'&&method==='POST'){
    const index=store.trash.findIndex(n=>n.id===body.itemId);
    if(index<0)return send(route,404,{error:'Not found'});
    const [note]=store.trash.splice(index,1);
@@ -227,12 +391,27 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
    store.notes.push(note);
    return send(route,200,{note});
   }
-  if(path.startsWith('/vtt/campaign-notes/')&&method==='PATCH'){
+   if(path.startsWith('/vtt/campaign-notes/scope/')&&method==='PATCH'){
+    const id=path.slice('/vtt/campaign-notes/scope/'.length);
+    const note=store.notes.find(n=>n.id===id);
+    if(!note)return send(route,404,{error:'Not found'});
+    if(note.creatorId!==user)return send(route,403,{error:'Only the GM author may change section'});
+    for(const row of store.notes.filter(n=>n.id===id||n.parentId===id)){
+     row.scope=body.scope;row.folderId=null;
+     row.visibility=row.id===id&&body.scope==='shared'?'all':'private';
+    }
+    return send(route,200,{noteId:id,scope:body.scope});
+   }
+   if(path.startsWith('/vtt/campaign-notes/')&&method==='PATCH'){
    const id=path.slice('/vtt/campaign-notes/'.length);
    const note=store.notes.find(n=>n.id===id);
-   if(!note)return send(route,404,{error:'Not found'});
+    if(!note)return send(route,404,{error:'Not found'});
+    if((note.parentId?store.notes.find(n=>n.id===note.parentId)?.creatorId:note.creatorId)!==user&&body.visibility!==note.visibility)
+     return send(route,403,{error:'Only author may change privacy'});
    note.title=body.title;
-   note.contentRich=body.contentRich;
+    note.contentRich=body.contentRich;
+    for(const [leaseId,lease] of store.noteImageLeases)
+     if(lease.noteId===id&&JSON.stringify(body.contentRich).includes(lease.imageId))store.noteImageLeases.delete(leaseId);
    note.position=body.position;
    note.visibility=body.visibility;
    return send(route,200,{savedId:id});
@@ -251,7 +430,20 @@ function mockApi(page,{enabled=true,authorized=true,assignmentsEnabled=false,por
 const browser=await chromium.launch({headless:true,channel:process.env.HG_BROWSER_CHANNEL??'chrome'});
 const errors=[];
 try{
- if(process.env.HG_E2E_FOCUSED==='1'){
+ if(process.env.HG_E2E_NOTE_IMAGE_MAP_ONLY==='1'){
+  const page=await browser.newPage({viewport:{width:2000,height:1100}});
+  page.on('pageerror',e=>errors.push(e.message));
+  const store=mockApi(page);
+  const dataBase64=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=400;c.height=300;
+   c.getContext('2d').fillRect(0,0,400,300);return c.toDataURL('image/webp').split(',')[1];
+  });
+  const image=validateNoteImage({mimeType:'image/webp',dataBase64});
+  const id='bb000000-0000-4000-8000-000000000001';
+  store.noteImages.set(id,{...image,id});
+  await exerciseNoteImageMap(page,{base,store,campaignId:campaign,userId:user,parentId:initialNote,noteId:secondNote});
+  await page.close();
+ }else if(process.env.HG_E2E_FOCUSED==='1'){
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   page.setDefaultTimeout(10000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -277,7 +469,7 @@ try{
    await page.getByRole('button',{name:/Torna ai personaggi/}).click();
    await page.getByRole('button',{name:'Campagne',exact:true}).click();
    await page.getByRole('button',{name:'Apri campagna',exact:true}).click();
-   await page.getByRole('button',{name:'Entra nella campagna'}).click();
+    await page.getByRole('button',{name:'Entra nella campagna'}).click();
    const assertDecoded=async(scope,name)=>{
     const img=scope.getByRole('img',{name,exact:true});
     await img.waitFor();
@@ -298,6 +490,12 @@ try{
    await split.waitFor();
    await split.getByRole('button',{name:'Apri scheda di Mara di prova',exact:true}).click();
    await split.getByRole('region',{name:'Scheda di Mara di prova'}).waitFor();
+   if(!sheetActions){
+    assert.equal(await split.getByRole('button',{name:"Copia in un'altra campagna",exact:true}).isDisabled(),true);
+    await split.getByLabel('Azioni di Mara di prova').locator('[data-menu-dots]').click();
+    assert.equal(await page.getByRole('button',{name:"Copia in un'altra campagna",exact:true}).last().getAttribute('aria-disabled'),'true');
+    await split.getByRole('button',{name:'Apri scheda di Mara di prova',exact:true}).click();
+   }
    if(recoveredImages)await assertDecoded(split.locator('[data-session-sheet-detail="pg"]'),'Mara di prova');
    if(process.env.HG_E2E_VISUAL_REFERENCE)await compareOriginalSheets(browser,page,store,{campaign,ownerId:user,imageFixture});
    if(sheetParity){
@@ -347,6 +545,7 @@ try{
    ]);
    assert.equal(store.characters[0].campaignId,campaign);
    assert.equal(store.characters[0].sheetData.ambiti.Fisico,1);
+   if(sheetActions)await exerciseSheetActions(page,store,{campaign,characterId});
    if(recoveredImages){
     assert.equal(Object.hasOwn(store.characters[0].sheetData,'portraitImageUrl'),false,
      'display-only authenticated portrait must not be sent with sheet writes');
@@ -434,8 +633,11 @@ try{
    }));
    throw error;
   }
-  await page.close();
- }else{
+   await page.close();
+   if(process.env.HG_E2E_MOBILE==='1')
+    await exerciseMobileSheets(browser,{base,mockApi,characterId,playerId,errors});
+   }else{
+  if(process.env.HG_E2E_NOTES_ONLY!=='1'){
  // Test a real unauthenticated browser, not only a bootstrap unit test.
  {
   const page=await browser.newPage();
@@ -458,72 +660,18 @@ try{
  {
   const page=await browser.newPage();
   page.on('pageerror',e=>errors.push('disabled '+e.message));
-  mockApi(page,{enabled:false});
-  await page.goto(base,{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:'Campagne',exact:true}).click();
-  await page.getByRole('button',{name:'Apri campagna'}).click();
-  await page.getByRole('button',{name:'Entra nella campagna'}).click();
+   mockApi(page,{enabled:false});
+   await page.goto(base,{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:'Campagne',exact:true}).click();
+    await page.getByRole('button',{name:'Apri campagna'}).click();
+    await page.getByRole('button',{name:'Entra nella campagna'}).click();
   await page.locator('[data-aruba-session-rail="true"]').waitFor();
   assert.equal(await page.getByRole('button',{name:'Note',exact:true}).isDisabled(),true);
   assert.equal(await page.locator('[data-note-split-panel="true"]').count(),0);
   assert.equal(await page.locator('[data-note-split-panel="true"]').count(),0);
   await page.close();
  }
- // Mobile regression: character detail must not overlap the persistent rail.
- {
-  const page=await browser.newPage({viewport:{width:390,height:844}});
-  page.on('pageerror',e=>errors.push('mobile-character '+e.message));
-  mockApi(page,{assignmentsEnabled:true});
-  await page.goto(base,{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:'Campagne',exact:true}).click();
-  await page.getByRole('button',{name:'Apri campagna'}).click();
-  await page.getByRole('button',{name:'Entra nella campagna'}).click();
-  await page.locator('[data-aruba-session-rail="true"]').waitFor();
-  await page.locator('[data-campaign-character-id="'+characterId+'"]')
-   .getByRole('button',{name:'Apri scheda campagna di Mara di prova'}).click();
-  const detail=page.locator('[data-entity-context="characters-detail"]');
-  // The overlay wrapper is display:contents in the pilot and has no box;
-  // assert attachment, then wait for the actual visible sheet region.
-  await detail.waitFor({state:'attached'});
-  await page.getByRole('region',{name:'Scheda di Mara di prova'}).waitFor();
-  const layout=await page.evaluate(()=>{
-   const panel=document.querySelector('.aruba-entity-overlay [data-session-slide-over="true"]');
-   const rail=document.querySelector('.aruba-entity-rail');
-   const back=document.querySelector('.aruba-entity-back-column');
-   const content=document.querySelector('.aruba-entity-detail-main');
-   if(!panel||!rail||!back||!content)throw Error('Missing original character detail structure');
-   const p=panel.getBoundingClientRect(),r=rail.getBoundingClientRect();
-   const b=back.getBoundingClientRect(),c=content.getBoundingClientRect();
-   return {panelRight:p.right,railLeft:r.left,backBottom:b.bottom,contentTop:c.top,
-    contentWidth:c.width,viewport:window.innerWidth};
-  });
-  assert.ok(layout.panelRight<=layout.railLeft+2,'Detail must not overlap the 80px rail: '+JSON.stringify(layout));
-  assert.ok(layout.backBottom<=layout.contentTop+2,'Back control must sit above sheet on mobile: '+JSON.stringify(layout));
-  assert.ok(layout.contentWidth>150,'Sheet content must retain usable width: '+JSON.stringify(layout));
-  await detail.getByRole('button',{name:/Torna ai personaggi/}).click();
-  await detail.waitFor({state:'detached'});
-  // The Schede list is a distinct slide-over and must also remain clickable
-  // between the original 100px left navigation and 80px session rail.
-  const sessionRail=page.locator('[data-aruba-session-rail="true"]');
-  await sessionRail.getByRole('button',{name:'Schede',exact:true}).click();
-  const list=page.locator('.aruba-session-characters-host');
-  await list.waitFor({state:'attached'});
-  await list.getByRole('button',{name:'Apri scheda di Mara di prova'}).waitFor();
-  const listBounds=await page.evaluate(()=>{
-   const panel=document.querySelector('.aruba-session-characters-host [data-session-slide-over="true"]');
-   if(!panel)throw Error('Missing mobile Schede list slide-over');
-   const rect=panel.getBoundingClientRect();
-   return {left:rect.left,right:rect.right,width:rect.width,viewport:window.innerWidth};
-  });
-  assert.ok(listBounds.left>=99,'Schede list overlaps original left navigation: '+JSON.stringify(listBounds));
-  assert.ok(listBounds.right<=listBounds.viewport-79,'Schede list overlaps session rail: '+JSON.stringify(listBounds));
-  await list.getByRole('button',{name:'Apri scheda di Mara di prova'}).click();
-  await detail.waitFor({state:'attached'});
-  await page.getByRole('region',{name:'Scheda di Mara di prova'}).waitFor();
-  await detail.getByRole('button',{name:/Torna ai personaggi/}).click();
-  await detail.waitFor({state:'detached'});
-  await page.close();
- }
+  await exerciseMobileSheets(browser,{base,mockApi,characterId,playerId,errors});
  // Portraits in the GM archive and original detail/Token must be loaded
  // from authenticated Aruba only; the backend character JSON stays unchanged.
  {
@@ -622,10 +770,20 @@ try{
   await page.getByRole('button',{name:'Campagne',exact:true}).click();
   await page.getByRole('button',{name:'Apri campagna'}).click();
   await page.getByRole('button',{name:'Entra nella campagna'}).click();
-  const gm=page.getByRole('region',{name:'Partecipante GM di prova'});
+   // Home separates available premades; assignment controls live in Schede.
+   await page.getByRole('button',{name:'Menu campagna',exact:true}).click();
+   await page.getByRole('menuitem',{name:'Gestione campagna'}).click();
+   await page.getByRole('button',{name:'Schede',exact:true}).click();
+   const gm=page.getByRole('region',{name:'Partecipante GM di prova'});
   const player=page.getByRole('region',{name:'Partecipante Giocatore prova'});
   const assignedCard='[data-campaign-character-id="'+characterId+'"]';
-  await gm.locator(assignedCard).waitFor();
+   try{await gm.locator(assignedCard).waitFor();}
+   catch(error){
+    console.error('ASSIGNMENT_FIXTURE_DIAGNOSTICS',JSON.stringify({
+     text:await page.locator('body').innerText(),requests:store.requests,errors,
+    }));
+    throw error;
+   }
   assert.equal(await player.locator(assignedCard).count(),0);
   const choose=gm.getByRole('combobox',{name:'Assegna Mara di prova a un giocatore'});
   await choose.waitFor();
@@ -694,7 +852,8 @@ try{
   assert.equal(store.characterAssignments.has(characterId),false);
   await page.close();
  }
- // The authenticated, explicitly enabled trial uses the REAL two-column
+  }
+  // The authenticated, explicitly enabled trial uses the REAL two-column
  // SessionNotesPanel, with original GM/shared sections and persisted Note.
  {
   const page=await browser.newPage({viewport:{width:1440,height:900}});
@@ -704,14 +863,18 @@ try{
   // this tests recovery through the ORIGINAL Cestino row, not a fake button.
   store.trash.push({id:archivedNote,title:'Nota da ripristinare',
    parentId:null,scope:'shared',visibility:'private',contentRich:{type:'doc'},
-   position:0,folderId:null,creatorId:user,editorOwnerId:user});
+    position:0,folderId:null,creatorId:playerId,editorOwnerId:user});
   await page.goto(base,{waitUntil:'domcontentloaded'});
-  assert.equal(await page.getByRole('button',{name:'Note',exact:true}).count(),0,
-   'No Note tab before a selected campaign');
-  await page.getByRole('button',{name:'Campagne',exact:true}).click();
-  await page.getByRole('button',{name:'Apri campagna'}).click();
-  await page.getByRole('button',{name:'Entra nella campagna'}).click();
-  await page.getByRole('region',{name:'Partecipanti campagna'}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Note',exact:true}).count(),0,
+    'No Note tab before a selected campaign');
+   await page.getByRole('button',{name:'Campagne',exact:true}).click();
+   await page.getByRole('button',{name:'Apri campagna'}).click();
+   // Current campaign card enters its session directly. Older builds showed
+   // an intermediate "Entra nella campagna" action instead.
+   if(!(await page.locator('[data-aruba-session-rail="true"]').count()))
+    await page.getByRole('button',{name:'Entra nella campagna'}).click();
+   if(process.env.HG_E2E_NOTES_ONLY!=='1'){
+   await page.getByRole('region',{name:'Partecipanti campagna'}).waitFor();
   const ownerRow=page.getByRole('region',{name:'Partecipante GM di prova'});
   await ownerRow.waitFor();
   const availableButton=ownerRow.getByRole('button',{name:'Disponibilità di Mara di prova'});
@@ -801,8 +964,9 @@ try{
   await page.locator('[data-entity-context="characters-detail"]').waitFor({state:'detached'});
   // Detail close already deselects Schede and restores the campaign roster.
   // Clicking Schede here would reopen it, not close it.
-  await page.locator('.aruba-session-characters-host').waitFor({state:'detached'});
-  assert.equal(await sessionRail.getByRole('button',{name:'Note',exact:true}).isEnabled(),true);
+   await page.locator('.aruba-session-characters-host').waitFor({state:'detached'});
+   assert.equal(await sessionRail.getByRole('button',{name:'Note',exact:true}).isEnabled(),true);
+   }
   assert.equal(await page.getByRole('button',{name:'Capitoli e Scene',exact:true}).count(),0);
   await page.getByRole('button',{name:'Note',exact:true}).click();
   await page.locator('[data-note-split-panel="true"]').waitFor();
@@ -819,7 +983,7 @@ try{
   await page.getByRole('button',{name:/Cestino/}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Svuota cestino'}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Ripristina tutto'}).count(),0);
-  assert.equal(await page.getByRole('button',{name:'Elimina definitivamente'}).count(),0);
+   assert.equal(await page.getByRole('button',{name:'Elimina definitivamente'}).count(),0);
 
   const add=page.locator('[data-note-sidebar="true"] button[aria-label="Nuova nota"]');
   await add.last().click();
@@ -844,6 +1008,54 @@ try{
    JSON.stringify(r.body.contentRich??{}).includes('Test TipTap Aruba')),
    'Editor must persist a real TipTap JSON document via Aruba API');
 
+   const tabBar=page.locator('[data-entity-tab-bar="true"]');
+   const undo=tabBar.getByRole('button',{name:'Annulla',exact:true});
+   await undo.waitFor();
+   const assertUndoPlacement=async()=>{
+    const bar=await tabBar.boundingBox(),button=await undo.boundingBox();
+    assert.ok(Math.abs(button.x+button.width-(bar.x+bar.width))<3,'Undo must stay at the right edge: '+JSON.stringify({
+     bar,button,ancestors:await undo.evaluate(el=>[el,el.parentElement,el.parentElement?.parentElement].filter(Boolean).map(e=>({
+      tag:e.tagName,cls:e.className,position:getComputedStyle(e).position,width:getComputedStyle(e).width,
+     }))),
+    }));
+    assert.ok(Math.abs(button.y-bar.y)<3,'Undo must stay on the first row, not under +');
+    const plus=await tabBar.getByRole('button',{name:'Aggiungi tab',exact:true}).boundingBox();
+    assert.ok(button.x>=plus.x+plus.width||button.y+button.height<=plus.y,'Undo must not overlap +');
+   };
+   await assertUndoPlacement();
+   await tabBar.evaluate(el=>{el.style.width='240px';});
+   await assertUndoPlacement();
+   await tabBar.evaluate(el=>{el.style.width='100%';});
+   const noteEditor=page.locator('[contenteditable="true"]').first();
+   await noteEditor.press('End');
+   await noteEditor.pressSequentially(' undo-prova');
+   await page.waitForFunction(()=>document.querySelector('[contenteditable="true"]')?.textContent?.includes('undo-prova'));
+   assert.equal(await undo.isEnabled(),true);
+   await undo.click();
+   await page.waitForFunction(()=>!document.querySelector('[contenteditable="true"]')?.textContent?.includes('undo-prova'));
+
+   const childRow=tabBar.locator('[data-tab-id="'+secondNote+'"]');
+   await childRow.locator('[data-menu-dots]').click();
+   const childTrashStyle=await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).evaluate(el=>{
+    const s=getComputedStyle(el);return {color:s.color,padding:s.padding,fontSize:s.fontSize,borderRadius:s.borderRadius};
+   });
+    assert.equal(childTrashStyle.color,'rgb(248, 113, 113)',
+     'destructive Note action uses the current Aruba danger-menu token');
+   const scopeCalls=store.requests.filter(r=>r.path.startsWith('/vtt/campaign-notes/scope/')).length;
+   await page.getByRole('button',{name:'Nascondi',exact:true}).click();
+   await page.waitForFunction(id=>!!document.querySelector('[data-entity-tab-bar] [data-tab-id="'+id+'"] button.opacity-50'),secondNote);
+   assert.equal(store.notes.find(n=>n.id===secondNote)?.visibility,'private');
+   assert.equal(store.notes.find(n=>n.id===initialNote)?.scope,'shared','Hiding a tab must not move the parent Note');
+   await childRow.locator('[data-menu-dots]').click();
+   await page.getByRole('button',{name:'Mostra',exact:true}).click();
+   await page.waitForFunction(id=>!document.querySelector('[data-entity-tab-bar] [data-tab-id="'+id+'"] button.opacity-50'),secondNote);
+   assert.equal(store.notes.find(n=>n.id===secondNote)?.visibility,'all');
+   assert.equal(store.requests.filter(r=>r.path.startsWith('/vtt/campaign-notes/scope/')).length,scopeCalls);
+    if(process.env.HG_E2E_EDITOR_AUDIT==='1')
+     await exerciseEditorParity(page,{store,noteId:secondNote,parentId:initialNote,campaignId:campaign,noteImagesEnabled});
+    if(customDiceEnabled)await exerciseNoteCustomDice(page,{store,noteId:secondNote,parentId:initialNote});
+   if(noteImagesEnabled)await exerciseNoteImageUpload(page,{store,noteId:secondNote,parentId:initialNote,campaignId:campaign});
+
   // Use the existing original shared-section folder button. A successful
   // API POST must be followed by a reload to obtain the authoritative row.
   const folders=page.locator('[data-note-sidebar="true"] button[aria-label="Nuova cartella"]');
@@ -866,12 +1078,144 @@ try{
     r.request().method()==='POST'&&r.status()===200),
    page.getByRole('button',{name:'Ripristina'}).click(),
   ]);
-  await page.locator('[data-note-sidebar="true"]')
-   .getByText('Nota da ripristinare').waitFor({state:'hidden'});
+   await page.locator('[data-note-sidebar="true"]')
+    .getByRole('button',{name:'Ripristina',exact:true}).waitFor({state:'detached'});
   assert.equal(store.trash.length,0);
   assert.equal(store.notes.find(n=>n.id===archivedNote)?.visibility,'private');
-  assert.ok(store.requests.some(r=>r.path==='/vtt/campaign-notes/trash/restore'&&
-   r.body.itemId===archivedNote&&r.body.kind==='note'));
+   assert.ok(store.requests.some(r=>r.path==='/vtt/campaign-notes/trash/restore'&&
+    r.body.itemId===archivedNote&&r.body.kind==='note'));
+   // All mounted lists must refresh without closing/reopening the panel.
+   const sidebar=page.locator('[data-note-sidebar="true"]');
+   const restoredRow=sidebar.locator('[data-tab-id="'+archivedNote+'"]');
+   await restoredRow.waitFor();
+   await sidebar.locator('[data-tab-id="'+initialNote+'"]').getByRole('button').first().click();
+   await restoredRow.locator('[data-menu-dots]').click();
+   assert.ok((await restoredRow.getAttribute('class')).includes('bg-[var(--dash-surface-2)]'),
+    'Opening another note menu must select its row');
+   for(const label of ['Nascondi','Mostra','Rendi visibile a tutti','Rendi visibile solo a me e al GM'])
+    assert.equal(await page.getByRole('button',{name:label,exact:true}).count(),0,'GM must not see any player-note visibility controls: '+label);
+   assert.equal(await restoredRow.locator('svg.lucide-lock').count(),0,'Privacy must not use an undeletable-note lock');
+   assert.equal(store.notes.find(n=>n.id===archivedNote)?.visibility,'private');
+   // The author changes privacy remotely. A GM rename must reread and
+   // preserve it, not submit the stale visibility cached in this row.
+   store.notes.find(n=>n.id===archivedNote).visibility='all';
+   await page.getByRole('button',{name:'Rinomina',exact:true}).click();
+   await restoredRow.locator('input').fill('Nota aggiornata dal GM');
+   await Promise.all([
+    page.waitForResponse(r=>r.request().method()==='PATCH'&&r.status()===200&&r.request().postDataJSON()?.title==='Nota aggiornata dal GM'),
+    restoredRow.locator('input').press('Enter'),
+   ]);
+   assert.equal(store.notes.find(n=>n.id===archivedNote)?.visibility,'all');
+   store.notes.find(n=>n.id===archivedNote).visibility='private';
+   await restoredRow.locator('[data-menu-dots]').click();
+   await page.getByRole('button',{name:'Rinomina',exact:true}).click();
+   await restoredRow.locator('input').fill('Nota da ripristinare');
+   await Promise.all([
+    page.waitForResponse(r=>r.request().method()==='PATCH'&&r.status()===200&&r.request().postDataJSON()?.title==='Nota da ripristinare'),
+    restoredRow.locator('input').press('Enter'),
+   ]);
+   assert.equal(store.notes.find(n=>n.id===archivedNote)?.visibility,'private');
+   const gmRow=sidebar.locator('[data-tab-id="'+initialNote+'"]');
+    await gmRow.locator('[data-menu-dots]').click();
+    const rootTrashStyle=await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).evaluate(el=>{
+     const s=getComputedStyle(el);return {color:s.color,padding:s.padding,fontSize:s.fontSize,borderRadius:s.borderRadius};
+    });
+    assert.deepEqual(rootTrashStyle,childTrashStyle,'Note and tab trash items must use the same presentation');
+   assert.equal(await page.getByRole('button',{name:/Rendi visibile/}).count(),0,'GM-authored note has only section visibility');
+   await page.getByRole('button',{name:'Nascondi',exact:true}).click();
+   await page.waitForFunction(id=>{
+    const row=document.querySelector('[data-note-sidebar] [data-tab-id="'+id+'"]');
+    return row?.getAttribute('data-note-section')==='gm';
+   },initialNote);
+    assert.equal(store.notes.find(n=>n.id===initialNote)?.scope,'gm');
+    assert.equal(await gmRow.locator('svg.lucide-eye-off').count(),0,'GM group already communicates privacy');
+    assert.equal(await gmRow.getByRole('button').first().evaluate(el=>getComputedStyle(el).opacity),'1',
+     'Titles in GM group must not be dimmed');
+   assert.equal(store.trash.length,0,'Hide must not archive the note');
+   await gmRow.locator('[data-menu-dots]').click();
+   await page.getByRole('button',{name:'Mostra',exact:true}).click();
+   await page.waitForFunction(id=>{
+    const row=document.querySelector('[data-note-sidebar] [data-tab-id="'+id+'"]');
+    return row?.getAttribute('data-note-section')==='campaign';
+   },initialNote);
+   assert.equal(store.notes.find(n=>n.id===initialNote)?.scope,'shared');
+   assert.equal(store.notes.find(n=>n.id===initialNote)?.visibility,'all','One Show click must publish the GM root Note');
+   await gmRow.locator('[data-menu-dots]').click();
+   assert.equal(await page.getByRole('button',{name:'Mostra',exact:true}).count(),0,'Show must not require a second click');
+   assert.equal(await page.getByRole('button',{name:'Nascondi',exact:true}).count(),1);
+   await gmRow.locator('[data-menu-dots]').click();
+   await restoredRow.locator('[data-menu-dots]').click();
+   await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).click();
+   await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).click();
+   await restoredRow.waitFor({state:'detached'});
+   await sidebar.getByText('Nota da ripristinare',{exact:true}).waitFor();
+   assert.equal(store.trash.length,1,'Archived note must remain recoverable');
+   await sidebar.getByRole('button',{name:'Ripristina',exact:true}).click();
+   await restoredRow.waitFor();
+   assert.equal(store.trash.length,0);
+   console.log('Notes menu regression passed: menu selection, hide/show, live trash and restore.');
+   if(trashEmpty){
+    const restoredFolder='a1000000-0000-4000-8000-000000000001';
+    if(trashRestoreAll)store.trashFolders.push({id:restoredFolder,name:'Cartella da ripristinare',
+     scope:'shared',parentId:null,position:1,icon:null});
+    await restoredRow.locator('[data-menu-dots]').click();
+    await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).click();
+    await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).click();
+    await restoredRow.waitFor({state:'detached'});
+    await sidebar.getByText('Nota da ripristinare',{exact:true}).waitFor();
+    if(trashRestoreAll){
+     const before=structuredClone(store.notes);
+     const menu=page.getByLabel('Menù cestino');
+     await menu.locator('[data-menu-dots]').click();
+     const popup=page.locator('[data-entity-kebab-popup="true"]');
+     const style=await popup.evaluate(el=>{
+      const s=getComputedStyle(el);
+      return {background:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,width:el.getBoundingClientRect().width};
+     });
+     assert.notEqual(style.background,'rgba(0, 0, 0, 0)','Trash menu must be an opaque popup, not bare text');
+     assert.equal(style.border,'1px');assert.notEqual(style.shadow,'none');assert.ok(style.width>150);
+     await popup.getByRole('button',{name:'Ripristina tutti',exact:true}).click();
+     await page.getByRole('button',{name:'Annulla',exact:true}).click();
+     assert.equal(store.requests.filter(r=>r.path.endsWith('/trash/restore-all')).length,0);
+     await menu.locator('[data-menu-dots]').click();
+     await page.getByRole('button',{name:'Ripristina tutti',exact:true}).click();
+     store.rejectNextRestoreAll=true;
+     await page.getByRole('button',{name:'Ripristina tutti',exact:true}).click();
+     await page.getByText('Operazione Note non riuscita',{exact:false}).waitFor();
+     assert.equal(store.trash.length,1);assert.equal(store.trashFolders.length,1);
+     await page.getByRole('button',{name:'Ripristina tutti',exact:true}).click();
+     await page.getByRole('button',{name:'Ripristina tutti',exact:true}).waitFor({state:'detached'});
+     await restoredRow.waitFor();
+     await sidebar.locator('[data-folder-id="'+restoredFolder+'"]').waitFor();
+     assert.deepEqual(store.notes.filter(n=>n.id!==archivedNote),before);
+     assert.equal(store.trash.length,0);assert.equal(store.trashFolders.length,0);
+     assert.equal(store.notes.find(n=>n.id===archivedNote)?.creatorId,playerId);
+     await restoredRow.locator('[data-menu-dots]').click();
+     await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).click();
+     await page.getByRole('button',{name:'Sposta nel cestino',exact:true}).click();
+     await restoredRow.waitFor({state:'detached'});
+     await sidebar.getByText('Nota da ripristinare',{exact:true}).waitFor();
+     console.log('RESTORE_ALL_BROWSER_OK: opaque popup, two actions, cancel, refusal/retry, notes and folders reappear without reload.');
+    }
+    const activeBefore=structuredClone(store.notes),foldersBefore=structuredClone(store.folders);
+    const trashMenu=page.getByLabel('Menù cestino');
+    await trashMenu.locator('[data-menu-dots]').click();
+    await page.getByRole('button',{name:'Svuota cestino',exact:true}).click();
+    await page.getByRole('button',{name:'Annulla',exact:true}).click();
+    assert.equal(store.requests.filter(r=>r.path.endsWith('/trash/empty')).length,0);
+    await trashMenu.locator('[data-menu-dots]').click();
+    await page.getByRole('button',{name:'Svuota cestino',exact:true}).click();
+    store.rejectNextTrashEmpty=true;
+    await page.getByRole('button',{name:'Elimina definitivamente',exact:true}).click();
+    await page.getByText('Operazione Note non riuscita',{exact:false}).waitFor();
+    assert.equal(store.trash.length,1);
+    await page.getByRole('button',{name:'Elimina definitivamente',exact:true}).click();
+    await page.getByRole('button',{name:'Elimina definitivamente',exact:true}).waitFor({state:'detached'});
+    assert.equal(store.trash.length,0);
+    assert.deepEqual(store.notes,activeBefore);
+    assert.deepEqual(store.folders,foldersBefore);
+    console.log('TRASH_EMPTY_BROWSER_OK: owner menu, confirmation/cancel, rejected empty/retry; active notes/folders preserved.');
+   }
   assert.equal(await page.getByRole('button',{name:'Elimina definitivamente'}).count(),0);
   // Original SlideOverPanel Escape closes its own panel and returns the
   // pilot to the selected campaign instead of leaving a stale overlay.
@@ -882,10 +1226,20 @@ try{
   await slide.waitFor();
   await page.getByRole('button',{name:'Note',exact:true}).click();
   await slide.waitFor({state:'detached'});
-  assert.equal(errors.length,0,'Browser runtime errors: '+errors.join('; '));
-  await page.close();
+   assert.equal(errors.length,0,'Browser runtime errors: '+errors.join('; '));
+   if(noteImageMapEnabled){
+    const mapPage=await browser.newPage({viewport:{width:2000,height:1100}});
+    mapPage.on('pageerror',e=>errors.push('note-image-map '+e.message));
+    const mapStore=mockApi(mapPage);
+    for(const [id,image] of store.noteImages)mapStore.noteImages.set(id,image);
+    await exerciseNoteImageMap(mapPage,{base,store:mapStore,campaignId:campaign,userId:user,parentId:initialNote,noteId:secondNote});
+    await mapPage.close();
+   }
+   await page.close();
  }
  }
 }finally{await browser.close();}
 if(errors.length)throw Error('Browser console runtime errors: '+errors.join('; '));
-if(process.env.HG_E2E_FOCUSED!=='1')console.log('Original Hollowgate browser QA passed: authorized player assignment/revocation, rejected assignments, original EntityCard/detail, auth gating, session rail, original Note slide-over, TipTap persistence, folders and trash restore.');
+if(process.env.HG_E2E_NOTE_IMAGE_MAP_ONLY==='1')console.log('Isolated Note-image map scenario passed.');
+else if(process.env.HG_E2E_NOTES_ONLY==='1')console.log('Original Notes browser QA passed (isolated API fixtures).');
+else if(process.env.HG_E2E_FOCUSED!=='1')console.log('Original Hollowgate browser QA passed: authorized player assignment/revocation, rejected assignments, original EntityCard/detail, auth gating, session rail, original Note slide-over, TipTap persistence, folders and trash restore.');

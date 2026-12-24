@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
-import type { LucideIcon } from 'lucide-react';
-import { Home, Users, Scroll } from 'lucide-react';
+import { HouseIcon as Home, UsersIcon as Users, ScrollIcon as Scroll } from '@phosphor-icons/react';
+import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { Campaign } from '../campaigns/campaignTypes';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 
@@ -29,7 +29,7 @@ function SidebarButton({
   onClick,
   active,
 }: {
-  icon: LucideIcon;
+   icon: PhosphorIcon;
   label: string;
   onClick: () => void;
   active?: boolean;

@@ -12,7 +12,8 @@ export const createArubaEntityNote=async(fetcher,campaignId,_entityId,title,pare
 export const saveArubaEntityNote=async(fetcher,campaignId,_entityId,noteId,row)=>
  saveArubaCampaignNote(fetcher,campaignId,{
  id:noteId,campaignId,title:row.tab_name,contentRich:row.content_rich,
- position:row.position,visibility:row.visibility,
+  position:row.position,visibility:row.visibility,
+  ...(row.revision===undefined?{}:{revision:row.revision}),
  });
 export const archiveArubaEntityNote=async(fetcher,campaignId,_entityId,noteId)=>
  archiveArubaCampaignNote(fetcher,campaignId,noteId);

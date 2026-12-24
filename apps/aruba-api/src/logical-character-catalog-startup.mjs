@@ -1,4 +1,5 @@
 import {createLogicalCharacterCatalogService} from './logical-character-catalog-service.mjs';
+import {createPersonalCharacterMediaService,withPersonalCharacterMedia} from './personal-character-media-service.mjs';
 export async function requireLogicalCharacterSafety({pool}){
  const {rows}=await pool.query(`SELECT
   to_regprocedure('hollowgate_vtt.lock_logical_character_catalog_entry(uuid,uuid,integer)') IS NOT NULL AS ready`);
@@ -20,7 +21,22 @@ export async function configureLogicalCharacterCatalog({flag,logicalCharacters,p
  const {rows}=await pool.query(`SELECT coalesce(bool_and(to_regprocedure(signature) IS NOT NULL
   AND has_function_privilege(current_user,to_regprocedure(signature),'EXECUTE')),false)
   AND NOT has_function_privilege(current_user,to_regprocedure('hollowgate_vtt.lock_logical_character_catalog_entry(uuid,uuid,integer)'),'EXECUTE')
-  AS ready FROM unnest($1::text[]) AS required(signature)`,[signatures]);
+   AS ready,
+   (SELECT coalesce(bool_and(to_regprocedure(media_signature) IS NOT NULL
+    AND has_function_privilege(current_user,to_regprocedure(media_signature),'EXECUTE')),false)
+    FROM unnest(ARRAY[
+     'hollowgate_vtt.list_personal_character_media(uuid,uuid)',
+     'hollowgate_vtt.read_personal_character_media(uuid,uuid,text)',
+     'hollowgate_vtt.save_personal_character_media(uuid,uuid,text,integer,text,bytea)',
+     'hollowgate_vtt.save_personal_character_portrait(uuid,uuid,integer,text,bytea,integer,text,bytea)'
+    ]) AS media_required(media_signature)) AS media_ready,
+   (to_regprocedure('hollowgate_vtt.save_character_wizard(uuid,uuid,integer,uuid,text,text,jsonb,jsonb)') IS NOT NULL
+    AND has_function_privilege(current_user,to_regprocedure('hollowgate_vtt.save_character_wizard(uuid,uuid,integer,uuid,text,text,jsonb,jsonb)'),'EXECUTE')) AS wizard_ready
+   FROM unnest($1::text[]) AS required(signature)`,[signatures]);
  if(rows[0]?.ready!==true)throw Error('Character catalog requires migration 039 and restricted grants');
- return createLogicalCharacterCatalogService({pool});
+  const catalog=createLogicalCharacterCatalogService({pool});
+  if(rows[0]?.media_ready!==true)return catalog;
+  const media=createPersonalCharacterMediaService({pool});
+  media.wizardEnabled=rows[0]?.wizard_ready===true;
+  return withPersonalCharacterMedia(catalog,media);
 }

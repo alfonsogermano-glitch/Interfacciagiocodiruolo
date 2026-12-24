@@ -8,7 +8,7 @@ import {
 } from './entity-notes-client.mjs';
 type BaseTab={id:string;label:string};
 type Note={id:string;tab_name:string;content:string;content_rich:Record<string,unknown>|null;
- position:number;hidden:boolean;visibility:'all'|'private';folder_id:null;tab_order:null;
+  position:number;hidden:boolean;visibility:'all'|'private';folder_id:null;tab_order:string[]|null;
  owner_profile_id:null;updated_at?:string};
 type Params={
  entityType?:string;entityId?:string|null;campaignId?:string|null;accessToken?:string|null;
@@ -59,7 +59,9 @@ export function useEntityTabs({
  const [error,setError]=useState<string|null>(null);
  const tabsContainerRef=useRef<HTMLDivElement|null>(null);
  const notesRef=useRef<Note[]>([]);
- const queueRef=useRef<Map<string,Promise<unknown>>>(new Map());
+  const queueRef=useRef<Map<string,Promise<unknown>>>(new Map());
+  const failedTasks=useRef<Map<string,{task:()=>Promise<unknown>;message:string}>>(new Map());
+  const operationId=useRef(0);
  const generation=useRef(0);
  const setNotes=(value:Note[]|((current:Note[])=>Note[]))=>{
   const next=typeof value==='function'?value(notesRef.current):value;
@@ -88,12 +90,20 @@ export function useEntityTabs({
  },[baseTabs,customTabs,tabOrder]);
  const byId=(id:string)=>notesRef.current.find(n=>n.id===id);
  const fail=(e:unknown)=>setError(e instanceof Error?e.message:'Operazione nota non riuscita');
- const enqueue=(id:string,task:()=>Promise<unknown>)=>{
+  const enqueue=(id:string,task:()=>Promise<unknown>)=>{
   const previous=queueRef.current.get(id)??Promise.resolve();
   const next=previous.catch(()=>{}).then(task);
   queueRef.current.set(id,next);
   registerArubaNoteWrite(scopeCampaignId!,scopeCharacterId!,id,next);
-  void next.catch(fail);
+   void next.then(()=>{
+    if(queueRef.current.get(id)!==next)return;
+    failedTasks.current.delete(id);
+    setError(failedTasks.current.values().next().value?.message??null);
+   },e=>{
+    if(queueRef.current.get(id)!==next)return;
+    const message=e instanceof Error?e.message:'Operazione nota non riuscita';
+    failedTasks.current.set(id,{task,message});setError(message);
+   });
   return next;
  };
  const persist=(id:string,changes:Partial<Note>)=>{
@@ -110,31 +120,54 @@ export function useEntityTabs({
   if(!supported){setNotes([]);return;}
    try{setNotes((await listNotes(parentId)) as Note[]);setError(null);}
   catch(e){fail(e);}
- },[supported,scopeCampaignId,scopeCharacterId,parentId]);
- const handleAddCustomTab=async(tabName='Nuova tab',opts?:{hidden?:boolean;visibility?:'all'|'private'})=>{
-  if(!supported||!canEdit)return;
-  try{
-    const row=await createNote(tabName,parentId) as Note;
-   setNotes(prev=>[...prev,row]);
-   setTabOrder(prev=>[...prev,row.id]);
-   if(opts?.hidden||opts?.visibility==='private')
-    await persist(row.id,{hidden:opts.hidden??false,visibility:opts.visibility??'all'});
-   setCurrentTab(row.id);setPendingFocusTabId(row.id);setRenameDraft(row.tab_name);
-   setRenamingTabId(row.id);setError(null);
-  }catch(e){fail(e);}
+  },[supported,scopeCampaignId,scopeCharacterId,parentId]);
+  useEffect(()=>{
+   if(orderedTabs.some(tab=>tab.id===currentTab))return;
+   setCurrentTab(baseTabs[0]?.id??orderedTabs[0]?.id??'');
+  },[orderedTabs.map(tab=>tab.id).join('|'),currentTab]);
+  useEffect(()=>{
+   if(!openMenuTabId)return;
+   const close=()=>setOpenMenuTabId(null);
+   document.addEventListener('click',close);
+   return()=>document.removeEventListener('click',close);
+  },[openMenuTabId]);
+  const retryFailedWrites=()=>{
+   if(!failedTasks.current.size){void reloadCustomTabs();return;}
+   for(const [id,{task}] of failedTasks.current)void enqueue(id,task);
+  };
+  const handleAddCustomTab=async(tabName='Nuova tab',opts?:{hidden?:boolean;visibility?:'all'|'private'})=>{
+   if(!supported||!canEdit)return;
+   // Retain a confirmed create ID across retries: never create a second note
+   // just because its initial properties failed to save.
+   let row:Note|undefined;
+   return enqueue('create:'+ ++operationId.current,async()=>{
+    row??=await createNote(tabName,parentId) as Note;
+    if(opts?.hidden||opts?.visibility==='private'){
+     row={...row,hidden:opts.hidden??false,visibility:opts.visibility??'all'};
+     await saveNote(row.id,row);
+    }
+    const created=row;
+    setNotes(prev=>prev.some(n=>n.id===created.id)?prev:[...prev,created]);
+    setTabOrder(prev=>prev.includes(created.id)?prev:[...prev,created.id]);
+    // The new tab's rename input owns focus; TipTap must not steal it and
+    // immediately commit the default title via input blur.
+    setCurrentTab(row.id);setPendingFocusTabId(null);setRenameDraft(row.tab_name);
+    setRenamingTabId(row.id);setError(null);
+   }).catch(()=>{});
  };
  const handleDuplicateCustomTab=async(id:string)=>{
   if(!supported||!canEdit)return;
   const source=byId(id);if(!source)return;
-  try{
-    const created=await createNote(source.tab_name+' (copia)',parentId) as Note;
+   let created:Note|undefined;
+   return enqueue('duplicate:'+ ++operationId.current,async()=>{
+     created??=await createNote(source.tab_name.slice(0,112)+' (copia)',parentId) as Note;
    const cloned={...created,content:source.content,content_rich:source.content_rich,
     hidden:source.hidden,visibility:source.visibility,position:source.position+1};
     await saveNote(created.id,cloned);
-   setNotes(prev=>[...prev,cloned]);
-   setTabOrder(prev=>[...prev,created.id]);setCurrentTab(created.id);
+    setNotes(prev=>prev.some(n=>n.id===cloned.id)?prev:[...prev,cloned]);
+    setTabOrder(prev=>prev.includes(cloned.id)?prev:[...prev,cloned.id]);setCurrentTab(cloned.id);
    setError(null);
-  }catch(e){fail(e);}
+   }).catch(()=>{});
  };
  const handleRenameCustomTab=async(id:string)=>{
   const next=renameDraft.trim();setRenamingTabId(null);
@@ -159,15 +192,14 @@ export function useEntityTabs({
  const handleDeleteCustomTab=async(id:string)=>{
   setConfirmDeleteTabId(null);
   if(!supported||!canEdit)return;
-  try{
-   const pending=queueRef.current.get(id);
-   if(pending)await pending;
+   if(!byId(id))return;
+   return enqueue(id,async()=>{
     await archiveNote(id);
    setNotes(prev=>prev.filter(n=>n.id!==id));
    setTabOrder(prev=>prev.filter(x=>x!==id));
    if(currentTab===id)setCurrentTab(baseTabs[0]?.id??'');
    setError(null);
-  }catch(e){fail(e);}
+   }).catch(()=>{});
  };
  const handleCustomTabContentChange=(id:string,content:string)=>{
   const note=byId(id);if(!note||!canEdit)return;
@@ -234,7 +266,7 @@ export function useEntityTabs({
   }
  };
  // Folder assignment still requires the original category authorization model.
- const unavailable=()=>{};
+  const unavailable=()=>{setError('Spostamento in cartella non disponibile per queste tab.');};
  return {
   customTabs,tabOrder,orderedTabs,currentTab,setCurrentTab,pendingFocusTabId,
   selectTabByClick,clearPendingFocusTab:()=>setPendingFocusTabId(null),
@@ -246,7 +278,7 @@ export function useEntityTabs({
   handlePersistSubTabOrder,handleRenameCustomTab,
   handleToggleHideCustomTab,handleSetNoteVisibility,
   handleDeleteCustomTab,handleCustomTabContentChange,
-  handleCustomTabRichContentChange,reloadCustomTabs,error,
+   handleCustomTabRichContentChange,reloadCustomTabs,error,retryFailedWrites,
  };
 }
 export type UseEntityTabsResult=ReturnType<typeof useEntityTabs>;

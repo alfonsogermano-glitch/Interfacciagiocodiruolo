@@ -10,14 +10,21 @@ const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 test('original chapter and encounter managers remain behind the Aruba data boundary',()=>{
  const chapters=read('../../../src/app/components/gm/ChapterManager.tsx');
  const encounters=read('../../../src/app/components/gm/SceneEncounterManager.tsx');
+ const arubaChapters=read('../src/ArubaOriginalChapterManager.tsx');
+ const arubaScenes=read('../src/ArubaOriginalChapterScenesEditor.tsx');
  const pilot=read('../src/main.tsx');
  assert.match(chapters,/services\/supabase\/entitiesService/);
  assert.match(chapters,/localStorage/);
  assert.match(encounters,/services\/supabase\/entitiesService/);
  assert.match(encounters,/supabaseClient/);
- assert.doesNotMatch(pilot,/from ['"][^'"]*\/ChapterManager['"]/);
+ // The reused ChapterManager UI is mounted only through Aruba adapters.
+ assert.doesNotMatch(pilot,/from ['"][^'"]*\/src\/app\/[^'"]*\/ChapterManager['"]/);
  assert.doesNotMatch(pilot,/from ['"][^'"]*\/SceneEncounterManager['"]/);
- assert.doesNotMatch(pilot,/<ChapterManager\b|<SceneEncounterManager\b/);
+ assert.doesNotMatch(pilot,/<SceneEncounterManager\b/);
+ assert.match(pilot,/import \{ChapterManager\} from '\.\/ArubaOriginalChapterManager'/);
+ assert.match(arubaChapters,/from '\.\/ArubaChapterEntities'/);
+ assert.doesNotMatch(arubaChapters,/services\/supabase|uploadContentAsset/);
+ assert.doesNotMatch(arubaScenes,/services\/supabase/);
 });
 
 test('unfinished GM routes remain explicit in the parity release inventory',()=>{

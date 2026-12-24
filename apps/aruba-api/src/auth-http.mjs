@@ -6,12 +6,17 @@ import { LoginRejected } from './login-service.mjs';
 import { PasswordActionRejected } from './password-reset-service.mjs';
 import { SignupRejected } from './signup-service.mjs';
 import { CampaignRejected } from './campaign-service.mjs';
+import {CampaignNoteRevisionConflict} from './campaign-notes-service.mjs';
 import { ChapterRejected } from './chapter-contract.mjs';
 import { NarrativeContentRejected } from './narrative-content-contract.mjs';
 import { EquipmentCatalogRejected } from './equipment-catalog-contract.mjs';
 import { CampaignDocumentRejected } from './campaign-document-contract.mjs';
 import { VisualAssetRejected } from './visual-asset-contract.mjs';
 import { CatalogRejected } from './unassigned-catalog-contract.mjs';
+import {CustomDieRejected} from './custom-die-contract.mjs';
+import {CampaignChatRejected} from './campaign-chat-service.mjs';
+import {AccountAdminRejected} from './account-admin-service.mjs';
+import {AccountProfileRejected} from './account-profile-service.mjs';
 
 const COOKIE = '__Host-hg_session';
 const COOKIE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -33,6 +38,15 @@ function response(res, status, data, cookie) {
   res.end(JSON.stringify(data));
 }
 
+function diceFaceResponse(res,status,image,cookie,conditional=false){
+ const headers={'content-type':image.mimeType,'cache-control':'private, no-cache, must-revalidate',
+  'etag':image.etag,'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
+  'content-security-policy':"default-src 'none'; sandbox"};
+ if(conditional)headers.etag=image.etag;
+ if(cookie)headers['set-cookie']=cookie;
+ res.writeHead(status,headers);
+ res.end(status===304||status===204?undefined:image.bytes);
+}
 function binaryResponse(res, status, mimeType, bytes) {
   const headers = {
     'content-type': mimeType,
@@ -101,10 +115,24 @@ class HttpProblem extends Error {
   }
 }
 
-export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSession, oauth = null, passwordReset = null, signupService = null, campaigns = null,campaignInvites = null,chapters = null,scenes = null,narrativeContent = null,unassignedCatalog = null,unassignedCatalogNotes = null,equipmentCatalog = null,campaignDocuments = null,campaignChat = null,diceFormulas = null,visualAssets = null,characters = null,entityNotes = null,narrativeEntityNotes = null,campaignNotes = null,campaignFolders = null,notesPanelEnabled = false,campaignRoster = null,characterAvailability = null,characterAssignments = null,playerCharacters = null,characterClaims = null,characterPortraits = null, logicalCharacters = null, turnCredentials = null, gameSessionBootstrap = null,nativeCatalog = null,nativeCatalogNotes = null,nativeCampaignCatalog = null,storidoPngMostri = null,nativeGlobalEditor = null }) {
+export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, origin, login, getSessionUser, revokeSession, oauth = null, passwordReset = null, signupService = null, campaigns = null,campaignInvites = null,campaignInviteNotifications = null,chapters = null,chapterMaps = null,scenes = null,narrativeContent = null,unassignedCatalog = null,unassignedCatalogNotes = null,equipmentCatalog = null,campaignDocuments = null,campaignChat = null,diceFormulas = null,visualAssets = null,characters = null,entityNotes = null,narrativeEntityNotes = null,campaignNotes = null,campaignFolders = null,noteImages = null,noteImageMapEnabled = false,notesPanelEnabled = false,campaignRoster = null,characterAvailability = null,characterAssignments = null,playerCharacters = null,characterClaims = null,characterPortraits = null,userAvatars = null,news = null,bugReports = null,accountAdmin = null,accountProfile = null, logicalCharacters = null, turnCredentials = null, gameSessionBootstrap = null,nativeCatalog = null,nativeCatalogNotes = null,nativeCampaignCatalog = null,storidoPngMostri = null,nativeGlobalEditor = null }) {
+  if(diceFaceImages!==null&&(!diceCore||
+   typeof diceFaceImages.images?.upload!=='function'||
+   typeof diceFaceImages.images?.read!=='function'||
+   typeof diceFaceImages.images?.cancel!=='function'||
+   typeof diceFaceImages.customDice?.create!=='function'))
+   throw new TypeError('Native dice face images require the core library and valid services');
+  if(diceCore!==null&&(!campaigns||!diceFormulas||
+   ['list','create','update','remove'].some(key=>typeof diceCore.customDice?.[key]!=='function')||
+   ['list','create','update','remove','move'].some(key=>typeof diceCore.library?.[key]!=='function')))
+   throw new TypeError('Native dice library core requires campaigns, formulas and valid private services');
   if(typeof notesPanelEnabled!=='boolean'||(notesPanelEnabled&&(!campaignNotes||!campaignFolders)))
     throw new TypeError('Original Notes panel requires both authenticated Notes and folders');
   const allowedOrigin = new URL(origin);
+  if(typeof noteImageMapEnabled!=='boolean'||(noteImageMapEnabled&&(!campaignDocuments||typeof noteImages?.readMap!=='function')))
+    throw new TypeError('Map Note images require native Note images and campaign documents');
+  if(noteImages!==null&&(!notesPanelEnabled||['upload','read','cancel'].some(k=>typeof noteImages[k]!=='function')))
+    throw new TypeError('Note images require the authenticated Notes panel and a valid service');
   if (allowedOrigin.protocol !== 'https:' || allowedOrigin.origin !== origin ||
       !allowedOrigin.hostname) throw new TypeError('HTTPS origin required');
   for (const [name, fn] of Object.entries({ login, getSessionUser, revokeSession })) {
@@ -123,6 +151,9 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
     throw new TypeError('Invalid campaign service');
   if(campaignInvites!==null&&(!campaigns||['rotate','preview','join'].some(key=>typeof campaignInvites[key]!=='function')))
     throw new TypeError('Campaign invites require campaigns and a valid invite service');
+  if(campaignInviteNotifications!==null&&(!campaigns||!campaignInvites||
+    ['listInvitees','send','list','respond','markRead','leave'].some(key=>typeof campaignInviteNotifications[key]!=='function')))
+   throw new TypeError('Targeted campaign invites require campaigns, invites and a valid service');
   if(chapters!==null&&(!campaigns||['list','save','remove'].some(k=>typeof chapters[k]!=='function')))
     throw new TypeError('Chapter endpoints require campaigns and a valid chapter service');
   if(scenes!==null&&(!chapters||['list','save','remove'].some(k=>typeof scenes[k]!=='function')))
@@ -222,7 +253,8 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
               browser:extractOAuthBrowser(req)});
             return oauthRedirect(res,'/auth/oauth/complete',[CLEAR_OAUTH,
               `${COOKIE}=${result.token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=43200`]);
-          }catch{return oauthRedirect(res,'/login?oauth=failed',CLEAR_OAUTH);}
+           }catch(error){return oauthRedirect(res,error?.message==='Account momentaneamente bloccato'
+             ?'/login?oauth=blocked':'/login?oauth=failed',CLEAR_OAUTH);}
         }
       }
       // Staging-only, authenticated and same-origin. No persistent TURN secret
@@ -276,6 +308,38 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         const result = await signupService.verify({token});
         return response(res,200,result);
       }
+      const mapNoteImageRead=noteImageMapEnabled?/^\/vtt\/campaigns\/([0-9a-f-]{36})\/map-note-images\/([0-9a-f-]{36})\/content$/i.exec(req.url??''):null;
+      const noteImageRead=mapNoteImageRead||/^\/vtt\/campaigns\/([0-9a-f-]{36})\/note-images\/([0-9a-f-]{36})\/content$/i.exec(req.url??'');
+      const noteImageWrite=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/notes\/([0-9a-f-]{36})\/images(?:\/([0-9a-f-]{36}))?$/i.exec(req.url??'');
+      if(noteImages&&(noteImageRead||noteImageWrite)){
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(noteImageRead){
+          if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+          // Authorize against current Note visibility BEFORE conditional 304.
+          const image=await(mapNoteImageRead?noteImages.readMap:noteImages.read)(user.id,noteImageRead[1],noteImageRead[2]);
+          const headers={'content-type':image.mimeType,'cache-control':'private, no-cache, must-revalidate',
+            'etag':image.etag,'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
+            'content-security-policy':"default-src 'none'; sandbox"};
+          const validators=String(req.headers['if-none-match']??'').split(',').map(v=>v.trim().replace(/^W\//,''));
+          if(validators.includes(image.etag)||validators.includes('*')){res.writeHead(304,headers);return res.end();}
+          res.writeHead(200,{...headers,'content-length':String(image.bytes.length)});
+          return res.end(image.bytes);
+        }
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        if(req.method==='POST'&&!noteImageWrite[3]){
+          const body=await readJson(req,700000);
+          return response(res,201,await noteImages.upload(user.id,noteImageWrite[1],noteImageWrite[2],body));
+        }
+        if(req.method==='DELETE'&&noteImageWrite[3]){
+          const body=await readJson(req);
+          if(Object.keys(body).join(',')!=='leaseId')throw new HttpProblem(400,'Conferma annullamento immagine non valida');
+          return response(res,200,await noteImages.cancel(user.id,noteImageWrite[1],noteImageWrite[2],noteImageWrite[3],body.leaseId));
+        }
+        throw new HttpProblem(405,'Metodo non consentito');
+      }
       // Campaign authorization uses ONLY the active cookie session.
       // No owner ID, role, or Supabase token from the request body is trusted.
       if (campaigns && req.url === '/vtt/campaigns' && (req.method === 'GET' || req.method === 'POST')) {
@@ -288,7 +352,27 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         const body=await readJson(req);
         return response(res,201,await campaigns.create(user.id,body));
       }
-      // GM-owned chapter documents; disabled unless explicitly enabled in staging.
+       if(chapterMaps&&/^\/vtt\/campaigns\/[^/]+\/chapter-maps\//.test(req.url??'')){
+         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chapter-maps\/([0-9a-f-]{36})(\/content)?$/i.exec(req.url);
+         if(!match)throw new HttpProblem(400,'Percorso mappa non valido');
+         if(match[3]?req.method!=='GET':req.method!=='PUT')
+           throw new HttpProblem(405,'Metodo non consentito');
+         const token=extractSession(req);
+         if(!token)return response(res,401,{error:'Non autenticato'});
+         const user=await getSessionUser(token);
+         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         if(match[3]){
+           const image=await chapterMaps.read(user.id,match[1],match[2]);
+           const headers={'content-type':image.mimeType,'content-length':String(image.bytes.length),
+            'cache-control':'private, no-store','vary':'Cookie','etag':image.etag,
+            'x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
+           res.writeHead(200,headers);return res.end(image.bytes);
+         }
+         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+         return response(res,200,await chapterMaps.save(user.id,match[1],match[2],
+          await readJson(req,5700000)));
+       }
+       // GM-owned chapter documents; disabled unless explicitly enabled in staging.
       if(chapters&&/^\/vtt\/campaigns\/[^/]+\/chapters(?:\/[^/]+)?$/.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chapters(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);
         if(!match)throw new HttpProblem(400,'Percorso capitoli non valido');
@@ -320,6 +404,73 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
         if(req.method==='DELETE')return response(res,200,await scenes.remove(user.id,match[1],match[2]));
         return response(res,200,await scenes.save(user.id,match[1],await readJson(req,100000)));
+      }
+      if(logicalCharacters?.personalAttachments&&/^\/vtt\/campaigns\/[^/]+\/personal-character-(?:sheets|media)\//.test(req.url??'')){
+        const url=new URL(req.url,origin);
+        const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/personal-character-(sheets|media)\/([0-9a-f-]{36})(?:\/(portrait|cover))?$/i.exec(url.pathname);
+        if(!match||url.searchParams.size||match[2]==='media'&&!match[4]||match[2]==='sheets'&&match[4])
+          throw new HttpProblem(400,'Percorso scheda personale non valido');
+        if(!['GET','PUT'].includes(req.method)||match[2]==='media'&&req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        const personal=logicalCharacters.personalAttachments;
+        if(match[2]==='media'){
+          const value=await personal.media(user.id,match[1],match[3],match[4]);
+          res.writeHead(200,{'content-type':value.mimeType,'cache-control':'private, no-store',
+            'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});
+          return res.end(Buffer.from(value.dataBase64,'base64'));
+        }
+        if(req.method==='GET')return response(res,200,await personal.read(user.id,match[1],match[3]));
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,200,await personal.save(user.id,match[1],match[3],await readJson(req,110000)));
+      }
+      if(logicalCharacters?.catalog?.media?.wizardEnabled&&req.url?.startsWith('/vtt/catalog/logical-characters/')&&req.url.includes('/wizard')){
+        const url=new URL(req.url,origin);
+        const match=/^\/vtt\/catalog\/logical-characters(?:\/([0-9a-f-]{36}))?\/wizard$/i.exec(url.pathname);
+        if(!match||url.searchParams.size)throw new HttpProblem(400,'Percorso wizard non valido');
+        if(req.method!=='POST')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,match[1]?200:201,await logicalCharacters.catalog.media.saveWizard(user.id,match[1]??null,await readJson(req,6400000)));
+      }
+      if(logicalCharacters?.catalog?.media&&req.url?.startsWith('/vtt/catalog/logical-characters/')&&req.url.includes('/media/')){
+        const url=new URL(req.url,origin);
+        const match=/^\/vtt\/catalog\/logical-characters\/([0-9a-f-]{36})\/media\/(portrait-bundle|portrait|source|cover)(\/content)?$/i.exec(url.pathname);
+        if(!match||url.searchParams.size)throw new HttpProblem(400,'Percorso immagine personale non valido');
+        if(!['GET','PUT'].includes(req.method)||match[3]&&req.method!=='GET'||
+          match[2]==='portrait-bundle'&&(req.method!=='PUT'||match[3]))throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        const media=logicalCharacters.catalog.media;
+        if(req.method==='GET'){
+          const value=await media.read(user.id,match[1],match[2]);
+          if(!match[3])return response(res,200,value);
+          res.writeHead(200,{'content-type':value.mimeType,'cache-control':'private, no-store',
+            'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});
+          return res.end(Buffer.from(value.dataBase64,'base64'));
+        }
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        if(match[2]==='portrait-bundle')return response(res,200,await media.savePortrait(user.id,match[1],await readJson(req,3500000)));
+        return response(res,200,await media.save(user.id,match[1],match[2],await readJson(req,2800000)));
+      }
+      if(logicalCharacters?.catalog&&req.url?.startsWith('/vtt/catalog/claimed-custody')){
+        const match=/^\/vtt\/catalog\/claimed-custody(?:\/([0-9a-f-]{36})\/reclaim)?$/i.exec(req.url);
+        if(!match)throw new HttpProblem(400,'Percorso catalogo non valido');
+        if(req.method!==(match[1]?'POST':'GET'))throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(!match[1])return response(res,200,await logicalCharacters.catalog.listCustody(user.id));
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,200,await logicalCharacters.catalog.reclaim(user.id,match[1],await readJson(req)));
       }
       if(logicalCharacters?.catalog&&req.url?.startsWith('/vtt/catalog/logical-characters')){
         const url=new URL(req.url,origin);
@@ -456,6 +607,19 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
         return response(res,200,await nativeCampaignCatalog.list(user.id,match[1],match[2]));
       }
+      // Narrow mutation: do not round-trip legacy narrative media/private data.
+      if(narrativeContent?.setVisibility&&
+       /^\/vtt\/campaigns\/[^/]+\/narrative\/(?:npcs|monsters)\/[^/]+\/visibility(?:\?.*)?$/.test(req.url??'')){
+        const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/narrative\/(npcs|monsters)\/([0-9a-f-]{36})\/visibility$/i.exec(req.url);
+        if(!match)throw new HttpProblem(400,'Percorso visibilità non valido');
+        if(req.method!=='PATCH')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,200,await narrativeContent.setVisibility(user.id,match[1],match[2],match[3],await readJson(req,1024)));
+      }
       // Original NPC, Monster, Clue and Situation documents. Explicit staging opt-in only.
       if(narrativeContent&&/^\/vtt\/campaigns\/[^/]+\/narrative\/(?:npcs|monsters|clues|events)(?:\/[^/]+)?$/.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/narrative\/(npcs|monsters|clues|events)(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);
@@ -471,10 +635,10 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(req.method==='DELETE')return response(res,200,await narrativeContent.remove(user.id,match[1],match[2],match[3]));
         return response(res,200,await narrativeContent.save(user.id,match[1],match[2],await readJson(req,100000)));
       }
-      if(campaignChat&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/chat\/participants$/i.test(req.url??'')){
-        if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat\/participants$/i.exec(req.url);
+       if(campaignChat&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/chat\/participants(?:\?watch=1)?$/i.test(req.url??'')){
+         if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat\/participants(\?watch=1)?$/i.exec(req.url);
         const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
-        return response(res,200,await campaignChat.participants(user.id,match[1]));
+         return response(res,200,await campaignChat.participants(user.id,match[1],!match[2]));
       }
       if(campaignChat&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/chat\/attachments(?:\/[0-9a-f-]{36})?$/i.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat\/attachments(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);if(!['GET','POST','DELETE'].includes(req.method))throw new HttpProblem(405,'Metodo non consentito');
@@ -502,6 +666,27 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(req.method!=='PUT')throw new HttpProblem(405,'Metodo non consentito');const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat\/([0-9a-f-]{36})\/reaction$/i.exec(req.url);
         const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');const body=await readJson(req);if(Object.keys(body).join(',')!=='char')throw new HttpProblem(400,'Reazione non valida');return response(res,200,await campaignChat.react(user.id,match[1],match[2],body.char));
       }
+       if(campaignChat&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/chat\/dice-starts$/i.test(req.url??'')){
+         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat\/dice-starts$/i.exec(req.url);
+         if(!['GET','POST'].includes(req.method))throw new HttpProblem(405,'Metodo non consentito');
+         const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
+         const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         if(req.method==='GET')return response(res,200,await campaignChat.diceStarts(user.id,match[1]));
+         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+         return response(res,201,await campaignChat.startDice(user.id,match[1],await readJson(req,110000)));
+       }
+       if(campaignChat&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/chat\/presence-stream(?:\?watch=1)?$/i.test(req.url??'')){
+        if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+        const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat\/presence-stream(\?watch=1)?$/i.exec(req.url);
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        return await campaignChat.presenceStream(user.id,match[1],res,async()=>{
+          const current=await getSessionUser(token);
+          return current?.id===user.id;
+        },{watchOnly:!!match[2]});
+      }
       if(campaignChat&&/^\/vtt\/campaigns\/[^/]+\/chat(?:\/[^/]+)?$/.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/chat(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);
         if(!match||!['GET','POST','DELETE'].includes(req.method)||req.method==='GET'&&match[2]||req.method==='POST'&&match[2])throw new HttpProblem(405,'Metodo non consentito');
@@ -512,6 +697,51 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(req.method==='POST')return response(res,201,await campaignChat.send(user.id,match[1],await readJson(req,100000)));
         if(match[2])return response(res,200,await campaignChat.remove(user.id,match[1],match[2]));
         return response(res,200,await campaignChat.clear(user.id,match[1]));
+      }
+      const diceFaceRoute=diceFaceImages?/^\/vtt\/campaigns\/([0-9a-f-]{36})\/custom-dice\/([0-9a-f-]{36})\/face-images(?:\/([0-9a-f-]{36}))?$/i.exec(req.url??''):null;
+      const diceFaceRead=diceFaceImages?/^\/vtt\/campaigns\/([0-9a-f-]{36})\/dice-face-images\/([0-9a-f-]{36})\/content$/i.exec(req.url??''):null;
+      if(diceFaceRoute){
+        const [,campaign,die,image]=diceFaceRoute;
+        const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.method==='GET')throw new HttpProblem(405,'Metodo non consentito');
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        if(req.method==='POST'&&!image)
+          return response(res,201,await diceFaceImages.images.upload(user.id,campaign,die,await readJson(req,180000)));
+        if(req.method==='DELETE'&&image)
+          return response(res,200,await diceFaceImages.images.cancel(user.id,campaign,die,image,await readJson(req)));
+        throw new HttpProblem(405,'Metodo non consentito');
+      }
+      if(diceFaceRead){
+        const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+        const image=await diceFaceImages.images.read(user.id,diceFaceRead[1],diceFaceRead[2]);
+        if(req.headers['if-none-match']===image.etag)return diceFaceResponse(res,304,image,null,true);
+        return diceFaceResponse(res,200,image);
+      }
+      const diceCoreRoute=diceCore?/^\/vtt\/campaigns\/([0-9a-f-]{36})\/(custom-dice|dice-folders)(?:\/([0-9a-f-]{36}))?$/i.exec(req.url??''):null;
+      const diceMoveRoute=diceCore?/^\/vtt\/campaigns\/([0-9a-f-]{36})\/dice-library\/move$/i.exec(req.url??''):null;
+      if(diceCoreRoute||diceMoveRoute){
+        const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(diceMoveRoute){
+          if(req.method!=='POST')throw new HttpProblem(405,'Metodo non consentito');
+          if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+          return response(res,200,await diceCore.library.move(user.id,diceMoveRoute[1],await readJson(req)));
+        }
+        const [,campaign,collection,item]=diceCoreRoute;
+        const folders=collection.toLowerCase()==='dice-folders';
+        const service=folders?diceCore.library:(diceFaceImages?.customDice??diceCore.customDice);
+        if(req.method==='GET'&&!item)return response(res,200,await service.list(user.id,campaign));
+        if(!((req.method==='POST'&&!item)||(['PATCH','DELETE'].includes(req.method)&&item)))
+          throw new HttpProblem(405,'Metodo non consentito');
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        if(req.method==='POST')return response(res,201,await service.create(user.id,campaign,await readJson(req,100000)));
+        if(req.method==='PATCH')return response(res,200,await service.update(user.id,campaign,item,await readJson(req,100000)));
+        return response(res,200,folders?
+          await service.remove(user.id,campaign,item,await readJson(req)):
+          await service.remove(user.id,campaign,item));
       }
       if(diceFormulas&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/dice-formulas(?:\/[0-9a-f-]{36})?$/i.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/dice-formulas(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);
@@ -556,6 +786,17 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(req.method==='DELETE')return response(res,200,await campaignDocuments.remove(user.id,match[1],match[2]));
         const body=await readJson(req,510000);return response(res,200,await campaignDocuments.save(user.id,match[1],match[2],body.value));
       }
+      if(visualAssets?.collection&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/visual-asset-collection(?:\/[0-9a-f-]{36})?$/i.test(req.url??'')){
+       const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/visual-asset-collection(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);
+       const token=extractSession(req);
+       if(!token)return response(res,401,{error:'Non autenticato'});
+       const user=await getSessionUser(token);
+       if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+       if(req.method==='GET'&&!match[2])return response(res,200,await visualAssets.collection(user.id,match[1]));
+       if(req.method!=='DELETE'||!match[2])throw new HttpProblem(405,'Metodo non consentito');
+       if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+       return response(res,200,await visualAssets.removeFromCollection(user.id,match[1],match[2],await readJson(req)));
+      }
       if(visualAssets&&/^\/vtt\/campaigns\/[^/]+\/visual-assets\/[^/]+\/content$/.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/visual-assets\/([0-9a-f-]{36})\/content$/i.exec(req.url);
         if(!match||req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
@@ -587,6 +828,16 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
         return response(res,200,await campaignRoster.list(user.id,match[1]));
       }
+      if(campaigns && typeof campaigns.remove==='function' && req.method==='DELETE' &&
+         /^\/vtt\/campaigns\/[0-9a-f-]{36}$/i.test(req.url??'')){
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,200,await campaigns.remove(user.id,
+          req.url.slice('/vtt/campaigns/'.length),await readJson(req)));
+      }
       if(campaigns && req.url?.startsWith('/vtt/campaigns/') && req.url.length === '/vtt/campaigns/'.length + 36 && req.method==='PATCH'){
         const token=extractSession(req);
         if(!token)return response(res,401,{error:'Non autenticato'});
@@ -596,6 +847,17 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         const campaignId=req.url.slice('/vtt/campaigns/'.length);
         const body=await readJson(req);
         return response(res,200,await campaigns.update(user.id,campaignId,body));
+      }
+      if(campaigns?.brandingSource&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/branding-source\/(logo|cover)$/i.test(req.url??'')){
+       const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/branding-source\/(logo|cover)$/i.exec(req.url);
+       if(!['GET','PUT'].includes(req.method))throw new HttpProblem(405,'Metodo non consentito');
+       const token=extractSession(req);
+       if(!token)return response(res,401,{error:'Non autenticato'});
+       const user=await getSessionUser(token);
+       if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+       if(req.method==='PUT'&&req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+       return response(res,200,await campaigns.brandingSource(user.id,match[1],match[2],
+        req.method==='PUT'?await readJson(req):undefined));
       }
       // Campaign logo/cover references. Same-origin, cookie-only owner write;
       // the SQL routine also verifies that each asset belongs to the campaign.
@@ -635,6 +897,59 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
           throw new HttpProblem(400,'Codice invito non valido');
         return response(res,200,await campaignInvites.join(user.id,body.code));
       }
+      if(campaignInviteNotifications){
+       const sessionUser=async req=>{
+        const token=extractSession(req);if(!token)return null;
+        return getSessionUser(token);};
+       const sameOrigin=req=>{
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');};
+        if(req.method==='GET'&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/invitees\?/i.test(req.url??'')){
+         const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         const url=new URL(req.url,origin);
+         if(!/^\/vtt\/campaigns\/[0-9a-f-]{36}\/invitees$/i.test(url.pathname)||
+          [...url.searchParams.keys()].join(',')!=='q'||
+          url.searchParams.getAll('q').length!==1)throw new HttpProblem(400,'Query non valida');
+         const campaignId=url.pathname.slice('/vtt/campaigns/'.length,-'/invitees'.length);
+         return response(res,200,await campaignInviteNotifications.listInvitees(user.id,campaignId,url.searchParams.get('q')));
+       }
+       if(req.method==='POST'&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/invite-account$/i.test(req.url??'')){
+        const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        sameOrigin(req);
+        const campaignId=req.url.slice('/vtt/campaigns/'.length,-'/invite-account'.length);
+        const body=await readJson(req);
+        if(Object.keys(body).join(',')!=='inviteeId'||typeof body.inviteeId!=='string')
+         throw new HttpProblem(400,'Destinatario non valido');
+        return response(res,200,await campaignInviteNotifications.send(user.id,campaignId,body.inviteeId));
+       }
+       if(req.method==='GET'&&req.url==='/vtt/campaign-invites'){
+        const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        return response(res,200,await campaignInviteNotifications.list(user.id));
+       }
+        if(req.method==='POST'&&req.url==='/vtt/campaign-invites/respond'){
+        const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        sameOrigin(req);
+        const body=await readJson(req);
+        if(Object.keys(body).sort().join(',')!=='action,id'||typeof body.id!=='string'||
+         !['accept','decline'].includes(body.action))throw new HttpProblem(400,'Risposta non valida');
+         return response(res,200,await campaignInviteNotifications.respond(user.id,body.id,body.action));
+        }
+        if(req.method==='POST'&&req.url==='/vtt/campaign-invites/read'){
+         const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         sameOrigin(req);
+         const body=await readJson(req);
+         if(Object.keys(body).join(',')!=='id'||typeof body.id!=='string')
+          throw new HttpProblem(400,'Notifica non valida');
+         return response(res,200,await campaignInviteNotifications.markRead(user.id,body.id));
+        }
+        if(req.method==='POST'&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/leave$/i.test(req.url??'')){
+         const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         sameOrigin(req);
+         const body=await readJson(req);
+         if(Object.keys(body).length!==0)throw new HttpProblem(400,'Richiesta non valida');
+         const campaignId=req.url.slice('/vtt/campaigns/'.length,-'/leave'.length);
+         return response(res,200,await campaignInviteNotifications.leave(user.id,campaignId));
+        }
+       }
       // Current player memberships are queried independently from GM-owned campaigns.
       if(playerCharacters&&req.method==='GET'&&req.url==='/vtt/player-campaigns'){
         const token=extractSession(req);
@@ -654,7 +969,35 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
         return response(res,200,await visualAssets.listForPlayer(user.id,match[1]));
       }
-      // Read-only player access to CURRENTLY assigned sheets; no owner write API.
+       // Dedicated member-facing sheet reads; SQL rechecks membership and
+       // projects public fields. Full JSON is separately claimant-only.
+       if(playerCharacters?.listMemberSheets&&req.method==='GET'&&
+          req.url?.startsWith('/vtt/player-sheets?')){
+         const token=extractSession(req);
+         if(!token)return response(res,401,{error:'Non autenticato'});
+         const user=await getSessionUser(token);
+         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         const url=new URL(req.url,origin);
+         if(url.pathname!=='/vtt/player-sheets'||
+            [...url.searchParams.keys()].join(',')!=='campaignId'||
+            url.searchParams.getAll('campaignId').length!==1)
+           throw new HttpProblem(400,'Query non valida');
+         return response(res,200,await playerCharacters.listMemberSheets(user.id,url.searchParams.get('campaignId')));
+       }
+       if(playerCharacters?.readClaimed&&req.method==='GET'&&
+          req.url?.startsWith('/vtt/player-claimed-sheet/')){
+         const token=extractSession(req);
+         if(!token)return response(res,401,{error:'Non autenticato'});
+         const user=await getSessionUser(token);
+         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         const url=new URL(req.url,origin);
+         const match=/^\/vtt\/player-claimed-sheet\/([0-9a-f-]{36})$/i.exec(url.pathname);
+         if(!match||[...url.searchParams.keys()].join(',')!=='campaignId'||
+            url.searchParams.getAll('campaignId').length!==1)
+           throw new HttpProblem(400,'Query non valida');
+         return response(res,200,await playerCharacters.readClaimed(user.id,url.searchParams.get('campaignId'),match[1]));
+       }
+       // Read-only player access to CURRENTLY assigned sheets; no owner write API.
       // The SQL function checks the logged-in player, membership and campaign.
       if(playerCharacters&&req.method==='GET'&&
          req.url?.startsWith('/vtt/player-characters?')){
@@ -687,19 +1030,67 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
       }
       // Isolated owner-managed portrait binary. Exact query and same-origin
       // checks apply even to authenticated sessions. Player reads are SQL gated.
-      if(characterPortraits&&req.url?.startsWith('/vtt/character-portrait/')){
-        const match=/^\/vtt\/character-portrait\/([0-9a-f-]{36})\?campaignId=([0-9a-f-]{36})$/i.exec(req.url);
-        if(!match||!['GET','PUT'].includes(req.method))
-         throw new HttpProblem(400,'Richiesta ritratto non valida');
+      if(bugReports&&/^\/vtt\/bug-reports$/i.test(req.url??'')){
+       const token=extractSession(req);
+       if(!token)return response(res,401,{error:'Non autenticato'});
+       const user=await getSessionUser(token);
+       if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+       if(req.method==='POST'){
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,201,await bugReports.create(user,await readJson(req,10000)));
+       }
+       if(req.method==='GET')return response(res,200,await bugReports.list(user));
+       throw new HttpProblem(405,'Metodo non consentito');
+      }
+      if(news&&/^\/vtt\/news(?:\?.*)?$/i.test(req.url??'')){
+       if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+       const token=extractSession(req);
+       if(!token)return response(res,401,{error:'Non autenticato'});
+       const user=await getSessionUser(token);
+       if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+       return response(res,200,await news.list());
+      }
+      if(userAvatars&&/^\/vtt\/user-avatar\/[0-9a-f-]{36}\/content$/i.test(req.url??'')){
+       if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+       const token=extractSession(req);
+       if(!token)return response(res,401,{error:'Non autenticato'});
+       const user=await getSessionUser(token);
+       if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+       const match=/^\/vtt\/user-avatar\/([0-9a-f-]{36})\/content$/i.exec(req.url);
+       const avatar=await userAvatars.read(user.id,match[1]);
+       if(avatar.redirect){
+        res.writeHead(302,{location:avatar.redirect,'cache-control':'private, no-store',
+         'referrer-policy':'no-referrer'});
+        return res.end();
+       }
+       res.writeHead(200,{'content-type':avatar.mimeType,'cache-control':'private, max-age=300',
+        'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});
+       return res.end(avatar.bytes);
+      }
+       if(characterPortraits&&req.url?.startsWith('/vtt/character-portrait/')){
+         const match=/^\/vtt\/character-portrait\/([0-9a-f-]{36})(\/image)?\?campaignId=([0-9a-f-]{36})$/i.exec(req.url);
+         if(!match||!['GET','PUT'].includes(req.method)||(match[2]&&req.method!=='GET'))
+          throw new HttpProblem(400,'Richiesta ritratto non valida');
         const token=extractSession(req);
         if(!token)return response(res,401,{error:'Non autenticato'});
         const user=await getSessionUser(token);
         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
-        if(req.method==='GET')
-         return response(res,200,await characterPortraits.read(user.id,match[2],match[1]));
+         if(req.method==='GET'){
+          const portrait=await characterPortraits.read(user.id,match[3],match[1]);
+          if(!match[2])return response(res,200,portrait);
+          if(!['image/png','image/jpeg','image/webp'].includes(portrait.mimeType)||
+           typeof portrait.dataBase64!=='string'||portrait.dataBase64.length>699052||
+           !/^[A-Za-z0-9+/]+={0,2}$/.test(portrait.dataBase64))
+           throw new HttpProblem(500,'Ritratto non valido');
+          const bytes=Buffer.from(portrait.dataBase64,'base64');
+          if(bytes.length<12||bytes.length>524288)throw new HttpProblem(500,'Ritratto non valido');
+          res.writeHead(200,{'content-type':portrait.mimeType,'cache-control':'private, no-store',
+           'vary':'Cookie','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});
+          return res.end(bytes);
+         }
         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
         const body=await readJson(req,700000);
-        return response(res,200,await characterPortraits.save(user.id,match[2],match[1],body));
+         return response(res,200,await characterPortraits.save(user.id,match[3],match[1],body));
       }
       // Owner-authorized character assignments; SQL verifies campaign and active membership.
       // This capability is disabled unless the CI-only 028 schema is explicitly enabled.
@@ -763,7 +1154,14 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
           throw new HttpProblem(400,'Query non valida');
         return response(res,200,await characterClaims.list(user.id,url.searchParams.get('campaignId')));
       }
-      if(characterClaims&&req.method==='GET'&&req.url?.startsWith('/vtt/player-character-claim?')){
+       if(characterClaims&&req.method==='GET'&&req.url?.startsWith('/vtt/my-character-claims?')){
+         const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
+         const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         const url=new URL(req.url,origin);
+         if(url.pathname!=='/vtt/my-character-claims'||[...url.searchParams.keys()].join(',')!=='campaignId'||url.searchParams.getAll('campaignId').length!==1)throw new HttpProblem(400,'Query non valida');
+         return response(res,200,await characterClaims.playerClaims(user.id,url.searchParams.get('campaignId')));
+       }
+       if(characterClaims&&req.method==='GET'&&req.url?.startsWith('/vtt/player-character-claim?')){
         const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
         const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
         const url=new URL(req.url,origin);
@@ -1018,6 +1416,22 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
         const body=await readJson(req,MAX_NOTE_BODY);
         if(req.method==='POST'){
+          if(req.url==='/vtt/campaign-notes/trash/restore-all'){
+            if(Object.keys(body).sort().join(',')!=='campaignId,confirmation'||
+               body.confirmation!=='RESTORE_ALL_TRASH')
+              throw new HttpProblem(400,'Conferma ripristino completo non valida');
+            if(typeof campaignNotes.restoreAllTrash!=='function')
+              throw new HttpProblem(503,'Ripristino completo non abilitato');
+            return response(res,200,await campaignNotes.restoreAllTrash(user.id,body.campaignId));
+          }
+          if(req.url==='/vtt/campaign-notes/trash/empty'){
+            if(Object.keys(body).sort().join(',')!=='campaignId,confirmation'||
+               body.confirmation!=='EMPTY_TRASH')
+              throw new HttpProblem(400,'Conferma svuotamento Cestino non valida');
+            if(typeof campaignNotes.emptyTrash!=='function')
+              throw new HttpProblem(503,'Svuotamento Cestino non abilitato');
+            return response(res,200,await campaignNotes.emptyTrash(user.id,body.campaignId));
+          }
           if(req.url==='/vtt/campaign-notes/trash/restore'){
             if(Object.keys(body).sort().join(',')!=='campaignId,itemId,kind'||
                !['note','folder'].includes(body.kind)||
@@ -1082,11 +1496,14 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
         if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(noteId))
           throw new HttpProblem(400,'Nota non valida');
         if(req.method==='PATCH'){
-          if(Object.keys(body).sort().join(',')!=='campaignId,contentRich,position,title,visibility')
-            throw new HttpProblem(400,'Aggiornamento nota non valido');
-          return response(res,200,await campaignNotes.save(user.id,body.campaignId,noteId,
-            {title:body.title,contentRich:body.contentRich,
-             position:body.position,visibility:body.visibility}));
+           if(Object.keys(body).sort().join(',')!==(campaignNotes.revisionGuardEnabled?
+              'campaignId,contentRich,position,revision,title,visibility':
+              'campaignId,contentRich,position,title,visibility'))
+             throw new HttpProblem(400,'Aggiornamento nota non valido');
+           return response(res,200,await campaignNotes.save(user.id,body.campaignId,noteId,
+             {title:body.title,contentRich:body.contentRich,
+              position:body.position,visibility:body.visibility,
+              ...(campaignNotes.revisionGuardEnabled?{revision:body.revision}:{})}));
         }
         if(Object.keys(body).sort().join(',')!=='campaignId')
           throw new HttpProblem(400,'Archiviazione nota non valida');
@@ -1162,8 +1579,11 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
           ...(memberships ? {campaignMemberships:memberships} : {}),
           backend:'aruba-staging',
           capabilities:{
+            ...(accountAdmin?{accountAdmin:{read:true,write:true}}:{}),
+            ...(accountProfile?{accountProfile:{read:true,write:true}}:{}),
             campaigns:{read:!!campaigns,write:!!campaigns},
             campaignInvites:{read:!!campaignInvites,write:!!campaignInvites},
+            campaignInviteNotifications:{read:!!campaignInviteNotifications,write:!!campaignInviteNotifications},
             chapters:{read:!!chapters,write:!!chapters},
             scenes:{read:!!scenes,write:!!scenes},
             narrativeContent:{read:!!narrativeContent,write:!!narrativeContent},
@@ -1171,27 +1591,107 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
             campaignDocuments:{read:!!campaignDocuments,write:!!campaignDocuments},
             campaignChat:{read:!!campaignChat,write:!!campaignChat},
             diceFormulas:{read:!!diceFormulas,write:!!diceFormulas},
+            diceLibraryCore:{read:!!diceCore,write:!!diceCore},
+            diceFaceImages:{read:!!diceFaceImages,write:!!diceFaceImages},
             visualAssets:{read:!!visualAssets,write:!!visualAssets},
             campaignRoster:{read:!!campaignRoster,write:false},
             characters:{read:!!characters,write:!!characters},
             characterAvailability:{read:!!characterAvailability,write:!!characterAvailability},
             characterAssignments:{read:!!characterAssignments,write:!!characterAssignments},
             playerCharacters:{read:!!playerCharacters,write:false},
+            playerSheets:{read:!!playerCharacters?.listMemberSheets,write:false},
+            playerClaimedSheet:{read:!!playerCharacters?.readClaimed,write:false},
             characterClaims:{read:!!characterClaims,write:!!characterClaims},
             characterPortraits:{read:!!characterPortraits,write:!!characterPortraits},
             logicalCharacters:{read:!!logicalCharacters,write:!!logicalCharacters},
             ...(logicalCharacters?.catalog?{logicalCharacterCatalog:{read:true,write:true}}:{}),
+            ...(logicalCharacters?.catalog?.media?.wizardEnabled?{personalCharacterWizardMedia:{read:true,write:true}}:{}),
+            ...(campaigns&&typeof campaigns.remove==='function'?{campaignDelete:{read:false,write:true}}:{}),
             ...(campaigns&&nativeCatalog&&nativeCatalogNotes?{nativeCatalog:{read:true,write:true}}:{}),
             entityNotes:{read:!!entityNotes,write:!!entityNotes},
             narrativeEntityNotes:{read:!!narrativeEntityNotes,write:!!narrativeEntityNotes},
             campaignNotes:{read:!!campaignNotes,write:!!campaignNotes},
             campaignNoteFolders:{read:!!campaignFolders,write:!!campaignFolders},
-            originalNotesPanel:{read:notesPanelEnabled,write:notesPanelEnabled},
+             originalNotesPanel:{read:notesPanelEnabled,write:notesPanelEnabled},
+             campaignTrashEmpty:{read:notesPanelEnabled&&typeof campaignNotes?.emptyTrash==='function',write:notesPanelEnabled&&typeof campaignNotes?.emptyTrash==='function'},
+             campaignTrashRestoreAll:{read:notesPanelEnabled&&typeof campaignNotes?.restoreAllTrash==='function',write:notesPanelEnabled&&typeof campaignNotes?.restoreAllTrash==='function'},
+             noteImages:{read:notesPanelEnabled&&!!noteImages,write:notesPanelEnabled&&!!noteImages},
+             noteImageMap:{read:noteImageMapEnabled,write:noteImageMapEnabled},
             gameSession:memberships!==null,
           },
         });
       }
-      if (req.url === '/auth/me' && req.method === 'GET') {
+      if(accountProfile&&req.url==='/vtt/account/profile'&&req.method==='PATCH'){
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const token=extractSession(req);
+        const user=token?await getSessionUser(token):null;
+        if(!user)return response(res,401,{error:'Non autenticato'});
+        const body=await readJson(req,720000);
+        if(!body||Object.keys(body).some(key=>!['displayName','avatarBase64'].includes(key)))
+          throw new HttpProblem(400,'Profilo non valido');
+        await accountProfile.update(user,body);
+        const refreshed=await getSessionUser(token);
+        return response(res,200,{user:refreshed});
+      }
+      if(accountProfile&&req.url==='/vtt/account/password'&&req.method==='POST'){
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const token=extractSession(req);
+        const user=token?await getSessionUser(token):null;
+        if(!user)return response(res,401,{error:'Non autenticato'});
+        const body=await readJson(req);
+        if(!body||Object.keys(body).sort().join(',')!=='currentPassword,newPassword')
+          throw new HttpProblem(400,'Password non valida');
+        return response(res,200,await accountProfile.changePassword(user,token,body));
+      }
+      if(accountAdmin&&req.url==='/vtt/admin/users'&&req.method==='GET'){
+        const token=extractSession(req);
+        const user=token?await getSessionUser(token):null;
+        if(!user)return response(res,401,{error:'Non autenticato'});
+        if(user.role!=='admin')return response(res,403,{error:'Operazione amministrativa non consentita'});
+        return response(res,200,{users:await accountAdmin.list(user)});
+      }
+      if(accountAdmin&&/^\/vtt\/admin\/users\/[0-9a-f-]{36}\/impact$/i.test(req.url??'')&&req.method==='GET'){
+        const token=extractSession(req);
+        const user=token?await getSessionUser(token):null;
+        if(!user)return response(res,401,{error:'Non autenticato'});
+        if(user.role!=='admin')return response(res,403,{error:'Operazione amministrativa non consentita'});
+        return response(res,200,{impact:await accountAdmin.impact(user,req.url.split('/')[4])});
+      }
+      if(accountAdmin&&/^\/vtt\/admin\/users\/[0-9a-f-]{36}$/i.test(req.url??'')&&req.method==='DELETE'){
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const token=extractSession(req);
+        const user=token?await getSessionUser(token):null;
+        if(!user)return response(res,401,{error:'Non autenticato'});
+        if(user.role!=='admin')return response(res,403,{error:'Operazione amministrativa non consentita'});
+        const body=await readJson(req);
+        if(!body||Object.keys(body).length!==1||typeof body.confirmName!=='string')
+          throw new HttpProblem(400,'Conferma non valida');
+        return response(res,200,{deleted:await accountAdmin.remove(user,req.url.split('/')[4],body.confirmName)});
+      }
+       if(accountAdmin&&/^\/vtt\/admin\/users\/[0-9a-f-]{36}\/role$/i.test(req.url??'')&&req.method==='PATCH'){
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const token=extractSession(req);
+        const user=token?await getSessionUser(token):null;
+        if(!user)return response(res,401,{error:'Non autenticato'});
+        if(user.role!=='admin')return response(res,403,{error:'Operazione amministrativa non consentita'});
+        const body=await readJson(req);
+        if(!body||Object.keys(body).length!==1||!['admin','standard'].includes(body.role))
+          throw new HttpProblem(400,'Ruolo non valido');
+        const target=req.url.split('/')[4];
+         return response(res,200,await accountAdmin.setRole(user,target,body.role));
+       }
+       if(accountAdmin&&/^\/vtt\/admin\/users\/[0-9a-f-]{36}\/block$/i.test(req.url??'')&&req.method==='PATCH'){
+         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+         const token=extractSession(req);
+         const user=token?await getSessionUser(token):null;
+         if(!user)return response(res,401,{error:'Non autenticato'});
+         if(user.role!=='admin')return response(res,403,{error:'Operazione amministrativa non consentita'});
+         const body=await readJson(req);
+         if(!body||Object.keys(body).length!==1||typeof body.blocked!=='boolean')
+           throw new HttpProblem(400,'Stato non valido');
+         return response(res,200,await accountAdmin.setBlocked(user,req.url.split('/')[4],body.blocked));
+       }
+       if (req.url === '/auth/me' && req.method === 'GET') {
         const token = extractSession(req);
         if (!token) return response(res, 401, { error: 'Non autenticato' });
         const user = await getSessionUser(token);
@@ -1206,13 +1706,25 @@ export function createAuthHttpHandler({ origin, login, getSessionUser, revokeSes
       }
       return response(res, 404, { error: 'Not found' });
     } catch (error) {
+      if(error instanceof AccountProfileRejected)return response(res,error.status,{error:error.message});
+      if(error instanceof AccountAdminRejected)return response(res,error.status,{error:error.message});
+       if(error instanceof CampaignChatRejected)return response(res,error.status,{error:error.message});
+      if(error instanceof CustomDieRejected)return response(res,error.status,{error:error.message});
+      if(error?.code==='42501'&&['Dice face publication not authorized','Note dice face not authorized'].includes(error.message))
+        return response(res,403,{error:'Immagine della faccia non disponibile o non autorizzata.'});
+      if(error?.code==='22023'&&['Invalid Note dice face reference','Invalid dice face reference','Too many Note dice faces'].includes(error.message))
+        return response(res,400,{error:'Riferimento immagine della faccia non valido.'});
+      if(error?.code==='P0001'&&['Custom dice metadata quota reached','Custom dice face storage quota reached'].includes(error.message))
+        return response(res,409,{error:'Quota dadi Custom raggiunta.'});
       if (error instanceof CatalogRejected) return response(res,error.status,{error:error.message});
       if (error instanceof VisualAssetRejected) return response(res,error.status,{error:error.message});
       if (error instanceof CampaignDocumentRejected) return response(res,error.status,{error:error.message});
       if (error instanceof EquipmentCatalogRejected) return response(res,error.status,{error:error.message});
       if (error instanceof NarrativeContentRejected) return response(res,error.status,{error:error.message});
       if (error instanceof ChapterRejected) return response(res,error.status,{error:error.message});
-      if (error instanceof CampaignRejected) {
+       if(error instanceof CampaignNoteRevisionConflict)
+         return response(res,409,{error:error.message,code:'NOTE_REVISION_CONFLICT'});
+       if (error instanceof CampaignRejected) {
         return response(res,error.status,{error:error.message});
       }
       if (error instanceof SignupRejected) {

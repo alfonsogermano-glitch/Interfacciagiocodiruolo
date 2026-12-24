@@ -10,7 +10,7 @@ test('original Notes route is server gated and lives in its own session rail',()
  assert.match(app,/user\.campaignNoteFoldersEnabled&&activeCampaign/);
  assert.match(app,/activeCampaign\.ownerId===user\.id/);
  assert.match(app,/<ArubaNotesRoute key=\{activeCampaign\.id\}/);
- assert.match(app,/<ArubaSessionRightRail campaignId=\{activeCampaign\.id\}/);
+  assert.match(app,/<ArubaSessionRightRail campaignId=\{activeCampaign\.id\} userId=\{user\.id\}/);
  assert.match(app,/isGm=\{activeCampaignOwned\|\|user\.campaignMemberships\.some/);
  assert.match(app,/notesEnabled=\{notesPanelReady\}/);
  assert.match(app,/<ArubaSessionCharactersPanel key=\{activeCampaign.id\} campaignId=\{activeCampaign.id\}/);
@@ -61,8 +61,10 @@ test('Notes contexts resolve before generic shell contexts and Windows IDs are c
 
 test('campaign cards render server-provided branding rather than always showing a placeholder',()=>{
   const cards=readFileSync(resolve(root,'src/ArubaCampaignsPage.tsx'),'utf8');
-  assert.match(cards,/\{campaign\.logoUrl\?\s*<img src=\{campaign\.logoUrl\}/);
-  assert.match(cards,/alt=\{'Logo di '\+campaign\.name\}/);
+  assert.match(cards,/<img src=\{campaign\.logoUrl\} alt=\{'Logo di '\+campaign\.name\}/);
+  assert.match(cards,/className="relative z-10 h-full w-full object-cover"/);
+  const banner=readFileSync(resolve(root,'../../src/app/components/shared/CampaignBannerDisplay.tsx'),'utf8');
+  assert.match(banner,/<img src=\{campaign\.logoUrl\} alt=\{campaign\.name\} className="h-full w-full object-contain"/);
 });
 
 test('Aruba 3D presents the original result and aborts animation on unmount',()=>{
@@ -88,7 +90,8 @@ test('session character selection preserves its own list and embeds campaign det
  const app=readFileSync(resolve(root,'src/main.tsx'),'utf8');
  const panel=readFileSync(resolve(root,'src/ArubaSessionCharactersPanel.tsx'),'utf8');
  assert.match(app,/sessionPanel==='characters'&&activeCampaignOwned&&user\.charactersEnabled&&\s*<ArubaSessionCharactersPanel/);
- assert.match(app,/!activeCampaignOwned&&user\.playerCharactersEnabled&&\s*<ArubaAssignedCharacterPanel/);
+   assert.match(app,/!activeCampaignOwned&&user\.playerCharactersEnabled&&\s*<ArubaPlayerSessionSheetsPanel/);
+   assert.match(app,/<ArubaPlayerSessionSheetsPanel key=\{activeCampaign\.id\+':player-panel'\}/);
  assert.doesNotMatch(app,/\(section==='session'\|\|section==='map'\)&&activeCampaign&&sessionCharacterRequest&&activeCampaignOwned&&user\.charactersEnabled&&\s*<ArubaCharacterDetailPanel/);
  assert.match(panel,/data-session-sheets-split/);
  assert.match(panel,/<ArubaCharacterDetailPanel embedded/);
@@ -123,13 +126,13 @@ test('mobile Schede slide-overs reserve both original 100px left and 80px right 
  assert.match(css,/\.workspace \.aruba-session-characters-host \[data-session-slide-over="true"\]\{\s*left:100px!important;right:80px!important;\s*width:calc\(100vw - 180px\)!important/);
 });
 
-test('Phosphor GM icons are injected only by Aruba, preserving the original sidebar dependency boundary',()=>{
+test('Phosphor GM icons remain overrideable by Aruba without changing sidebar navigation',()=>{
  const app=readFileSync(resolve(root,'src/main.tsx'),'utf8');
  const adapter=readFileSync(resolve(root,'src/ArubaGmSectionSidebar.tsx'),'utf8');
  const original=readFileSync(resolve(root,'../../src/app/layout/GmSectionSidebar.tsx'),'utf8');
  assert.match(app,/<ArubaGmSectionSidebar/);
  assert.match(adapter,/from '@phosphor-icons\/react'/);
  assert.match(adapter,/iconOverrides=\{icons\}/);
- assert.doesNotMatch(original,/@phosphor-icons\/react/);
+  assert.match(original,/from '@phosphor-icons\/react'/);
  assert.match(original,/iconOverrides\?\.\[section.id\] \?\? section.icon/);
 });

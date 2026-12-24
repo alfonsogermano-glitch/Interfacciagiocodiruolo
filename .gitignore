@@ -29,6 +29,9 @@ __pycache__/
 deploy/aruba/qa/screenshots/
 deploy/aruba/qa/visual-comparison/
 
+# Generated candidate staging build/tar archive (recreate with scripts).
+deploy/aruba/session-candidate/build/
+
 # Historical machine-local helpers contain embedded credentials. Preserve
 # existing local files, but never publish them or run them as a migration plan.
 /check-real-data.mjs

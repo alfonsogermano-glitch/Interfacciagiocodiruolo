@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { PlusIcon as Plus } from '@phosphor-icons/react';
 import { DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger } from '../../ui/dropdown-menu';
 import { DiceFormulaRow } from './DiceFormulaRow';
 import type { DiceFormulaItem,SavedCustomDie } from './diceTypes.ts';

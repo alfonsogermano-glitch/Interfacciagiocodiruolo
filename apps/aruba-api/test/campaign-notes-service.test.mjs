@@ -63,6 +63,32 @@ test('member reads use the database membership and privacy gate, never owner-onl
  assert.equal(calls.length,1,'Invalid parent must not query DB');
 });
 
+test('guarded Note reads and saves carry an exact string revision and map atomic conflicts to 409',async()=>{
+ const calls=[];
+ const pool={query:async(sql,args)=>{
+  calls.push([sql,args]);
+  if(sql.includes('list_member_campaign_notes_ui'))return {rows:[{
+   id:child,title:'Pagina',parent_note_id:parent,content_rich:{type:'doc'},
+   tab_position:0,visibility:'all',edit_revision:'9007199254740993'}]};
+  if(sql.includes('save_member_campaign_note_if_revision'))return {rows:[{revision:'9007199254740994'}]};
+  throw Error('Unexpected SQL');
+ }};
+ const notes=createCampaignNotesService({pool,revisionGuardEnabled:true});
+ assert.equal((await notes.listForMember(owner,campaign,parent)).notes[0].revision,'9007199254740993');
+ const draft={title:'Pagina',contentRich:{type:'doc'},position:0,visibility:'all',
+  revision:'9007199254740993'};
+ assert.deepEqual(await notes.save(owner,campaign,child,draft),
+  {savedId:child,revision:'9007199254740994'});
+ assert.match(calls[0][0],/member_campaign_note_revision/);
+ assert.match(calls[1][0],/save_member_campaign_note_if_revision/);
+ assert.equal(calls[1][1][3],draft.revision);
+ await assert.rejects(()=>notes.save(owner,campaign,child,{...draft,revision:'01'}),e=>e.status===400);
+ assert.equal(calls.length,2);
+ const conflict=createCampaignNotesService({revisionGuardEnabled:true,
+  pool:{query:async()=>{throw Object.assign(Error('Note revision conflict'),{code:'HG001'});}}});
+ await assert.rejects(()=>conflict.save(owner,campaign,child,draft),e=>e.status===409);
+});
+
 test('owner can create a GM container but not force GM scope onto a child',async()=>{
  const calls=[];
  const notes=createCampaignNotesService({pool:{query:async(sql,args)=>{

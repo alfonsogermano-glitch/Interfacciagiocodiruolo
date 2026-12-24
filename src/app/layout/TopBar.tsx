@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowRight, Bell, Bold, Brush, Bug, Check, ChevronDown, Circle, CircleDashed, CircleMinus, CirclePlus, CloudFog, Combine, Crosshair, Eraser, Eye, EyeOff, Grid2X2, Grid3X3, Hexagon, Italic, LassoSelect, LogOut, Magnet, MapPin, Minus, MoreVertical, MousePointer2, Newspaper, PaintBucket, PaintRoller, Palette, Pencil, PenTool, Plus, Redo2, ScanEye, ScanLine, Scissors, Search, Settings, Slash, Square as SquareIcon, Strikethrough, Trash2, Triangle, Type, Underline, Undo2, UserPlus, X } from 'lucide-react';
+import { NewspaperIcon, BugIcon, GearIcon, SignOutIcon } from '@phosphor-icons/react';
+import { TextAlignCenterIcon as AlignCenter, TextAlignLeftIcon as AlignLeft, TextAlignRightIcon as AlignRight, ArrowDownIcon as ArrowDown, ArrowRightIcon as ArrowRight, BellIcon as Bell, TextBIcon as Bold, PaintBrushIcon as Brush, BugIcon as Bug, CheckIcon as Check, CaretDownIcon as ChevronDown, CircleIcon as Circle, CircleDashedIcon as CircleDashed, MinusCircleIcon as CircleMinus, PlusCircleIcon as CirclePlus, CloudFogIcon as CloudFog, IntersectIcon as Combine, CrosshairIcon as Crosshair, EraserIcon as Eraser, EyeIcon as Eye, EyeSlashIcon as EyeOff, GridFourIcon as Grid2X2, GridNineIcon as Grid3X3, HexagonIcon as Hexagon, TextItalicIcon as Italic, SelectionIcon as LassoSelect, SignOutIcon as LogOut, MagnetIcon as Magnet, MapPinIcon as MapPin, MinusIcon as Minus, DotsThreeVerticalIcon as MoreVertical, CursorIcon as MousePointer2, NewspaperIcon as Newspaper, PaintBucketIcon as PaintBucket, PaintRollerIcon as PaintRoller, PaletteIcon as Palette, PencilIcon as Pencil, PenNibIcon as PenTool, PlusIcon as Plus, ArrowClockwiseIcon as Redo2, ScanIcon as ScanEye, ScanSmileyIcon as ScanLine, ScissorsIcon as Scissors, MagnifyingGlassIcon as Search, GearIcon as Settings, LineSegmentIcon as Slash, SquareIcon, TextStrikethroughIcon as Strikethrough, TrashIcon as Trash2, TriangleIcon as Triangle, TextTIcon as Type, TextUnderlineIcon as Underline, ArrowCounterClockwiseIcon as Undo2, UserPlusIcon as UserPlus, XIcon as X } from '@phosphor-icons/react';
 import { useAuth } from '../auth/AuthContext';
 import { useNotifications, type NotificationRow } from '../notifications/NotificationsContext';
 import { useCampaign } from '../campaigns/CampaignContext';
-import { isRulesetCompatible } from '../campaigns/campaignTypes';
-import { JoinCampaignCharacterDialog, type JoinCampaignCharacterOption } from '../components/session/shared/JoinCampaignCharacterDialog';
-import { loadCharactersByOwner, assignCharacterToCampaign, claimCharacter, loadAvailableCharactersForInvite } from '../../services/supabase/charactersService';
-import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '../components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { usePortalContainer } from '../components/ui/portal-container';
 import { requestSessionMapCenter, requestSessionMapDrawingClear, requestSessionMapFit, requestSessionMapFogClear, requestSessionMapFogCoverFullMap, requestSessionMapFogSelectionClear, requestSessionMapRedo, requestSessionMapUndo, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapDrawMode, setSessionMapMeasureMode, setSessionMapMeasurementsVisibleToAll, setSessionMapSelectionArmed, setSessionMapSelectionMode, updateSessionGrid, updateSessionMapDrawStyle, updateSessionMapFogSettings, updateSessionMapTextStyle, useActiveSessionMapTool, useSessionGrid, useSessionMapCalibrationActive, useSessionMapCenterAvailable, useSessionMapDrawSettings, useSessionMapFitAvailable, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasurementsVisibleToAll, useSessionMapReady, useSessionMapRedoAvailable, useSessionMapSelectionArmed, useSessionMapSelectionMode, useSessionMapUndoAvailable, type SessionMapDrawMode, type SessionMapFogMode, type SessionMapMeasureMode } from '../components/session/mapToolStore';
 
+import { projectId } from '/utils/supabase/info';
 const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;
 const DRAW_LINE_STYLES = [
   { value: 'solid', label: 'Continua', dash: undefined },
@@ -28,6 +26,7 @@ interface TopBarProps {
   onLogout: () => void;
   onOpenSettings: (tab: 'general' | 'profile') => void;
   onReportBug: () => void;
+  onOpenNews?: () => void;
 }
 
 function MoveMapIcon(props: SVGProps<SVGSVGElement>) {
@@ -175,22 +174,11 @@ function formatNotificationTime(iso: string): string {
   }
 }
 
-function NotificationRowItem({ notification }: { notification: NotificationRow }) {
-  const { user, session } = useAuth();
+function NotificationRowItem({ notification, onAnswered }: { notification: NotificationRow; onAnswered: () => void }) {
   const { markAsRead, respondToInvite } = useNotifications();
   const { refreshJoinedCampaigns } = useCampaign();
   const [isResponding, setIsResponding] = useState(false);
   const [respondError, setRespondError] = useState<string | null>(null);
-  // Scelte trovate per QUESTO invito (propri PG compatibili + precompilati
-  // disponibili nella campagna), popolate al click su "Accetta" - non null
-  // significa "mostra il dialog di scelta PG" (spazio troppo stretto per
-  // gestirlo inline in questa riga di dropdown, vedi JoinCampaignCharacterDialog
-  // condiviso con HomeScreen.tsx).
-  const [joinChoices, setJoinChoices] = useState<{
-    ownCharacters: JoinCampaignCharacterOption[];
-    availableCharacters: JoinCampaignCharacterOption[];
-  } | null>(null);
-
   const meta = NOTIFICATION_LABELS[notification.type];
   const Icon = meta?.icon ?? Bell;
   const text = meta ? meta.text(notification.data) : `Notifica: ${notification.type}`;
@@ -202,6 +190,7 @@ function NotificationRowItem({ notification }: { notification: NotificationRow }
     setRespondError(null);
     try {
       await respondToInvite(notification.id, 'decline');
+      onAnswered();
     } catch (err) {
       setRespondError(err instanceof Error ? err.message : 'Errore durante la risposta.');
     } finally {
@@ -209,101 +198,19 @@ function NotificationRowItem({ notification }: { notification: NotificationRow }
     }
   };
 
-  // "Accetta" non chiama piu' respondToInvite direttamente al click sul
-  // bottone: prima verifica che esista almeno un PG proprio compatibile per
-  // ruleset O un precompilato disponibile in quella campagna
-  // (loadAvailableCharactersForInvite - non e' ancora membro a questo punto,
-  // vedi endpoint server dedicato), altrimenti blocca del tutto (nessuna accettazione, stesso
-  // principio gia' applicato al codice invito in HomeScreen.tsx). Il
-  // ruleset della campagna viaggia gia' dentro la notifica (campaignRuleset,
-  // scritto da /campaigns/:id/invite-by-name) - nessuna chiamata di rete in
-  // piu' solo per saperlo.
-  //
-  // respondToInvite('accept') viene chiamato UNA SOLA VOLTA qui, appena
-  // confermato che esiste almeno una scelta valida - non dentro gli handler
-  // di selezione del personaggio sotto. respondToInvite NON e' idempotente
-  // (la notifica passa a status "accepted", una seconda chiamata sulla
-  // stessa notifica torna 409 "Invito già gestito"): se restasse dentro
-  // l'handler di selezione e un primo tentativo fallisse dopo un accept
-  // riuscito, un retry (anche su un personaggio diverso) richiamerebbe
-  // respondToInvite e fallirebbe con 409, bloccando anche il retry del solo
-  // passaggio successivo. Spostandolo qui, gli handler di selezione sotto
-  // diventano chiamate singole e sicure da ripetere.
   const handleAcceptClick = async () => {
-    if (!user?.id) return;
-    setRespondError(null);
-
-    const campaignRuleset = notification.data?.campaignRuleset ?? null;
-    if (!campaignRuleset) {
-      setRespondError('Impossibile verificare la compatibilità di questo invito. Chiedi al GM di inviarlo di nuovo.');
-      return;
-    }
-
     setIsResponding(true);
+    setRespondError(null);
     try {
-      const campaignId = notification.data.campaignId as string;
-      const accessToken = session?.access_token ?? publicAnonKey;
-      const [myCharacters, availableCharacters] = await Promise.all([loadCharactersByOwner(user.id), loadAvailableCharactersForInvite(campaignId, null, SERVER_BASE, accessToken)]);
-      const ownCharacters = myCharacters.filter((c) => isRulesetCompatible(c.ruleset, null, campaignRuleset));
-
-      if (ownCharacters.length === 0 && availableCharacters.length === 0) {
-        setRespondError(`Nessuno dei tuoi personaggi è compatibile con il regolamento di "${notification.data?.campaignName ?? 'questa campagna'}" e non ci sono personaggi precompilati disponibili. ` + 'Crea o richiedi un personaggio compatibile, poi riprova.');
-        return;
-      }
-
       await respondToInvite(notification.id, 'accept');
+      onAnswered();
       await refreshJoinedCampaigns();
-      setJoinChoices({
-        ownCharacters: ownCharacters.map((c) => ({
-          id: c.id,
-          name: c.name,
-          ruleset: c.ruleset,
-        })),
-        availableCharacters: availableCharacters.map((c) => ({
-          id: c.id,
-          name: c.name,
-          ruleset: c.ruleset,
-        })),
-      });
-    } catch (err) {
-      setRespondError(err instanceof Error ? err.message : 'Errore durante la verifica dei personaggi.');
-    } finally {
-      setIsResponding(false);
-    }
-  };
-
-  // La membership e' gia' stabilita da handleAcceptClick sopra - qui solo
-  // l'assegnazione del PG scelto, in sicurezza rispetto a un retry.
-  const handleSelectOwnCharacterForInvite = async (characterId: string) => {
-    setIsResponding(true);
-    setRespondError(null);
-    try {
-      const accessToken = session?.access_token ?? publicAnonKey;
-      await assignCharacterToCampaign(characterId, SERVER_BASE, accessToken, {
-        campaignId: notification.data.campaignId,
-      });
-      setJoinChoices(null);
     } catch (err) {
       setRespondError(err instanceof Error ? err.message : 'Errore durante la risposta.');
     } finally {
       setIsResponding(false);
     }
   };
-
-  const handleSelectAvailableCharacterForInvite = async (characterId: string) => {
-    setIsResponding(true);
-    setRespondError(null);
-    try {
-      const accessToken = session?.access_token ?? publicAnonKey;
-      await claimCharacter(characterId, SERVER_BASE, accessToken);
-      setJoinChoices(null);
-    } catch (err) {
-      setRespondError(err instanceof Error ? err.message : 'Errore durante la richiesta.');
-    } finally {
-      setIsResponding(false);
-    }
-  };
-
   return (
     <div
       onClick={() => {
@@ -344,29 +251,14 @@ function NotificationRowItem({ notification }: { notification: NotificationRow }
         {respondError && <p className="mt-1 text-[11px] text-[var(--dash-danger-text)]">{respondError}</p>}
       </div>
 
-      {joinChoices && (
-        <JoinCampaignCharacterDialog
-          campaignName={notification.data?.campaignName ?? 'questa campagna'}
-          ownCharacters={joinChoices.ownCharacters}
-          availableCharacters={joinChoices.availableCharacters}
-          isPending={isResponding}
-          error={respondError}
-          onSelectOwnCharacter={(id) => {
-            void handleSelectOwnCharacterForInvite(id);
-          }}
-          onSelectAvailableCharacter={(id) => {
-            void handleSelectAvailableCharacterForInvite(id);
-          }}
-          onClose={() => setJoinChoices(null)}
-        />
-      )}
     </div>
   );
 }
 
-export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout, onOpenSettings, onReportBug }: TopBarProps) {
+export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout, onOpenSettings, onReportBug, onOpenNews }: TopBarProps) {
   const { user } = useAuth();
   const { notifications, unreadCount, markAllAsRead } = useNotifications();
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const activeMapTool = useActiveSessionMapTool();
@@ -1276,13 +1168,13 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
       </div>
 
       {/* Notifications */}
-      <DropdownMenu>
+      <DropdownMenu open={notificationsOpen} onOpenChange={setNotificationsOpen}>
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <button type="button" data-notification-button aria-label={unreadCount > 0 ? 'Nuove Notifiche' : 'Notifiche'} className="relative flex items-center justify-center rounded-full border border-[var(--dash-border)] bg-[var(--dash-surface)] p-2 text-[var(--dash-muted)] transition-colors hover:text-[var(--dash-text)]">
                 <Bell className="h-4 w-4" />
-                {unreadCount > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--dash-danger-border)]" />}
+                {unreadCount > 0 && <span data-notification-unread aria-hidden="true" className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[var(--dash-accent)] ring-1 ring-[var(--dash-panel)]" />}
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
@@ -1297,7 +1189,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
               </button>
             )}
           </div>
-          <div className="max-h-96 overflow-y-auto">{notifications.length === 0 ? <p className="px-3 py-6 text-center text-sm text-[var(--dash-muted)]">Nessuna notifica</p> : notifications.map((n) => <NotificationRowItem key={n.id} notification={n} />)}</div>
+           <div className="max-h-96 overflow-y-auto">{notifications.length === 0 ? <p className="px-3 py-6 text-center text-sm text-[var(--dash-muted)]">Nessuna notifica</p> : notifications.map((n) => <NotificationRowItem key={n.id} notification={n} onAnswered={() => setNotificationsOpen(false)} />)}</div>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -1328,11 +1220,11 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
               type="button"
               onClick={() => {
                 setIsUserMenuOpen(false);
-                window.open('/news', '_blank');
+                if(onOpenNews)onOpenNews();else window.open('/news', '_blank');
               }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-[var(--dash-text)] hover:bg-[var(--dash-surface-2)]"
             >
-              <Newspaper className="h-4 w-4" /> News e Novità
+              <NewspaperIcon className="h-4 w-4" aria-hidden="true"/> News e Novità
             </button>
             <button
               type="button"
@@ -1342,7 +1234,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
               }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-[var(--dash-text)] hover:bg-[var(--dash-surface-2)]"
             >
-              <Bug className="h-4 w-4" /> Segnala un Bug
+              <BugIcon className="h-4 w-4" aria-hidden="true"/> Segnala un Bug
             </button>
             <button
               type="button"
@@ -1352,7 +1244,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
               }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-[var(--dash-text)] hover:bg-[var(--dash-surface-2)]"
             >
-              <Settings className="h-4 w-4" /> Impostazioni
+              <GearIcon className="h-4 w-4" aria-hidden="true"/> Impostazioni
             </button>
             <button
               type="button"
@@ -1362,7 +1254,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
               }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-[var(--dash-text)] hover:bg-[var(--dash-surface-2)]"
             >
-              <LogOut className="h-4 w-4" /> Esci
+              <SignOutIcon className="h-4 w-4" aria-hidden="true"/> Esci
             </button>
           </div>
         )}

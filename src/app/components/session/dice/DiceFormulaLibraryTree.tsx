@@ -1,5 +1,5 @@
 import { useEffect,useRef,useState,type DragEvent } from 'react';
-import { FolderInput } from 'lucide-react';
+import { FolderSimpleIcon as FolderInput } from '@phosphor-icons/react';
 import { DiceFormulaFolderRow } from './DiceFormulaFolderRow';
 import { SavedDiceFormulaCard } from './SavedDiceFormulaCard';
 import { SavedCustomDieCard } from './SavedCustomDieCard';

@@ -41,6 +41,8 @@ export interface EntityCustomTab {
    *  dell'introduzione di questo campo (nessun backfill, vedi
    *  supabase-add-notes-visibility.sql), sempre valorizzato per le nuove. */
   owner_profile_id: string | null;
+  /** Autore canonico, distinto dal proprietario editor delle sotto-tab. */
+  creator_profile_id?: string | null;
   visibility: NoteVisibility;
   /** Documento TipTap (editor.getJSON()) - null = nota mai promossa al
    *  nuovo editor rich text, RichTextEditor.tsx mostra allora `content`
@@ -736,6 +738,7 @@ export function useEntityTabs({
   }, [orderedTabs.map(t => t.id).join(','), currentTab]);
 
   return {
+    getNoteImageUploader: undefined as ((id: string) => import('./NoteImageUploadContext').NativeNoteImageUploader | undefined) | undefined,
     customTabs,
     tabOrder,
     orderedTabs,

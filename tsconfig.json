@@ -19,7 +19,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "/*": ["*"]
+      "/*": ["*"],
+      "@phosphor-icons/react": ["apps/aruba-vtt-pilot/node_modules/@phosphor-icons/react"]
     }
   },
   "include": ["src", "utils", "type-tests"]

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resetWizardImageScope,stageWizardImage,wizardMediaPayload} from '../src/wizard-image-drafts.mjs';
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRk0AAAAASUVORK5CYII=';
+test('wizard media keeps local previews and a stable retry key until the atomic character save',()=>{
+ resetWizardImageScope('wizard-qa-owner');
+ const portrait=stageWizardImage(png,png),cover=stageWizardImage(png,null);
+ assert.notEqual(portrait,cover,'Identical crop bytes must not merge two different draft/source identities');
+ const character={portraitImageUrl:portrait,coverImageUrl:cover};
+ const first=wizardMediaPayload(character);
+ assert.deepEqual(Object.keys(first.media).sort(),['cover','portrait','source']);
+ assert.equal(first.media.portrait.revision,0);
+ assert.equal(wizardMediaPayload(character).requestId,first.requestId,'Retry retains operation identity');
+ assert.equal(wizardMediaPayload(character,{portrait:4,source:8}).media.portrait.revision,4);
+ assert.equal(wizardMediaPayload(character,{portrait:4,source:8}).media.source.revision,8);
+ resetWizardImageScope('another-owner');
+ assert.throws(()=>wizardMediaPayload(character),/Anteprima non più disponibile/);
+ assert.throws(()=>wizardMediaPayload({portraitImageUrl:'https://external.invalid/photo.png'}),/selettore immagine/);
+ assert.equal(wizardMediaPayload({portraitImageUrl:'/vtt/catalog/logical-characters/id/media/portrait/content#1'}),null);
+});
+test('original wizard awaits persistence; its actual crop modal uses Aruba draft transport',()=>{
+ const wizard=readFileSync(new URL('../../../src/app/components/gm/CharacterCreationWizard.tsx',import.meta.url),'utf8');
+ assert.match(wizard,/await onAdd\(character\);\s*onClose\(\);/);
+ assert.match(wizard,/catch \(error\)[\s\S]*setSubmitError/);
+ assert.match(wizard,/<fieldset disabled=\{isSubmitting\}/);
+ const config=readFileSync(new URL('../vite.config.mjs',import.meta.url),'utf8');
+ assert.match(config,/CharacterCreationWizard\.tsx[\s\S]{0,150}ArubaWizardImageCrop\.tsx/);
+ assert.doesNotMatch(config,/return resolve\(root,'src\/ArubaImagePending\.tsx'\)/);
+});

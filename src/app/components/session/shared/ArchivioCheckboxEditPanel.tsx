@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { GripVertical, Save, X } from 'lucide-react';
+import { DotsSixVerticalIcon as GripVertical, FloppyDiskIcon as Save, XIcon as X } from '@phosphor-icons/react';
 import { DiceNumericStepper } from '../dice/DiceNumericStepper';
 import { placeFloatingNoteUI, type NoteRect } from './noteFloatingPosition';
 import { ARCHIVIO_CHECKBOX_SYMBOLS, normalizeArchivioCheckbox, type ArchivioCheckboxConfig } from './archivioCheckbox';

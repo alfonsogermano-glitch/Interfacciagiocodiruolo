@@ -249,7 +249,7 @@ try{
  const winner=playerRaceResponse.status()===200?'player':'rival';
  const winnerId=winner==='player'?playerId:rivalId;
  const loser=winner==='player'?rival:player;
- await loser.getByRole('alert').filter({hasText:'Personaggio non più disponibile'}).waitFor();
+ await loser.getByRole('alert').filter({hasText:'Personaggio non disponibile o già richiesto da un altro giocatore'}).waitFor();
  assert.deepEqual(await claimState(),{claims:[winnerId],assignments:[winnerId]});
  const winnerPage=winner==='player'?player:rival;
  const winnerPanel=winnerPage.getByRole('region',{name:'I miei personaggi assegnati'});

@@ -1,4 +1,4 @@
-export type SessionMapDrawingKind = 'freehand' | 'polygon' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'hexagon' | 'text';
+export type SessionMapDrawingKind = 'freehand' | 'polygon' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'hexagon' | 'text' | 'image';
 export type SessionMapDrawingLineStyle = 'solid' | 'dashed' | 'dotted' | 'dash-dot' | 'long-dash';
 export type SessionMapPoint = { x: number; y: number };
 
@@ -38,6 +38,7 @@ export interface SessionMapDrawing {
   points?: SessionMapPoint[];
   style: SessionMapDrawingStyle;
   text?: SessionMapDrawingText;
+  imageSrc?: string;
   locked?: boolean;
   pinned?: boolean;
   visible?: boolean;

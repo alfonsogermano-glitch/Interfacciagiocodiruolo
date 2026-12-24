@@ -19,6 +19,10 @@ export function validateBootstrap(data){
     (c.campaignInvites!==undefined&&(typeof c.campaignInvites.read!=='boolean'||
       c.campaignInvites.read!==c.campaignInvites.write||
       (c.campaignInvites.read&&!c.campaigns.read)))||
+    (c.campaignInviteNotifications!==undefined&&(typeof c.campaignInviteNotifications.read!=='boolean'||
+      c.campaignInviteNotifications.read!==c.campaignInviteNotifications.write||
+      (c.campaignInviteNotifications.read&&(
+        c.campaigns?.read!==true||c.campaignInvites?.read!==true))))||
     (c.chapters!==undefined&&(typeof c.chapters.read!=='boolean'||
       c.chapters.read!==c.chapters.write||
       (c.chapters.read&&!c.campaigns.read)))||
@@ -28,6 +32,12 @@ export function validateBootstrap(data){
     (c.narrativeContent!==undefined&&(typeof c.narrativeContent.read!=='boolean'||
       c.narrativeContent.read!==c.narrativeContent.write||
       (c.narrativeContent.read&&c.scenes?.read!==true)))||
+    (c.diceLibraryCore!==undefined&&(typeof c.diceLibraryCore.read!=='boolean'||
+      c.diceLibraryCore.read!==c.diceLibraryCore.write||
+      (c.diceLibraryCore.read&&c.diceFormulas?.read!==true)))||
+    (c.diceFaceImages!==undefined&&(typeof c.diceFaceImages.read!=='boolean'||
+      c.diceFaceImages.read!==c.diceFaceImages.write||
+      (c.diceFaceImages.read&&c.diceLibraryCore?.read!==true)))||
     (c.equipmentCatalog!==undefined&&(typeof c.equipmentCatalog.read!=='boolean'||
       c.equipmentCatalog.read!==c.equipmentCatalog.write||
       (c.equipmentCatalog.read&&!c.campaigns.read)))||
@@ -87,7 +97,22 @@ export function validateBootstrap(data){
       typeof c.originalNotesPanel.read!=='boolean'||
       c.originalNotesPanel.read!==c.originalNotesPanel.write||
       (c.originalNotesPanel.read&&(
-        c.campaignNotes?.read!==true||c.campaignNoteFolders?.read!==true))))||
+         c.campaignNotes?.read!==true||c.campaignNoteFolders?.read!==true))))||
+    (c.campaignTrashEmpty!==undefined&&(
+      typeof c.campaignTrashEmpty.read!=='boolean'||c.campaignTrashEmpty.read!==c.campaignTrashEmpty.write||
+      (c.campaignTrashEmpty.read&&(c.campaignNotes?.read!==true||c.originalNotesPanel?.read!==true))))||
+    (c.characterCopy!==undefined&&(
+      typeof c.characterCopy.read!=='boolean'||c.characterCopy.read!==c.characterCopy.write||
+      (c.characterCopy.read&&(c.characters?.read!==true||c.campaigns?.read!==true))))||
+    (c.campaignTrashRestoreAll!==undefined&&(
+      typeof c.campaignTrashRestoreAll.read!=='boolean'||c.campaignTrashRestoreAll.read!==c.campaignTrashRestoreAll.write||
+      (c.campaignTrashRestoreAll.read&&(c.campaignNotes?.read!==true||c.originalNotesPanel?.read!==true))))||
+    (c.noteImages!==undefined&&(!c.noteImages||
+      typeof c.noteImages.read!=='boolean'||c.noteImages.read!==c.noteImages.write||
+       (c.noteImages.read&&(c.campaignNotes?.read!==true||c.originalNotesPanel?.read!==true))))||
+    (c.noteImageMap!==undefined&&(!c.noteImageMap||
+      typeof c.noteImageMap.read!=='boolean'||c.noteImageMap.read!==c.noteImageMap.write||
+      (c.noteImageMap.read&&(c.noteImages?.read!==true||c.campaignDocuments?.write!==true))))||
     (c.campaignNoteFolders!==undefined&&(
       typeof c.campaignNoteFolders.read!=='boolean'||
       c.campaignNoteFolders.read!==c.campaignNoteFolders.write||
@@ -108,7 +133,12 @@ export function validateBootstrap(data){
   return Object.freeze({
     gameSessionEnabled:c.gameSession,campaignMemberships:Object.freeze(memberships),
     id:data.user.id,email:data.user.email,displayName:data.user.displayName,role:data.user.role,
+     avatarUrl:typeof data.user.avatarUrl==='string'&&data.user.avatarUrl?data.user.avatarUrl:undefined,
+     accountAdminEnabled:c.accountAdmin?.read===true&&c.accountAdmin?.write===true,
+     accountProfileEnabled:c.accountProfile?.read===true&&c.accountProfile?.write===true,
     campaignsEnabled:c.campaigns.read,campaignInvitesEnabled:c.campaignInvites?.read===true,
+    campaignInviteNotificationsEnabled:c.campaignInviteNotifications?.read===true,
+    campaignDeleteEnabled:c.campaignDelete?.write===true,
     charactersEnabled:c.characters.read,
     chaptersEnabled:c.chapters?.read===true,scenesEnabled:c.scenes?.read===true,
     narrativeContentEnabled:c.narrativeContent?.read===true,
@@ -116,6 +146,8 @@ export function validateBootstrap(data){
     campaignDocumentsEnabled:c.campaignDocuments?.read===true,
     campaignChatEnabled:c.campaignChat?.read===true,
     diceFormulasEnabled:c.diceFormulas?.read===true,
+    diceLibraryCoreEnabled:c.diceLibraryCore?.read===true&&c.diceLibraryCore.write===true,
+    diceFaceImagesEnabled:c.diceFaceImages?.read===true&&c.diceFaceImages.write===true,
     visualAssetsEnabled:c.visualAssets?.read===true,
     characterAvailabilityEnabled:c.characterAvailability?.read===true,
     characterAssignmentsEnabled:c.characterAssignments?.read===true,
@@ -130,7 +162,12 @@ export function validateBootstrap(data){
     narrativeEntityNotesEnabled:c.narrativeEntityNotes?.read===true,
     campaignNotesEnabled:c.campaignNotes?.read===true,
     campaignNoteFoldersEnabled:c.campaignNoteFolders?.read===true,
-    originalNotesPanelEnabled:c.originalNotesPanel?.read===true,
+     originalNotesPanelEnabled:c.originalNotesPanel?.read===true,
+     campaignTrashEmptyEnabled:c.campaignTrashEmpty?.write===true,
+     characterCopyEnabled:c.characterCopy?.write===true,
+     campaignTrashRestoreAllEnabled:c.campaignTrashRestoreAll?.write===true,
+     noteImagesEnabled:c.noteImages?.write===true&&c.noteImages?.read===true&&c.originalNotesPanel?.read===true,
+     noteImageMapEnabled:c.noteImageMap?.write===true&&c.noteImageMap?.read===true&&c.noteImages?.read===true,
   });
 }
 export async function loadPilotSession(fetchImpl){
@@ -157,9 +194,16 @@ export function validateCampaign(data){
       throw new Error('URL copertina campagna fuori campagna o non autorizzato');
     return value;
   };
+  const optionalTimestamp=(value,message)=>{
+    if(value===undefined||value===null)return undefined;
+    if(typeof value!=='string'||!Number.isFinite(Date.parse(value)))throw new Error(message);
+    return value;
+  };
   return Object.freeze({
     id:data.id,ownerId:data.ownerId,name:data.name,description:data.description,ruleset:data.ruleset,
-    createdAt:data.createdAt,logoUrl:brandingUrl(data.logoUrl),coverImageUrl:brandingUrl(data.coverImageUrl),
+    createdAt:data.createdAt,updatedAt:optionalTimestamp(data.updatedAt,'Data modifica campagna non valida'),
+    lastOpenedAt:optionalTimestamp(data.lastOpenedAt,'Data apertura campagna non valida'),
+    logoUrl:brandingUrl(data.logoUrl),coverImageUrl:brandingUrl(data.coverImageUrl),
   });
 }
 export class CampaignSessionExpiredError extends Error {
@@ -237,7 +281,7 @@ export async function setCampaignBranding(fetchImpl,campaignId,body,ownerId){
  });
  if(response.status===401)throw new Error('Sessione scaduta: effettua nuovamente il login.');
  if(response.status===404)throw new Error('Campagna non trovata o non autorizzata');
- if(!response.ok)throw new Error("Impossibile aggiornare l'immagine della campagna");
+ if(!response.ok)throw new Error(`Impossibile aggiornare l'immagine della campagna (HTTP ${response.status})`);
  const campaign=validateCampaign((await response.json()).campaign);
  if(campaign.ownerId!==ownerId||campaign.id!==campaignId)throw new Error('Campagna non autorizzata');
  return campaign;
@@ -315,6 +359,86 @@ export async function joinCampaignInvite(fetchImpl,codeValue,userId){
  return campaign;
 }
 
+export async function listCampaignInvitees(fetchImpl,ownerId,campaignId,query){
+ if(typeof ownerId!=='string'||!UUID.test(ownerId)||!UUID.test(campaignId))
+  throw new Error('Campagna non valida');
+ if(typeof query!=='string'||query.length>100)throw new Error('Ricerca non valida');
+ const response=await fetchImpl('/vtt/campaigns/'+campaignId+'/invitees?q='+encodeURIComponent(query),{
+  method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
+ });
+ if(!response.ok)throw await inviteError(response,'Impossibile cercare gli account');
+ const data=await campaignApiJson(response);
+ if(!Array.isArray(data?.users)||data.users.length>20)throw new Error('Ricerca account non valida');
+ return data.users.map(user=>{
+   if(!UUID.test(user?.id)||typeof user.displayName!=='string'||
+    !['available','member','pending'].includes(user.eligibility))throw new Error('Account non valido');
+   return Object.freeze({id:user.id,displayName:user.displayName,eligibility:user.eligibility});
+ });
+}
+export async function sendCampaignAccountInvite(fetchImpl,ownerId,campaignId,inviteeId){
+ if(typeof ownerId!=='string'||!UUID.test(ownerId)||typeof campaignId!=='string'||!UUID.test(campaignId)||
+  typeof inviteeId!=='string'||!UUID.test(inviteeId))throw new Error('Invito non valido');
+ const response=await fetchImpl('/vtt/campaigns/'+campaignId+'/invite-account',{
+  method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({inviteeId}),
+ });
+ if(!response.ok)throw await inviteError(response,'Impossibile inviare l’invito');
+ const data=await campaignApiJson(response);
+ if(data?.invite?.campaignId!==campaignId||data.invite.inviteeId!==inviteeId||
+  !UUID.test(data.invite.id)||!['pending','accepted','declined'].includes(data.invite.status))
+  throw new Error('Risposta invito non valida');
+ return Object.freeze({id:data.invite.id,campaignId,inviteeId,status:data.invite.status});
+}
+export async function listCampaignAccountInvites(fetchImpl){
+ const response=await fetchImpl('/vtt/campaign-invites',{
+  method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
+ });
+ if(!response.ok)throw await inviteError(response,'Impossibile leggere gli inviti');
+ const data=await campaignApiJson(response);
+ if(!Array.isArray(data?.invites))throw new Error('Elenco inviti non valido');
+ return data.invites.map(invite=>{
+  if(!UUID.test(invite?.id)||!UUID.test(invite.campaignId)||typeof invite.campaignName!=='string'||
+   !UUID.test(invite.ownerId)||typeof invite.ownerDisplayName!=='string'||
+   !['pending','accepted','declined'].includes(invite.status)||
+   typeof invite.read!=='boolean'||typeof invite.createdAt!=='string'||Number.isNaN(Date.parse(invite.createdAt)))
+   throw new Error('Invito non valido');
+  return Object.freeze({id:invite.id,campaignId:invite.campaignId,campaignName:invite.campaignName,
+   ownerId:invite.ownerId,ownerDisplayName:invite.ownerDisplayName,
+   status:invite.status,createdAt:invite.createdAt,read:invite.read});
+ });
+}
+export async function respondCampaignAccountInvite(fetchImpl,inviteId,action){
+ if(!UUID.test(inviteId)||!['accept','decline'].includes(action))throw new Error('Risposta non valida');
+ const response=await fetchImpl('/vtt/campaign-invites/respond',{
+  method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({id:inviteId,action}),
+ });
+ if(!response.ok)throw await inviteError(response,'Impossibile rispondere all’invito');
+ const data=await campaignApiJson(response);
+ if(data?.invite?.id!==inviteId||!['accepted','declined'].includes(data.invite.status))
+  throw new Error('Risposta invito non valida');
+ return Object.freeze({id:inviteId,campaignId:data.invite.campaignId,status:data.invite.status});
+}
+export async function markCampaignAccountInviteRead(fetchImpl,inviteId){
+ if(!UUID.test(inviteId))throw new Error('Notifica non valida');
+ const response=await fetchImpl('/vtt/campaign-invites/read',{
+  method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({id:inviteId}),
+ });
+ if(!response.ok)throw await inviteError(response,'Impossibile segnare la notifica come letta');
+ const data=await campaignApiJson(response);
+ if(data?.read!==true)throw new Error('Risposta notifica non valida');
+}
+export async function leaveJoinedCampaign(fetchImpl,campaignId){
+ if(!UUID.test(campaignId))throw new Error('Campagna non valida');
+ const response=await fetchImpl('/vtt/campaigns/'+campaignId+'/leave',{
+  method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:'{}',
+ });
+ if(!response.ok)throw await inviteError(response,'Impossibile lasciare la campagna');
+ const data=await campaignApiJson(response);
+ if(data?.leftCampaignId!==campaignId)throw new Error('Risposta campagna non valida');
+}
 export function validateCharacterDraft(data){
  if(!data||typeof data!=='object'||Array.isArray(data)||
   !/^[0-9a-f-]{36}$/i.test(data.id)||!/^[0-9a-f-]{36}$/i.test(data.campaignId)||
@@ -328,8 +452,22 @@ export function validateCharacterDraft(data){
    throw new Error('Data personaggio non valida');
   timestamps[field]=data[field];
  }
+ const personal={};
+ if(data.personalOwnerId!==undefined){
+  if(!UUID.test(data.personalOwnerId)||data.personalOwnerId===data.ownerId||
+   typeof data.canEditPersonal!=='boolean'||!Number.isInteger(data.personalRevision)||data.personalRevision<1||
+   typeof data.personalOwnerDisplayName!=='string'||data.personalOwnerDisplayName.length>500)
+   throw Error('Appartenenza personale non valida');
+  Object.assign(personal,{personalOwnerId:data.personalOwnerId,canEditPersonal:data.canEditPersonal,
+   personalRevision:data.personalRevision,personalOwnerDisplayName:data.personalOwnerDisplayName});
+  if(data.personalCoverUrl!=null){
+   if(data.personalCoverUrl!==`/vtt/campaigns/${data.campaignId}/personal-character-media/${data.id}/cover`)
+    throw Error('Copertina personale non autorizzata');
+   personal.personalCoverUrl=data.personalCoverUrl;
+  }
+ }
  return Object.freeze({id:data.id,campaignId:data.campaignId,ownerId:data.ownerId,name:data.name,
-   status:data.status,sheetData:data.sheetData,...timestamps});
+   status:data.status,sheetData:data.sheetData,...timestamps,...personal});
 }
 async function characterApiJson(response){
  const mime=response.headers?.get?.('content-type')??'';
@@ -436,8 +574,10 @@ export async function listOwnedCampaignRoster(fetchImpl,campaignId){
   if(!m||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.userId)||typeof m.displayName!=='string'||
    !m.displayName.trim()||!['gm','player'].includes(m.role))
    throw new Error('Partecipante non valido');
+  if(m.avatarUrl!==undefined&&(typeof m.avatarUrl!=='string'||
+   !/^(\/vtt\/user-avatar\/[0-9a-f-]{36}\/content|data:image\/|https:\/\/)/.test(m.avatarUrl)))throw new Error('Ritratto partecipante non valido');
   return Object.freeze({userId:m.userId,displayName:m.displayName,role:m.role,
-   joinedAt:m.joinedAt});
+   joinedAt:m.joinedAt,avatarUrl:m.avatarUrl});
  });
 }
 
@@ -527,9 +667,15 @@ export async function listClaimableCharacters(fetchImpl,campaignId){
 export async function claimAvailableCharacter(fetchImpl,characterId,action='claim'){
  if(!assignmentUuid.test(characterId)||!['claim','release'].includes(action))throw Error('Richiesta personaggio non valida');
  const res=await fetchImpl(`/vtt/player-characters/${characterId}/${action}`,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
- if(res.status===401)throw Error('Sessione scaduta');if(res.status===409)throw Error(action==='claim'?'Personaggio non più disponibile':'Personaggio non posseduto');
+ if(res.status===401)throw Error('Sessione scaduta');if(res.status===409)throw Error(action==='claim'?'Personaggio non disponibile o già richiesto da un altro giocatore':'Personaggio non posseduto');
  if(!res.ok)throw Error('Richiesta personaggio non riuscita');const data=await characterApiJson(res);
- if(data.characterId!==characterId||!assignmentUuid.test(data.campaignId))throw Error('Conferma richiesta personaggio non valida');return data;
+  // The release endpoint returns only the released character ID; claiming
+  // also returns its campaign ID. Both confirmations are server-authoritative.
+  if(data.characterId!==characterId||
+   (action==='claim'&&!assignmentUuid.test(data.campaignId))||
+   (action==='release'&&data.campaignId!==undefined&&!assignmentUuid.test(data.campaignId)))
+   throw Error('Conferma richiesta personaggio non valida');
+  return data;
 }
 export async function getCurrentCharacterClaim(fetchImpl,campaignId){
  if(!assignmentUuid.test(campaignId))throw Error('Campagna non valida');
@@ -540,6 +686,23 @@ export async function getCurrentCharacterClaim(fetchImpl,campaignId){
  if(data.claim===null)return null;
  if(!data.claim||!assignmentUuid.test(data.claim.characterId)||typeof data.claim.claimedAt!=='string'||!Number.isFinite(Date.parse(data.claim.claimedAt)))throw Error('Claim personaggio non valido');
  return Object.freeze({characterId:data.claim.characterId,claimedAt:data.claim.claimedAt});
+}
+export async function listPlayerCharacterClaims(fetchImpl,campaignId){
+ if(!assignmentUuid.test(campaignId))throw Error('Campagna non valida');
+ const res=await fetchImpl('/vtt/my-character-claims?campaignId='+encodeURIComponent(campaignId),
+  {method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error'});
+ if(res.status===401)throw Error('Sessione scaduta');
+ if(!res.ok)throw Error('Proprietà dei personaggi non verificabile');
+ const data=await characterApiJson(res);
+ if(!Array.isArray(data.claims)||data.claims.length>100)throw Error('Elenco personaggi non valido');
+ const ids=new Set();
+ for(const claim of data.claims){
+  if(!claim||!assignmentUuid.test(claim.characterId)||typeof claim.claimedAt!=='string'||
+   !Number.isFinite(Date.parse(claim.claimedAt))||ids.has(claim.characterId))
+   throw Error('Proprietà personaggio non valida');
+  ids.add(claim.characterId);
+ }
+ return ids;
 }
 export async function listOwnedCharacterClaims(fetchImpl,campaignId){
  if(!assignmentUuid.test(campaignId))throw Error('Campagna non valida');
@@ -569,6 +732,18 @@ export async function saveClaimedCharacterSheet(fetchImpl,campaignId,characterId
  return result;
 }
 
+export async function personalCampaignSheet(fetchImpl,campaignId,characterId,body){
+ if(!UUID.test(campaignId)||!UUID.test(characterId))throw Error('Scheda personale non valida');
+ const response=await fetchImpl(`/vtt/campaigns/${campaignId}/personal-character-sheets/${characterId}`,{
+  method:body===undefined?'GET':'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
+  ...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
+ });
+ if(response.status===409)throw Error('Scheda cambiata: ricarica prima di salvare.');
+ if(!response.ok)throw Error('Scheda personale non autorizzata o salvataggio non riuscito.');
+ const row=validateCharacterDraft((await characterApiJson(response)).character);
+ if(row.id!==characterId||row.campaignId!==campaignId||row.canEditPersonal!==true)throw Error('Permessi della scheda non confermati');
+ return row;
+}
 /** Assigned-player-only API; no writable character endpoint is used. */
 export async function listJoinedPlayerCampaigns(fetchImpl){
  const r=await fetchImpl('/vtt/player-campaigns',{method:'GET',credentials:'same-origin',
@@ -602,6 +777,53 @@ export async function listAssignedPlayerCharacters(fetchImpl,campaignId){
    throw Error('Scheda non autorizzata o duplicata');
   ids.add(row.id);return row;
  });
+}
+
+/** Member-facing, server-projected sheets; never reuse the GM narrative API. */
+export async function listMemberPlayerSheets(fetchImpl,campaignId){
+ if(!MEDIA_ID.test(campaignId??''))throw Error('Campagna non valida');
+ const r=await fetchImpl('/vtt/player-sheets?campaignId='+encodeURIComponent(campaignId),{
+  method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error'});
+ if(r.status===401)throw Error('Sessione scaduta');
+ if(!r.ok)throw Error('Schede della campagna non disponibili');
+ const data=await characterApiJson(r);
+ if(!Array.isArray(data.characters)||data.characters.length>1000||
+  !Array.isArray(data.npcs)||data.npcs.length>1000||
+  !Array.isArray(data.monsters)||data.monsters.length>1000)
+  throw Error('Elenco schede non valido');
+ const ids=new Set();
+ const characters=data.characters.map(item=>{
+  const row=validateCharacterDraft(item);
+  if(row.campaignId!==campaignId||row.status!=='active'||ids.has(row.id))
+   throw Error('Scheda non autorizzata o duplicata');
+  ids.add(row.id);return row;
+ });
+ const narrative=(items)=>{
+  const seen=new Set();
+  return items.map(item=>{
+   if(!item||!MEDIA_ID.test(item.id??'')||item.campaignId!==campaignId||
+    typeof item.name!=='string'||!item.name.trim()||seen.has(item.id)||
+    Object.keys(item).some(key=>['notes','secrets','tabOrder'].includes(key)))
+    throw Error('Scheda narrativa non valida');
+   seen.add(item.id);return Object.freeze(item);
+  });
+ };
+ return {characters,npcs:narrative(data.npcs),monsters:narrative(data.monsters)};
+}
+
+export async function readClaimedPlayerSheet(fetchImpl,campaignId,characterId){
+ if(!MEDIA_ID.test(campaignId??'')||!MEDIA_ID.test(characterId??''))
+  throw Error('Identificatore non valido');
+ const r=await fetchImpl('/vtt/player-claimed-sheet/'+characterId+'?campaignId='+campaignId,{
+  method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error'});
+ if(r.status===401)throw Error('Sessione scaduta');
+ if(r.status===404)return null;
+ if(!r.ok)throw Error('Scheda reclamata non disponibile');
+ const data=await characterApiJson(r);
+ const row=validateCharacterDraft(data.character);
+ if(row.id!==characterId||row.campaignId!==campaignId||row.status!=='active')
+  throw Error('Scheda reclamata non valida');
+ return row;
 }
 
 const PLAYER_VISUAL_TYPES=new Set(['portrait-frame-default','frame-default','portrait-frame','frame','ui-decoration','item-image','other']);
@@ -792,12 +1014,34 @@ export async function saveArubaChapter(fetchImpl,campaignId,draft){
     createdAt:draft.createdAt??new Date().toISOString(),
     updatedAt:draft.updatedAt??new Date().toISOString()},campaignId))
   throw Error('Capitolo non valido');
- const r=await fetchImpl(chapterUrl(campaignId),{
-  method:'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
-  headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
+  const {campaignId:_campaignId,...chapterBody}=draft;
+  const r=await fetchImpl(chapterUrl(campaignId),{
+   method:'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify(chapterBody)});
  const data=await chapterResponse(r);
  if(!validArubaChapter(data?.chapter,campaignId)||data.chapter.id!==draft.id)
   throw Error('Conferma capitolo non valida');
+ return data.chapter;
+}
+export async function uploadArubaChapterMap(fetchImpl,campaignId,chapterId,blob,fileName){
+ chapterUrl(campaignId,chapterId);
+ if(blob?.type!=='image/webp'||!Number.isInteger(blob.size)||blob.size<12||
+  blob.size>4194304||typeof fileName!=='string'||!fileName.trim()||
+  fileName.length>160||/[\x00-\x1f\x7f]/.test(fileName))
+  throw Error('Mappa ottimizzata non valida');
+ const bytes=new Uint8Array(await blob.arrayBuffer());
+ let binary='';
+ for(let i=0;i<bytes.length;i+=32768)
+  binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+ const r=await fetchImpl(`/vtt/campaigns/${campaignId}/chapter-maps/${chapterId}`,{
+  method:'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({mimeType:'image/webp',dataBase64:btoa(binary),fileName:fileName.trim()}),
+ });
+ const data=await chapterResponse(r);
+ if(!validArubaChapter(data?.chapter,campaignId)||data.chapter.id!==chapterId||
+  data.chapter.mapUrl!==`/vtt/campaigns/${campaignId}/chapter-maps/${chapterId}/content`)
+  throw Error('Conferma mappa non valida');
  return data.chapter;
 }
 export async function deleteArubaChapter(fetchImpl,campaignId,chapterId){
@@ -925,6 +1169,17 @@ export async function saveArubaNarrativeContent(fetchImpl,campaignId,kind,draft)
  const data=await narrativeResponse(response);
  if(!validNarrativeItem(data?.item,campaignId,kind)||data.item.id!==draft.id)throw Error('Conferma contenuto non valida');
  return data.item;
+}
+export async function setArubaNarrativeVisibility(fetchImpl,campaignId,kind,itemId,visibleToPlayers){
+ if(!['npcs','monsters'].includes(kind)||typeof visibleToPlayers!=='boolean')
+  throw Error('Visibilità non valida');
+ const url=narrativeUrl(campaignId,kind,itemId)+'/visibility';
+ const response=await fetchImpl(url,{method:'PATCH',credentials:'same-origin',cache:'no-store',
+  redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({visibleToPlayers})});
+ const data=await narrativeResponse(response);
+ if(data?.id!==itemId||data.visibleToPlayers!==visibleToPlayers)
+  throw Error('Conferma visibilità non valida');
+ return data;
 }
 export async function deleteArubaNarrativeContent(fetchImpl,campaignId,kind,itemId){
  const response=await fetchImpl(narrativeUrl(campaignId,kind,itemId),{method:'DELETE',credentials:'same-origin',cache:'no-store',redirect:'error'});

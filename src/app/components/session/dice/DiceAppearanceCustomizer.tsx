@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Loader2, Palette, Save, X } from 'lucide-react';
+import { CircleNotchIcon as Loader2, PaletteIcon as Palette, FloppyDiskIcon as Save, XIcon as X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { Switch } from '../../ui/switch';
 import { DiceSkinSurface } from './DiceSkinSurface';

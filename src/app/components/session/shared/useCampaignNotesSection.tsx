@@ -169,7 +169,7 @@ export function useCampaignNotesSection({ campaignId, sessionKey, accessToken, c
     if (!selectedTab || !(canEdit || !selectedTab.hidden)) {
       return <div className="flex h-full items-center justify-center text-sm text-[var(--dash-muted)]">Seleziona una nota dalla lista</div>;
     }
-    return <NoteSubTabs note={selectedTab} campaignId={campaignId} accessToken={accessToken} canEdit={canEditNote(selectedTab, currentUserId, canEdit)} onPersistSubTabOrder={(order) => tabs.handlePersistSubTabOrder(selectedTab.id, order)} />;
+    return <NoteSubTabs key={selectedTab.id} note={selectedTab} campaignId={campaignId} accessToken={accessToken} canEdit={canEditNote(selectedTab, currentUserId, canEdit)} onPersistSubTabOrder={(order) => tabs.handlePersistSubTabOrder(selectedTab.id, order)} />;
   };
 
   const renderDialogs = (): React.ReactNode => (

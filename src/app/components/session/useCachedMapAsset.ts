@@ -22,6 +22,7 @@ export function useCachedMapAsset(sourceUrl: string | null): MapAssetLoadState {
     }
     const controller = new AbortController();
     const startedAt = performance.now();
+    const privateMap = /^\/vtt\/campaigns\/[0-9a-f-]{36}\/chapter-maps\/[0-9a-f-]{36}\/content$/i.test(sourceUrl);
     let objectUrl: string | null = null;
     let cancelled = false;
     setState({ sourceUrl, resolvedUrl: null, status: 'checking', progress: 0, etaMs: null, fromCache: false, error: null });
@@ -38,7 +39,8 @@ export function useCachedMapAsset(sourceUrl: string | null): MapAssetLoadState {
 
     void (async () => {
       try {
-        const cache = 'caches' in window ? await caches.open(CACHE_NAME) : null;
+        // Authenticated campaign media must not enter persistent CacheStorage.
+        const cache = !privateMap && 'caches' in window ? await caches.open(CACHE_NAME) : null;
         const cached = await cache?.match(sourceUrl);
         let blob: Blob;
         let fromCache = false;
@@ -47,7 +49,8 @@ export function useCachedMapAsset(sourceUrl: string | null): MapAssetLoadState {
           fromCache = true;
         } else {
           setState(current => current.sourceUrl === sourceUrl ? { ...current, status: 'downloading', progress: null } : current);
-          const response = await fetch(sourceUrl, { signal: controller.signal, credentials: 'omit' });
+          const response = await fetch(sourceUrl, { signal: controller.signal,
+            credentials: privateMap ? 'same-origin' : 'omit', cache: privateMap ? 'no-store' : 'default' });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const total = Number(response.headers.get('content-length')) || 0;
           const reader = response.body?.getReader();
@@ -77,6 +80,7 @@ export function useCachedMapAsset(sourceUrl: string | null): MapAssetLoadState {
         // Cross-origin image hosts may allow <img> but reject fetch(). The direct
         // URL still benefits from the browser HTTP cache, albeit without bytes.
         try {
+          if (privateMap) throw error; // Never bypass private-map HTTP authorization via <img>.
           await decode(sourceUrl, false);
         } catch {
           if (!cancelled) setState({ sourceUrl, resolvedUrl: null, status: 'error', progress: null, etaMs: null, fromCache: false, error: error instanceof Error ? error.message : 'Caricamento non riuscito' });

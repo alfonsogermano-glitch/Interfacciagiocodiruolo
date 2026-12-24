@@ -1,25 +1,40 @@
-import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft} from 'lucide-react';
-import {EntityCard} from '../../../src/app/components/session/shared/EntityCard';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {SignOutIcon as LogOut} from '@phosphor-icons/react';
+import {SectionHeader} from '../../../src/app/components/session/shared/SectionHeader';
+import {ArubaSessionSheetRow} from './ArubaSessionSheetRow';
+import {ArubaSessionSheetPortrait} from './ArubaSessionSheetPortrait';
 import {EntityDetailView} from '../../../src/app/components/session/shared/EntityDetailView';
-import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
-import {EntityDetailRail,type EntityDetailRailSection} from '../../../src/app/components/session/shared/EntityDetailRail';
-import {claimAvailableCharacter,getCurrentCharacterClaim,listJoinedPlayerCampaigns,listAssignedPlayerCharacters,readCharacterPortrait,saveClaimedCharacterSheet} from './client.mjs';
+import type {EntityDetailRailSection} from '../../../src/app/components/session/shared/EntityDetailRail';
+import {claimAvailableCharacter,listPlayerCharacterClaims,listClaimableCharacters,listJoinedPlayerCampaigns,listMemberPlayerSheets,readClaimedPlayerSheet,readCharacterPortrait,saveClaimedCharacterSheet} from './client.mjs';
 import {loadAuthorizedPlayerVisualAssets} from './ArubaPlayerVisualAssets';
 import {resolveAuthorizedPlayerMedia} from './player-visual-assets.mjs';
 import type {VisualAsset} from './ArubaVisualAssetsStorage';
 import type {Character} from '../../../src/types/character';
 import {ArubaClaimedCharacterPortrait} from './ArubaClaimedCharacterPortrait';
+import {personalCampaignSheet} from './client.mjs';
+import {sheetGroupKey,readSheetGroups,writeSheetGroups} from './session-sheet-groups.mjs';
 type Campaign={id:string;ownerId:string;name:string};
-type Sheet={id:string;campaignId:string;ownerId:string;name:string;status:string;sheetData:Record<string,unknown>};
-/** Player section uses original Hollowgate cards and EntityDetailView. Assigned
- * sheets stay read-only; only the independently verified current claim can save. */
-export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssetsEnabled=false,claimsEnabled=false,fixedCampaignId=null}:{portraitsEnabled?:boolean;visualAssetsEnabled?:boolean;claimsEnabled?:boolean;fixedCampaignId?:string|null}){
+type Sheet={id:string;campaignId:string;ownerId:string;name:string;status:string;sheetData:Record<string,unknown>;personalOwnerId?:string;personalRevision?:number;canEditPersonal?:boolean;personalCoverUrl?:string};
+/** Player session uses the original session rows and EntityDetailView.
+ * Member reads are projected; writes require a verified claim or an explicit
+ * personal-owner attachment recheck, never an inferred availability flag. */
+export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssetsEnabled=false,claimsEnabled=false,fixedCampaignId=null,userId,sidebarWidth=256,sidebarResizeHandle}:{portraitsEnabled?:boolean;visualAssetsEnabled?:boolean;claimsEnabled?:boolean;fixedCampaignId?:string|null;userId:string;sidebarWidth?:number;sidebarResizeHandle?:ReactNode}){
  // Portrait binary is *never* stored in the character sheet JSON.
  // Load only after character authorization and when server advertises media access.
  const [campaigns,setCampaigns]=useState<Campaign[]>([]);
  const [campaignId,setCampaignId]=useState<string|null>(null);
- const [characters,setCharacters]=useState<Sheet[]>([]);
+  const [characters,setCharacters]=useState<Sheet[]>([]);
+  const [available,setAvailable]=useState<Sheet[]>([]);
+  const [availableError,setAvailableError]=useState<string|null>(null);
+  const [claiming,setClaiming]=useState(false);
+ const [npcs,setNpcs]=useState<Array<{id:string;name:string;description?:string;role?:string;portraitImageUrl?:string;coverImageUrl?:string}>>([]);
+ const [monsters,setMonsters]=useState<Array<{id:string;name:string;description?:string;role?:string;portraitImageUrl?:string;coverImageUrl?:string}>>([]);
+ const [narrativeOpen,setNarrativeOpen]=useState<{id:string;kind:'npcs'|'monsters'}|null>(null);
+ const [editable,setEditable]=useState(false);
+  const groupKey=campaignId||fixedCampaignId?sheetGroupKey(userId,campaignId??fixedCampaignId!,'player'):null;
+  const [groups,setGroups]=useState(()=>readSheetGroups(window.localStorage,groupKey??''));
+  useEffect(()=>{if(groupKey&&campaignId&&campaignId!==fixedCampaignId)setGroups(readSheetGroups(window.localStorage,groupKey));},[groupKey,campaignId,fixedCampaignId]);
+  useEffect(()=>{if(groupKey)writeSheetGroups(window.localStorage,groupKey,groups);},[groupKey,groups]);
  const [openId,setOpenId]=useState<string|null>(null);
  const [section,setSection]=useState<EntityDetailRailSection>('scheda');
  const [busy,setBusy]=useState(true);
@@ -30,29 +45,42 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
  const [portraitLoading,setPortraitLoading]=useState(false);
  const [portraitError,setPortraitError]=useState<string|null>(null);
  const [visualAssets,setVisualAssets]=useState<VisualAsset[]>([]);
- const [claimedCharacterId,setClaimedCharacterId]=useState<string|null>(null);
+  const [claimedCharacterIds,setClaimedCharacterIds]=useState<Set<string>>(new Set());
  const [releasing,setReleasing]=useState(false);
  const [saving,setSaving]=useState(false);
  const saveQueue=useRef<Promise<void>>(Promise.resolve());
- const saveRevision=useRef(0);
+  const saveRevision=useRef(0);
+  const personalRevisions=useRef(new Map<string,number>());
  // Invalidate any pending detail authorization when the campaign changes.
  const revision=useRef(0);
- async function openAssigned(id:string){
-  if(!campaignId||verifying)return;
+  async function openAssigned(id:string){
+   if(!campaignId||verifying)return;
+   await saveQueue.current;
+   setNarrativeOpen(null);setEditable(false);
   const request=++revision.current;
   setVerifying(true);setError(null);
   try{
    // Reauthorize immediately BEFORE opening even if the list is stale.
-   const [fresh,claim]=await Promise.all([listAssignedPlayerCharacters(fetch,campaignId),claimsEnabled?getCurrentCharacterClaim(fetch,campaignId):Promise.resolve(null)]);
-   if(request!==revision.current)return;
-   setCharacters(fresh);setClaimedCharacterId(claim?.characterId??null);
-   if(!fresh.some(c=>c.id===id)){
-    setOpenId(null);
-    setError('Il personaggio non è più assegnato al tuo account.');
-   }else{setSection('scheda');setOpenId(id);}
+     const [sheets,claims]=await Promise.all([listMemberPlayerSheets(fetch,campaignId),claimsEnabled?listPlayerCharacterClaims(fetch,campaignId):Promise.resolve(new Set<string>())]);
+    if(request!==revision.current)return;
+    const fresh=sheets.characters;
+     setCharacters(fresh);setNpcs(sheets.npcs);setMonsters(sheets.monsters);setClaimedCharacterIds(claims);
+    if(!fresh.some(c=>c.id===id)){
+     setOpenId(null);
+     setError('Il personaggio non è più accessibile.');
+    }else{
+     const personal=fresh.find(c=>c.id===id)?.canEditPersonal===true;
+     const full=personal?await personalCampaignSheet(fetch,campaignId,id,undefined):
+       claimsEnabled&&claims.has(id)?await readClaimedPlayerSheet(fetch,campaignId,id):null;
+     if(request!==revision.current)return;
+     setEditable(!!full);
+     if(full?.canEditPersonal)personalRevisions.current.set(id,full.personalRevision);
+     if(full)setCharacters(items=>items.map(item=>item.id===id?full:item));
+     setSection('scheda');setOpenId(id);
+    }
   }catch(e){
    if(request===revision.current){
-    setCharacters([]);setOpenId(null);setPortrait(null);setPortraitError(null);
+     setCharacters([]);setNpcs([]);setMonsters([]);setOpenId(null);setEditable(false);setPortrait(null);setPortraitError(null);
     setError(e instanceof Error?e.message:'Autorizzazione personaggio non verificata');
    }
   }finally{if(request===revision.current)setVerifying(false);}
@@ -69,24 +97,63 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
  useEffect(()=>{
   let active=true;revision.current++;setVerifying(false);
   setPortrait(null);setPortraitError(null);setPortraitLoading(false);
-   setCharacters([]);setClaimedCharacterId(null);setOpenId(null);setSection('scheda');
+     setCharacters([]);setNpcs([]);setMonsters([]);setClaimedCharacterIds(new Set());setOpenId(null);setNarrativeOpen(null);setEditable(false);setSection('scheda');
   if(!campaignId)return;
   setLoading(true);setError(null);
-   void Promise.all([listAssignedPlayerCharacters(fetch,campaignId),claimsEnabled?getCurrentCharacterClaim(fetch,campaignId):Promise.resolve(null)]).then(([list,claim])=>{
-    if(active){setCharacters(list);setClaimedCharacterId(claim?.characterId??null);}
+     void Promise.all([listMemberPlayerSheets(fetch,campaignId),claimsEnabled?listPlayerCharacterClaims(fetch,campaignId):Promise.resolve(new Set<string>())]).then(([list,claims])=>{
+      if(active){setCharacters(list.characters);setNpcs(list.npcs);setMonsters(list.monsters);setClaimedCharacterIds(claims);}
   }).catch(e=>{if(active)setError(e instanceof Error?e.message:'Schede non disponibili');})
    .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
   },[campaignId,claimsEnabled]);
+  useEffect(()=>{
+   let active=true;
+   setAvailable([]);setAvailableError(null);
+   if(!campaignId||!claimsEnabled)return;
+   const refresh=async()=>{
+    try{
+     const rows=await listClaimableCharacters(fetch,campaignId);
+     if(active){setAvailable(rows);setAvailableError(null);}
+    }catch(e){if(active){setAvailable([]);setAvailableError(e instanceof Error?e.message:'Personaggi disponibili non accessibili');}}
+   };
+   void refresh();
+   const focus=()=>{void refresh();};
+   window.addEventListener('focus',focus);
+   return()=>{active=false;window.removeEventListener('focus',focus);};
+  },[campaignId,claimsEnabled]);
+  async function claimFromAvailable(id:string){
+   if(!campaignId||!claimsEnabled||claiming||saving||verifying)return;
+   const activeCampaign=campaignId,request=revision.current;
+   setClaiming(true);setAvailableError(null);
+   try{
+    await saveQueue.current;
+    if(request!==revision.current)return;
+    const fresh=await listClaimableCharacters(fetch,activeCampaign);
+    if(request!==revision.current)return;
+    setAvailable(fresh);
+    if(!fresh.some(row=>row.id===id))throw Error('Personaggio non più disponibile');
+    await claimAvailableCharacter(fetch,id,'claim');
+    const [sheets,claims,options]=await Promise.all([
+     listMemberPlayerSheets(fetch,activeCampaign),listPlayerCharacterClaims(fetch,activeCampaign),
+     listClaimableCharacters(fetch,activeCampaign),
+    ]);
+    if(request!==revision.current)return;
+    setCharacters(sheets.characters);setNpcs(sheets.npcs);setMonsters(sheets.monsters);
+    setClaimedCharacterIds(claims);setAvailable(options);
+   }catch(e){if(request===revision.current){setAvailable([]);setAvailableError(e instanceof Error?e.message:'Impossibile reclamare il personaggio');}}
+   finally{setClaiming(false);}
+  }
  async function releaseClaim(characterId:string){
-  if(!campaignId||!claimsEnabled||releasing||claimedCharacterId!==characterId)return;
+   if(!campaignId||!claimsEnabled||releasing||!claimedCharacterIds.has(characterId))return;
   setReleasing(true);setError(null);
   try{
    await saveQueue.current;
    await claimAvailableCharacter(fetch,characterId,'release');
-   const [fresh,claim]=await Promise.all([listAssignedPlayerCharacters(fetch,campaignId),getCurrentCharacterClaim(fetch,campaignId)]);
-   setCharacters(fresh);setClaimedCharacterId(claim?.characterId??null);
-   if(openId===characterId&&!fresh.some(item=>item.id===characterId)){setOpenId(null);setPortrait(null);setPortraitError(null);}
+      const [fresh,claims,options]=await Promise.all([listMemberPlayerSheets(fetch,campaignId),
+       listPlayerCharacterClaims(fetch,campaignId),listClaimableCharacters(fetch,campaignId)]);
+      setCharacters(fresh.characters);setNpcs(fresh.npcs);setMonsters(fresh.monsters);setClaimedCharacterIds(claims);setEditable(false);
+     setAvailable(options);setAvailableError(null);
+    if(openId===characterId)setOpenId(null);
   }catch(e){setError(e instanceof Error?e.message:'Rilascio personaggio non riuscito');}
   finally{setReleasing(false);}
  }
@@ -96,19 +163,32 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
   if(!campaignId)return;
   let active=true;
   async function verifyOnReturn(){
-   const request=++revision.current;
+    const request=++revision.current;
+    setEditable(false);
+    setCharacters([]);setNpcs([]);setMonsters([]);
    try{
-     const [fresh,claim]=await Promise.all([listAssignedPlayerCharacters(fetch,campaignId),claimsEnabled?getCurrentCharacterClaim(fetch,campaignId):Promise.resolve(null)]);
-     if(!active||request!==revision.current)return;
-     setCharacters(fresh);setClaimedCharacterId(claim?.characterId??null);
-    if(openId&&!fresh.some(c=>c.id===openId)){
+       const [fresh,claims]=await Promise.all([listMemberPlayerSheets(fetch,campaignId),claimsEnabled?listPlayerCharacterClaims(fetch,campaignId):Promise.resolve(new Set<string>())]);
+      if(!active||request!==revision.current)return;
+       setCharacters(fresh.characters);setNpcs(fresh.npcs);setMonsters(fresh.monsters);setClaimedCharacterIds(claims);
+      if(narrativeOpen&&!fresh[narrativeOpen.kind].some(c=>c.id===narrativeOpen.id))setNarrativeOpen(null);
+     if(openId&&!fresh.characters.some(c=>c.id===openId)){
      setPortrait(null);setPortraitError(null);
      setOpenId(null);
-     setError('La scheda non è più accessibile: assegnazione revocata.');
-    }
+      setError('La scheda non è più accessibile.');
+     }
+     if(openId&&fresh.characters.some(c=>c.id===openId)){
+      await saveQueue.current;
+      const personal=fresh.characters.find(c=>c.id===openId)?.canEditPersonal===true;
+      const full=personal?await personalCampaignSheet(fetch,campaignId,openId,undefined):
+        claimsEnabled&&claims.has(openId)?await readClaimedPlayerSheet(fetch,campaignId,openId):null;
+      if(!active||request!==revision.current)return;
+      setEditable(!!full);
+      if(full?.canEditPersonal)personalRevisions.current.set(openId,full.personalRevision);
+      if(full)setCharacters(items=>items.map(item=>item.id===openId?full:item));
+     }
    }catch(e){
     if(!active||request!==revision.current)return;
-    setCharacters([]);setOpenId(null);
+     setCharacters([]);setNpcs([]);setMonsters([]);setOpenId(null);setEditable(false);setNarrativeOpen(null);
     setError(e instanceof Error?e.message:'Autorizzazione personaggio non verificata');
    }
   }
@@ -118,7 +198,7 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
   document.addEventListener('visibilitychange',visible);
   return()=>{active=false;window.removeEventListener('focus',focus);
    document.removeEventListener('visibilitychange',visible);};
-  },[campaignId,openId,claimsEnabled]);
+   },[campaignId,openId,narrativeOpen?.id,claimsEnabled]);
  const selected=characters.find(c=>c.id===openId)??null;
  // No player media GET before a confirmed active character assignment.
  // Abort stale responses on campaign switch, revocation, close or unmount.
@@ -153,26 +233,33 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
   // EntityDetailView/Token.
   portraitImageUrl:portrait??undefined,
   portraitSourceImageUrl:undefined,portraitCropArea:null,
-  coverImageUrl:media?.coverImageUrl,
+   coverImageUrl:selected.personalCoverUrl??media?.coverImageUrl,
   portraitFrameAssetId:media?.portraitFrameAssetId??null,
   coverFrameAssetId:media?.coverFrameAssetId??null,
-  player:'',notes:String(selected.sheetData.notes??''),
+   player:'',notes:editable?String(selected.sheetData.notes??''):'',
   } as Character):null;
  function updateClaimed(next:Character){
-  if(!selected||claimedCharacterId!==selected.id||releasing)return;
+    if(!selected||!editable||!selected.canEditPersonal&&!claimedCharacterIds.has(selected.id)||releasing)return;
   const characterId=selected.id,campaign=selected.campaignId,ownerId=selected.ownerId;
   const currentRevision=++saveRevision.current;
   setCharacters(items=>items.map(item=>item.id===characterId?{...item,name:next.name,sheetData:next as unknown as Record<string,unknown>}:item));
   setSaving(true);setError(null);
   saveQueue.current=saveQueue.current.catch(()=>{}).then(async()=>{
-   const saved=await saveClaimedCharacterSheet(fetch,campaign,characterId,next,ownerId);
+   let saved;
+   if(selected.canEditPersonal){
+    const {id,player,notes,portraitImageUrl,portraitSourceImageUrl,coverImageUrl,...sheetData}=next as Character&{player?:string;notes?:string};
+    saved=await personalCampaignSheet(fetch,campaign,characterId,{
+     revision:personalRevisions.current.get(characterId)??selected.personalRevision,name:next.name,sheetData,
+    });
+    personalRevisions.current.set(characterId,saved.personalRevision);
+   }else saved=await saveClaimedCharacterSheet(fetch,campaign,characterId,next,ownerId);
    setCharacters(items=>items.map(item=>item.id===characterId?saved:item));
   }).catch(e=>{if(currentRevision===saveRevision.current)setError(e instanceof Error?e.message:'Salvataggio non riuscito');})
    .finally(()=>{if(currentRevision===saveRevision.current)setSaving(false);});
  }
- return <section className="aruba-player-owned-campaigns" aria-label="I miei personaggi assegnati">
-  <h2>I miei personaggi assegnati</h2>
-  <p className="muted">Schede autorizzate per la tua partecipazione · i personaggi reclamati sono modificabili.</p>
+   return <section className="aruba-session-sheets-split" data-session-sheets-split data-player-sheets
+    style={{gridTemplateColumns:`${sidebarWidth}px minmax(0, 1fr)`}} aria-label="Schede della campagna">
+    <aside className="aruba-session-character-list" aria-label="Lista schede della campagna">
   {saving&&<p role="status">Salvataggio scheda…</p>}
   {busy&&<p role="status">Caricamento campagne…</p>}
   {error&&<p role="alert">{error}</p>}
@@ -181,47 +268,105 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
     {campaigns.map(c=><button key={c.id} type="button" className="aruba-player-campaign-button"
      aria-pressed={campaignId===c.id} onClick={()=>setCampaignId(c.id)}>{c.name}</button>)}
    </div>}
-  {(loading||verifying)&&<p role="status">{verifying?'Verifica autorizzazione…':'Caricamento schede assegnate…'}</p>}
-  {!loading&&!error&&campaignId&&characters.length===0&&<p className="muted">Nessun personaggio assegnato in questa campagna.</p>}
-  {!loading&&!error&&<div className="aruba-player-character-cards">
-   {characters.map(c=><div role="button" tabIndex={0} key={c.id}
-     className="aruba-player-character-open" data-player-character-id={c.id}
-     aria-label={'Apri scheda assegnata di '+c.name}
-     onClick={()=>void openAssigned(c.id)}
-     onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){
-      e.preventDefault();void openAssigned(c.id);}}}>
-     <EntityCard name={c.name}
-      subtitle={[c.sheetData.style,c.sheetData.viaggio].filter(Boolean).join(' · ')}/>
-     {claimsEnabled&&claimedCharacterId===c.id&&<button type="button" disabled={releasing}
-      className="aruba-player-character-release" onClick={event=>{event.stopPropagation();void releaseClaim(c.id);}}>
-      {releasing?'Rilascio…':'Rilascia al GM'}</button>}
+   {(loading||verifying)&&<p role="status">{verifying?'Verifica autorizzazione…':'Caricamento schede…'}</p>}
+   {!loading&&!error&&campaignId&&characters.length+npcs.length+monsters.length===0&&<p className="muted">Nessuna scheda visibile in questa campagna.</p>}
+   <SectionHeader title="Personaggi" count={characters.length} isOpen={groups.pg}
+    onToggle={()=>setGroups(g=>({...g,pg:!g.pg}))}/>
+    {groups.pg&&!loading&&!error&&<div className="space-y-1 px-2 pb-2">
+    {characters.map(c=><div key={c.id} data-player-character-id={c.id}>
+       <ArubaSessionSheetRow name={c.name} disabled={verifying||saving} menuOpensRow={false}
+       selected={!narrativeOpen&&openId===c.id} label={'Apri scheda di '+c.name}
+       onOpen={()=>void openAssigned(c.id)}
+       subtitle={[c.sheetData.style,c.sheetData.viaggio].filter(Boolean).join(' · ')}
+        menuItems={claimsEnabled&&claimedCharacterIds.has(c.id)?[{
+        key:'release',icon:<LogOut className="h-4 w-4"/>,label:releasing?'Rilascio…':'Rilascia al GM',
+        disabled:releasing||saving,onClick:()=>void releaseClaim(c.id),
+       }]:undefined}
+       portrait={campaignId?<ArubaSessionSheetPortrait campaignId={campaignId}
+        characterId={c.id} name={c.name} enabled={portraitsEnabled}/>:undefined}/>
    </div>)}
-  </div>}
-  {selected&&original&&<div className="aruba-entity-overlay" data-entity-context="player-assigned-detail">
-   <div className="aruba-entity-backdrop" role="presentation" onClick={()=>setOpenId(null)}/>
-   <SlideOverPanel isOpen onClose={()=>setOpenId(null)} rightOffset="80px" widthClassName="w-full max-w-6xl">
-    <div className="aruba-entity-slide-content">
-     <div className="aruba-entity-back-column">
-      <button type="button" onClick={()=>setOpenId(null)}><ArrowLeft size={17}/> Torna ai personaggi</button>
-     </div>
-     <div className="aruba-entity-detail-main">
+    </div>}
+    {campaignId&&<div data-player-available-characters>
+     <SectionHeader title="PRECOMPILATI" count={available.length} isOpen={groups.available}
+      onToggle={()=>setGroups(g=>({...g,available:!g.available}))}/>
+     {availableError&&<p role="alert">{availableError}</p>}
+     {groups.available&&!loading&&!error&&!availableError&&<div className="space-y-1 px-2 pb-2">
+       {available.map(c=><div key={c.id} className="flex min-w-0 items-center gap-3 rounded-xl px-3 py-2">
+        <div className="relative h-9 w-9 shrink-0 overflow-visible rounded-md bg-[var(--dash-input)]">
+         <ArubaSessionSheetPortrait campaignId={campaignId} characterId={c.id}
+          name={c.name} enabled={portraitsEnabled}/>
+        </div>
+        <div className="min-w-0 flex-1">
+         <div className="truncate text-sm font-medium text-[var(--dash-text-strong)]">{c.name}</div>
+         <div className="truncate text-xs text-[var(--dash-muted)]">
+          {[c.sheetData.style,c.sheetData.viaggio].filter(Boolean).join(' · ')}
+         </div>
+        </div>
+        <button type="button" disabled={claiming||verifying||saving}
+         aria-label={'Reclama '+c.name} onClick={()=>void claimFromAvailable(c.id)}
+         className="shrink-0 rounded border border-[var(--dash-border)] px-2 py-1 text-xs disabled:opacity-50">
+        Reclama
+       </button>
+      </div>)}
+       {!available.length&&<p className="px-3 py-2 text-xs text-[var(--dash-muted)]">
+        Nessun precompilato disponibile.
+       </p>}
+     </div>}
+    </div>}
+   {!loading&&!error&&(['npcs','monsters'] as const).map(kind=>
+     <div key={kind}><SectionHeader title={kind==='npcs'?'PNG':'Mostri'}
+      count={(kind==='npcs'?npcs:monsters).length} isOpen={groups[kind]}
+      onToggle={()=>setGroups(g=>({...g,[kind]:!g[kind]}))}/>
+      {groups[kind]&&<div className="space-y-1 px-2 pb-2">{(kind==='npcs'?npcs:monsters).map(item=><ArubaSessionSheetRow
+       key={item.id} name={item.name} subtitle={kind==='npcs'?item.role||'PNG':'Mostro'}
+       label={'Apri scheda di '+item.name} disabled={verifying||saving}
+       selected={narrativeOpen?.kind===kind&&narrativeOpen.id===item.id}
+       portrait={campaignId?<ArubaSessionSheetPortrait campaignId={campaignId}
+        name={item.name} portraitImageUrl={item.portraitImageUrl}/>:undefined}
+       onOpen={async()=>{
+        if(!campaignId)return;
+        await saveQueue.current;setOpenId(null);setEditable(false);
+       const request=++revision.current;setVerifying(true);
+       try{const fresh=await listMemberPlayerSheets(fetch,campaignId);
+        if(request!==revision.current)return;
+        setCharacters(fresh.characters);setNpcs(fresh.npcs);setMonsters(fresh.monsters);
+        if(fresh[kind].some(row=>row.id===item.id))setNarrativeOpen({kind,id:item.id});
+        else setError('La scheda non è più visibile.');
+       }catch{if(request===revision.current){setNarrativeOpen(null);setError('Scheda non disponibile');}}
+       finally{if(request===revision.current)setVerifying(false);}
+       }}/>)}</div>}
+     </div>)}
+    </aside>
+    {sidebarResizeHandle}
+    <section className="aruba-session-sheet-content" aria-label="Dettaglio scheda della campagna">
+    {!selected&&!narrativeOpen&&<p className="muted">Seleziona una scheda dall'elenco a sinistra.</p>}
+   {narrativeOpen&&(()=>{
+    const item=(narrativeOpen.kind==='npcs'?npcs:monsters).find(row=>row.id===narrativeOpen.id);
+     return item?<div data-session-sheet-detail={narrativeOpen.kind} data-entity-context="player-narrative-detail">
+       <EntityDetailView entityType={narrativeOpen.kind==='npcs'?'npc':'monster'}
+        entity={{...item,visibleToPlayers:true}} canEdit={false} onUpdate={()=>{}} campaignId={campaignId}
+        accessToken={null} isHSC showOwnerRow={false} showRail={false}
+        activeSection="scheda" arubaReadOnlyMedia arubaIsolatedNarrative
+        arubaNarrativePlacementUnavailable/>
+      </div>:null;
+    })()}
+   {selected&&original&&<div data-session-sheet-detail="pg" data-entity-context="player-assigned-detail">
+      <div>
+      <div>
       <section aria-label={'Scheda di '+selected.name}>
        {portraitLoading&&<p role="status">Caricamento immagine…</p>}
        {portraitError&&<p role="alert">{portraitError}</p>}
         <EntityDetailView entityType="character" entity={original}
-         onUpdate={updateClaimed} canEdit={claimsEnabled&&claimedCharacterId===selected.id&&!releasing} campaignId={selected.campaignId}
+           onUpdate={updateClaimed} canEdit={editable&&(selected.canEditPersonal||claimsEnabled&&claimedCharacterIds.has(selected.id))&&!releasing} campaignId={selected.campaignId}
          accessToken={null} isHSC={true} isDraft={true} arubaReadOnlyMedia={true}
          arubaReadOnlyVisualAssets={visualAssetsEnabled?visualAssets:undefined}
-         arubaPortraitEditor={claimsEnabled&&claimedCharacterId===selected.id&&portraitsEnabled?
+          arubaPortraitEditor={claimsEnabled&&claimedCharacterIds.has(selected.id)&&portraitsEnabled?
           <ArubaClaimedCharacterPortrait campaignId={selected.campaignId} characterId={selected.id} name={selected.name} onSaved={setPortrait}/>:undefined}
         showOwnerRow={false} showRail={false} activeSection={section}/>
       </section>
      </div>
     </div>
-   </SlideOverPanel>
-   <div className="aruba-entity-rail" aria-label="Barra contestuale personaggio">
-    <EntityDetailRail activeSection={section} onSectionChange={setSection}/>
-   </div>
-  </div>}
- </section>;
+   </div>}
+    </section>
+  </section>;
 }

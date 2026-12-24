@@ -1,4 +1,4 @@
-import { Play, Pause, RotateCcw, CheckCircle } from 'lucide-react';
+import { PlayIcon as Play, PauseIcon as Pause, ArrowCounterClockwiseIcon as RotateCcw, CheckCircleIcon as CheckCircle } from '@phosphor-icons/react';
 import { useCampaignDocument } from '../shared/useCampaignDocument';
 
 interface Phase {

@@ -2,16 +2,21 @@
 // FolderIconPicker (griglia di scelta) e FolderRow in CampaignHome.tsx (resa
 // dell'icona effettiva), cosi' le due liste non possono divergere.
 import {
-  Folder, FolderOpen, FolderClosed, FolderKanban, FolderHeart, FolderKey,
-  FolderLock, FolderArchive, Skull, Ghost, Sword, Swords, Shield, Scroll,
-  ScrollText, BookOpen, Map, Key, Gem, Crown, Feather, Flame, Moon, Eye,
-  Castle, Wand,
-  type LucideIcon,
-} from 'lucide-react';
+  FolderIcon as Folder, FolderOpenIcon as FolderOpen, FolderSimpleIcon as FolderClosed,
+  FoldersIcon as FolderKanban, FolderStarIcon as FolderHeart, FolderUserIcon as FolderKey,
+  FolderLockIcon as FolderLock, ArchiveBoxIcon as FolderArchive,
+  SkullIcon as Skull, GhostIcon as Ghost, SwordIcon as Sword, SwordIcon as Swords,
+  ShieldIcon as Shield, ScrollIcon as Scroll, FileTextIcon as ScrollText,
+  BookOpenIcon as BookOpen, MapTrifoldIcon as Map, KeyIcon as Key,
+  DiamondIcon as Gem, CrownIcon as Crown, FeatherIcon as Feather,
+  FlameIcon as Flame, MoonIcon as Moon, EyeIcon as Eye,
+  CastleTurretIcon as Castle, MagicWandIcon as Wand,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react';
 
 export interface FolderIconOption {
   id: string;
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   label: string;
 }
 
@@ -48,6 +53,6 @@ export const FOLDER_ICON_OPTIONS: FolderIconOption[] = [
 // "icona predefinita") ricade sull'icona Folder invece di rompere il
 // render - stessa normalizzazione a lettura gia' seguita altrove nel
 // progetto per dati che possono cambiare forma nel tempo.
-export function getFolderIconComponent(iconId: string | null): LucideIcon {
+export function getFolderIconComponent(iconId: string | null): PhosphorIcon {
   return FOLDER_ICON_OPTIONS.find((opt) => opt.id === iconId)?.icon ?? Folder;
 }
