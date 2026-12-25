@@ -191,7 +191,7 @@ function showBlockedDialog(){
 }
 if(oauthResult==='failed')notify('Accesso social non completato. Accedi con email e password o riprova.',true);
 if(oauthResult==='blocked')showBlockedDialog();
-if(oauthResult==='complete')window.location.replace('/vtt/');
+if(oauthResult==='complete')window.location.replace('/');
 async function submit(form,work){
   if(!form.reportValidity())return;
   clearNotice();
@@ -223,7 +223,7 @@ function validatePair(password,confirm){
 wire('login',async data=>{
   await api.login(data.get('email'),data.get('password'));
   forms.login.reset();
-  window.location.assign('/vtt/');
+  window.location.assign('/');
 });
 wire('signup',async data=>{
   const password=data.get('password');

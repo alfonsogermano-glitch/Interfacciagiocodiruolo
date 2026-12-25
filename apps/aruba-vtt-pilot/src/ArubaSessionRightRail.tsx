@@ -20,7 +20,7 @@ const gm=[
  {id:'encounters',label:'Incontri',Icon:MapTrifoldIcon},
  {id:'combat',label:'Combatti',Icon:SwordIcon},
 ] as const;
-export function ArubaSessionRightRail({campaignId,userId,isGm,chatEnabled,notesEnabled,charactersEnabled,encountersEnabled,combatEnabled,activePanel,onToggleChat,onToggleNotes,onToggleCharacters,onToggleEncounters,onToggleCombat,onToggleDice}:{
+export function ArubaSessionRightRail({campaignId,userId,isGm,chatEnabled,notesEnabled,charactersEnabled,encountersEnabled,combatEnabled,activePanel,onToggleChat,onToggleNotes,onOpenNotes,onToggleCharacters,onToggleEncounters,onToggleCombat,onToggleDice}:{
   campaignId:string;userId:string;isGm:boolean;chatEnabled:boolean;notesEnabled:boolean;charactersEnabled:boolean;encountersEnabled:boolean;combatEnabled:boolean;
   activePanel:'chat'|'notes'|'characters'|'dice'|'encounters'|'combat'|null;onToggleChat:()=>void;onToggleNotes:()=>void;onOpenNotes:()=>void;onToggleCharacters:()=>void;onToggleEncounters:()=>void;onToggleCombat:()=>void;onToggleDice:()=>void;
 }){

@@ -1,0 +1,174 @@
+{
+  email admin@hollowgate.quest
+}
+
+staging.hollowgate.quest {
+  encode zstd gzip
+
+  # Public diagnostics are unchanged. Only selected trial routes are enabled.
+  @diagnostics path /health /ready
+  handle @diagnostics {
+    reverse_proxy aruba-auth-staging:3000
+  }
+
+  # Every sensitive page and /auth/* API request is protected with HTTP Basic
+  # Auth over HTTPS, using a bcrypt hash mounted as a Docker secret.
+  @trialProtected path /login /signup /forgot-password /account/password /account/verify-email /auth-ui/* /auth/* /vtt/* /vtt
+  basic_auth @trialProtected bcrypt "Hollowgate Aruba - Private Trial" {
+    import /run/secrets/auth_trial_hash
+  }
+
+  @trialPages path /login /signup /forgot-password /account/password /account/verify-email
+  handle @trialPages {
+    root * /srv/auth-preview
+    rewrite * /index.trial.html
+    file_server
+  }
+
+  @trialAssets path /auth-ui/app.mjs /auth-ui/flow.mjs /auth-ui/styles.css
+  handle @trialAssets {
+    root * /srv/auth-preview
+    uri strip_prefix /auth-ui
+    file_server
+  }
+
+  # API paths MUST take precedence over the SPA fallback. Caddy's path
+  # matcher ignores the query string, so GET /vtt/characters?campaignId=...
+  # also matches /vtt/characters. The /vtt/characters/* route covers
+  # PUT/DELETE for individual sheets. Auth/ownership remain enforced by API.
+  @vttDataAPI path /vtt/bootstrap /vtt/campaigns /vtt/campaigns/* /vtt/characters /vtt/characters/*
+  handle @vttDataAPI {
+    reverse_proxy aruba-auth-staging:3000
+  }
+
+  handle /vtt {
+    redir /vtt/ 308
+  }
+  handle_path /vtt/* {
+    root * /srv/vtt-pilot
+    try_files {path} /index.html
+    file_server
+  }
+
+  # Exact method/path allowlist; no generic proxy for the rest of the API.
+  @trialAPI {
+    method GET POST
+    path /auth/login /auth/logout /auth/me /auth/signup /auth/verify-email /auth/password/request /auth/password/redeem
+  }
+  handle @trialAPI {
+    reverse_proxy aruba-auth-staging:3000
+  }
+
+  handle {
+    respond "Not Found" 404
+  }
+
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    X-Frame-Options DENY
+    X-Robots-Tag "noindex, nofollow, noarchive"
+    Cache-Control "no-store"
+    Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; upgrade-insecure-requests"
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    -Server
+  }
+}
+
+www.hollowgate.quest {
+  encode zstd gzip
+  # The authenticated application lives at the bare domain. Public visitors
+  # keep the original landing/auth page; both are selected on the same URL.
+  @authenticatedRoot {
+    path /
+    header Cookie *__Host-hg_session=*
+  }
+  handle @authenticatedRoot {
+    header Cache-Control "private, no-store"
+    root * /srv/vtt-pilot
+    rewrite * /index.html
+    file_server
+  }
+  @landingRoot {
+    path /
+    not header Cookie *__Host-hg_session=*
+  }
+  handle @landingRoot {
+    header Cache-Control "no-store"
+    root * /srv/auth-preview
+    rewrite * /index.trial.html
+    file_server
+  }
+  @publicAuthPages path /login /forgot-password /account/password /signup /account/verify-email
+  handle @publicAuthPages {
+    root * /srv/auth-preview
+    rewrite * /index.trial.html
+    file_server
+  }
+  @publicAuthAssets path /auth-ui/app.mjs /auth-ui/flow.mjs /auth-ui/styles.css
+  handle @publicAuthAssets {
+    root * /srv/auth-preview
+    uri strip_prefix /auth-ui
+    file_server
+  }
+  @authPages path /login /forgot-password /account/password /signup /account/verify-email
+  handle @authPages {
+    root * /srv/auth-preview
+    rewrite * /index.trial.html
+    file_server
+  }
+  @authAssets path /auth-ui/app.mjs /auth-ui/flow.mjs /auth-ui/styles.css
+  handle @authAssets {
+    root * /srv/auth-preview
+    uri strip_prefix /auth-ui
+    file_server
+  }
+  @vttAssets path /vtt/assets/*
+  handle @vttAssets {
+    uri strip_prefix /vtt
+    root * /srv/vtt-pilot
+    file_server
+  }
+  # Static render of the original legal pages; no auth or API dependency.
+  @publicLegalPages path /privacy /elimina-dati /news
+  handle @publicLegalPages {
+    header Cache-Control "no-transform"
+    root * /srv/vtt-pilot/site-pages
+    rewrite * {path}.html
+    file_server
+  }
+
+  @legacyFrontendEntry path /vtt /vtt/ /vtt/index.html
+  handle @legacyFrontendEntry {
+    redir / 308
+  }
+  @publicFiles path /favicon.ico /favicon-*.png /apple-touch-icon.png /android-chrome-*.png /site.webmanifest /hollowgate-logo.png /title-main.png /title-sub.png /header-pattern.png /eye_animation_final.gif /eye-anim/* /condition-* /death-skull.svg
+  handle @publicFiles {
+    root * /srv/vtt-pilot
+    file_server
+  }
+  @vttPublicFiles path /vtt/migrated-media/* /vtt/hollowgate-logo.png /vtt/icon-source-1024.png /vtt/favicon.ico /vtt/favicon-*.png /vtt/apple-touch-icon.png /vtt/android-chrome-*.png /vtt/site.webmanifest /vtt/title-main.png /vtt/title-sub.png /vtt/header-pattern.png /vtt/footer-pattern.png /vtt/eye_animation_final.gif /vtt/death-skull.svg /vtt/condition-* /vtt/eye-anim/* /vtt/emoji-flags/* /vtt/eye_frames_monster/* /vtt/eye_frames_v3/* /vtt/monster-backgrounds/*
+  handle @vttPublicFiles {
+    uri strip_prefix /vtt
+    root * /srv/vtt-pilot
+    file_server
+  }
+  @api path /auth/* /vtt/* /health /ready
+  handle @api {
+    reverse_proxy hollowgate-production-api:3000
+  }
+  handle {
+    respond "Not Found" 404
+  }
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy strict-origin-when-cross-origin
+    X-Frame-Options DENY
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    -Server
+  }
+}
+
+hollowgate.quest {
+  redir https://www.hollowgate.quest{uri} permanent
+}

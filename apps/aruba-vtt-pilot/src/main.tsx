@@ -158,7 +158,15 @@ function App(){
   return ()=>{alive=false;};
  },[]);
  useEffect(()=>{
-  if(status.state==='unauthorized')window.location.replace('/');
+  if(status.state!=='unauthorized')return;
+  let alive=true;
+  // The bare-domain app shell is selected by the HttpOnly session cookie.
+  // Clear a stale/expired cookie before returning to the public landing page,
+  // otherwise Caddy would keep serving the shell at /.
+  void fetch('/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error'})
+   .then(response=>{if(!response.ok)throw Error('logout failed');if(alive)window.location.replace('/');})
+   .catch(()=>{if(alive)window.location.replace('/login');});
+  return()=>{alive=false;};
  },[status.state]);
   const user=status.state==='ready'?status.user:null;
   useEffect(()=>{
