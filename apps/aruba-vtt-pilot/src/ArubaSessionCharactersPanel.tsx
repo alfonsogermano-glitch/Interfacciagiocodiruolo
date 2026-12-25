@@ -1,8 +1,9 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as Pencil,EyeIcon as Eye,EyeSlashIcon as EyeOff,UserMinusIcon as UserMinus,TrashIcon as Trash2} from '@phosphor-icons/react';
+import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as Pencil,EyeIcon as Eye,EyeSlashIcon as EyeOff,UserMinusIcon as UserMinus,UserCircleMinusIcon as UserX,TrashIcon as Trash2} from '@phosphor-icons/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
-import {listCharacterDrafts,listCharacterAssignments,listArubaNarrativeContent,deleteArubaNarrativeContent,listOwnedCampaigns,copyCharacterToCampaign} from './client.mjs';
+import {EntityKebabMenu} from '../../../src/app/components/session/shared/EntityKebabMenu';
+import {listCharacterDrafts,listCharacterAssignments,listArubaNarrativeContent,deleteArubaNarrativeContent,listOwnedCampaigns,copyCharacterToCampaign,detachCharacterFromCampaign,removePlayerFromCampaign} from './client.mjs';
 import {assignArubaNarrativeFolder,copyArubaNarrativeContent,unassignArubaNarrativeContent} from './campaign-entity-folders-client.mjs';
 import {sheetGroupKey,readSheetGroups,writeSheetGroups,splitGmSheets} from './session-sheet-groups.mjs';
 import {SectionHeader} from '../../../src/app/components/session/shared/SectionHeader';
@@ -24,6 +25,7 @@ type CopySource={kind:'pg'|'npcs'|'monsters';id:string;name:string;ruleset?:stri
 type CharacterEntry={
  id:string;campaignId:string;ownerId:string;name:string;
  status:'draft'|'active';sheetData:Record<string,unknown>;personalOwnerId?:string;personalOwnerDisplayName?:string;
+ createdAt?:string;
 };
 /** Session's Schede panel: Aruba-backed list, original SlideOverPanel and
  * original EntityDetailView via ArubaCharacterDetailPanel on selection.
@@ -69,6 +71,9 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     const copyBusy=useRef(false);
     const [confirmUnassign,setConfirmUnassign]=useState<{kind:'npcs'|'monsters';id:string;name:string}|null>(null);
     const [confirmDelete,setConfirmDelete]=useState<{kind:'npcs'|'monsters';id:string;name:string}|null>(null);
+    const [confirmDetach,setConfirmDetach]=useState(false);
+    const [confirmRemovePlayer,setConfirmRemovePlayer]=useState(false);
+    const [characterActionBusy,setCharacterActionBusy]=useState(false);
     const [entityBusy,setEntityBusy]=useState(false);
     const foldersContainerRef=useRef<HTMLDivElement|null>(null);
     const [narrativeAction,setNarrativeAction]=useState<{
@@ -410,6 +415,56 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     setActionError(reason instanceof Error?reason.message:'Eliminazione contenuto non riuscita');
    }finally{setEntityBusy(false);}
   };
+  const selectedCharacter=selected?.kind==='pg'?characters.find(row=>row.id===selected.id)??null:null;
+  const handleDetachCharacter=async()=>{
+   if(!selectedCharacter||characterActionBusy)return;
+   setCharacterActionBusy(true);setActionError(null);
+   try{
+    await leaveGuard.current?.();
+    await detachCharacterFromCampaign(fetch,campaignId,selectedCharacter.id);
+    setConfirmDetach(false);setSelected(null);
+    setCharacters(rows=>rows.filter(row=>row.id!==selectedCharacter.id));
+    setRetry(n=>n+1);onChanged();
+   }catch(reason){
+    setActionError(reason instanceof Error?reason.message:'Rimozione personaggio non riuscita');
+   }finally{setCharacterActionBusy(false);}
+  };
+  const handleRemovePlayer=async()=>{
+   if(!selectedCharacter||characterActionBusy)return;
+   const playerId=selectedCharacter.personalOwnerId??assignments?.get(selectedCharacter.id)??null;
+   if(!playerId){setActionError('Nessun giocatore collegato a questa scheda');setConfirmRemovePlayer(false);return;}
+   setCharacterActionBusy(true);setActionError(null);
+   try{
+    await leaveGuard.current?.();
+    await removePlayerFromCampaign(fetch,campaignId,playerId);
+    setConfirmRemovePlayer(false);setSelected(null);
+    setRetry(n=>n+1);onChanged();
+   }catch(reason){
+    setActionError(reason instanceof Error?reason.message:'Rimozione giocatore non riuscita');
+   }finally{setCharacterActionBusy(false);}
+  };
+  const characterMenuColors={panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'};
+  const characterMenu=!busy&&!switching&&selectedCharacter?<EntityKebabMenu
+   colors={characterMenuColors}
+   items={[
+    {key:'copy',icon:<Copy className="h-4 w-4"/>,label:"Copia in un'altra campagna",
+     disabled:!copyEnabled,tooltip:copyEnabled?undefined:'Servizio copia non ancora disponibile',
+     onClick:()=>openCopyDialog()},
+    {key:'remove-char',icon:<UserMinus className="h-4 w-4"/>,label:'Rimuovi il personaggio',
+     onClick:()=>{setActionError(null);setConfirmDetach(true);}},
+    {key:'remove-player',icon:<UserX className="h-4 w-4"/>,label:'Rimuovi il giocatore',
+     danger:true,onClick:()=>{setActionError(null);setConfirmRemovePlayer(true);}},
+   ]}
+   footer={<>
+    {selectedCharacter.createdAt&&<>
+     <div style={{borderTop:`1px solid ${characterMenuColors.border}`}} className="my-1"/>
+     <div className="px-3 py-1.5 text-[11px]" style={{color:characterMenuColors.text,opacity:0.6}}>
+      Creato il {new Date(selectedCharacter.createdAt).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'})}
+     </div>
+    </>}
+    {actionError&&<p className="px-3 pt-1 text-xs text-red-300">{actionError}</p>}
+   </>}
+  />:undefined;
   return <section className="aruba-session-characters-host" aria-label="Schede della sessione">
     <SlideOverPanel isOpen onClose={()=>{if(copyDialogOpen)closeCopyDialog();else void transition(null,true);}} widthClassName="max-w-none"
     rightOffset="5rem" panelWidth={panelWidth}
@@ -497,21 +552,13 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     <div className="aruba-session-sidebar-resize" style={{left:sidebarWidth-4}} {...resizeHandle('sidebar')}/>
     <section className="aruba-session-sheet-content" aria-label="Dettaglio scheda della campagna">
      {transitionError&&<p role="alert" className="error">{transitionError}</p>}
-     {selected?.kind==='pg'&&
-      <div className="flex items-center justify-end">
-        <button type="button" onClick={()=>openCopyDialog()} disabled={!copyEnabled||isCopying||switching}
-         title={copyEnabled?undefined:'Servizio copia non ancora disponibile'}
-        className="inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border)] px-4 py-2 text-sm font-medium text-[var(--dash-text)] transition-opacity hover:opacity-80 disabled:opacity-50">
-        <Copy className="h-4 w-4 shrink-0"/>Copia in un'altra campagna
-       </button>
-      </div>
-     }
      {!selected?<p className="muted">Seleziona una scheda dall'elenco a sinistra.</p>:
       selected.kind==='pg'?<ArubaCharacterDetailPanel embedded
        key={campaignId+':pg:'+selected.id} characterId={selected.id} campaignId={campaignId}
         ownerId={ownerId} ownerDisplayName={ownerDisplayName} notesEnabled={notesEnabled} portraitsEnabled={portraitsEnabled}
         requestedAction={narrativeAction?.kind==='pg'&&narrativeAction.entityId===selected.id?narrativeAction:undefined}
         onActionConsumed={id=>setNarrativeAction(current=>current?.requestId===id?null:current)}
+        headerAction={characterMenu}
        visualAssetsEnabled={visualAssetsEnabled} onClose={()=>{}}
        onChanged={saved=>{if(saved)setCharacters(rows=>rows.map(row=>row.id===saved.id?saved:row));onChanged();}}
        onArchived={()=>{setSelected(null);setRetry(n=>n+1);onChanged();}}
@@ -591,6 +638,20 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
          onConfirm={()=>void section.confirmDeleteFolder()}
          onCancel={section.cancelDeleteFolder}/>}
        </div>)}
+      {confirmDetach&&<ConfirmDialog
+       title="Rimuovere il personaggio dalla campagna?"
+       message="Il personaggio non verr&agrave; eliminato: rester&agrave; nel database del giocatore, semplicemente non far&agrave; pi&ugrave; parte di questa campagna."
+       confirmLabel="Rimuovi"
+       extraContent={actionError?<p role="alert" className="text-xs text-red-300">{actionError}</p>:undefined}
+       onConfirm={()=>void handleDetachCharacter()}
+       onCancel={()=>{if(!characterActionBusy)setConfirmDetach(false);}}/>}
+      {confirmRemovePlayer&&<ConfirmDialog
+       title="Rimuovere il giocatore dalla campagna?"
+       message="Il giocatore e tutti i suoi personaggi verranno rimossi da questa campagna. L'account e i personaggi restano intatti, semplicemente non parteciperanno pi&ugrave; qui."
+       confirmLabel="Rimuovi"
+       extraContent={actionError?<p role="alert" className="text-xs text-red-300">{actionError}</p>:undefined}
+       onConfirm={()=>void handleRemovePlayer()}
+       onCancel={()=>{if(!characterActionBusy)setConfirmRemovePlayer(false);}}/>}
       {confirmUnassign&&<ConfirmDialog
        title={`Rimuovere ${confirmUnassign.kind==='monsters'?'il mostro':'il PNG'} dalla campagna?`}
        message={`${confirmUnassign.name} verr�� scollegato da questa campagna. Potrai ritrovarlo e riassegnarlo da Personaggi > PNG e mostri > Non in campagna.`}

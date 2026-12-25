@@ -82,5 +82,16 @@ export function createCampaignInviteNotificationService({pool}){
    if(!rows[0]?.changed)throw new CampaignRejected('Iscrizione non disponibile',404);
    return {leftCampaignId:campaignId};
   },
+  async removePlayer(actorId,campaignId,playerId){
+   const owner=identity(actorId),campaign=id(campaignId,'Campagna'),player=id(playerId,'Giocatore');
+   if(player===owner)throw new CampaignRejected('Giocatore non valido',400);
+   const owned=await run('SELECT 1 FROM hollowgate_vtt.campaigns WHERE id=$1 AND owner_id=$2',[campaign,owner]);
+   if(owned.rowCount!==1)throw new CampaignRejected('Campagna non autorizzata',403);
+   // Reuse the member-leave routine to detach personal sheets, revoke
+   // assignments/claims and revoke the player's campaign membership atomically.
+   const {rows}=await run('SELECT hollowgate_vtt.leave_joined_campaign($1,$2) AS changed',[player,campaign]);
+   if(!rows[0]?.changed)throw new CampaignRejected('Giocatore non disponibile',404);
+   return {removedPlayerId:player,campaignId:campaign};
+  },
  };
 }

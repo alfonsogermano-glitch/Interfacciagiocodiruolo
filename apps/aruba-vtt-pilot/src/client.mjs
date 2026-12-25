@@ -555,6 +555,37 @@ export async function archiveOwnedCharacter(fetchImpl,campaignId,characterId,own
  if(data.archivedId!==characterId)throw Error('Archiviazione non confermata');
  return data.archivedId;
 }
+export async function detachCharacterFromCampaign(fetchImpl,campaignId,characterId){
+ if(!/^[0-9a-f-]{36}$/i.test(campaignId)||!/^[0-9a-f-]{36}$/i.test(characterId))
+  throw Error('ID di campagna o personaggio non valido');
+ const response=await fetchImpl('/vtt/characters/'+characterId+'/campaign',{
+  method:'PATCH',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({campaignId:null}),
+ });
+ if(response.status===401)throw Error('Sessione scaduta');
+ if(response.status===403)throw Error('Operazione non autorizzata');
+ if(!response.ok)throw Error('Impossibile rimuovere il personaggio dalla campagna');
+ const data=await campaignApiJson(response);
+ if(data.characterId!==characterId||data.assignment?.outcome!=='detached')
+  throw Error('Rimozione personaggio non confermata');
+ return data;
+}
+export async function removePlayerFromCampaign(fetchImpl,campaignId,playerId){
+ if(!/^[0-9a-f-]{36}$/i.test(campaignId)||!/^[0-9a-f-]{36}$/i.test(playerId))
+  throw Error('Giocatore o campagna non validi');
+ const response=await fetchImpl('/vtt/campaigns/'+campaignId+'/remove-player',{
+  method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({playerId}),
+ });
+ if(response.status===401)throw Error('Sessione scaduta');
+ if(response.status===403)throw Error('Operazione non autorizzata');
+ if(response.status===404)throw Error('Giocatore non disponibile nella campagna');
+ if(!response.ok)throw Error('Impossibile rimuovere il giocatore dalla campagna');
+ const data=await campaignApiJson(response);
+ if(data.removedPlayerId!==playerId||data.campaignId!==campaignId)
+  throw Error('Rimozione giocatore non confermata');
+ return data;
+}
 export async function copyCharacterToCampaign(fetchImpl,characterId,targetCampaignId,ownerId){
  if(!/^[0-9a-f-]{36}$/i.test(characterId)||!/^[0-9a-f-]{36}$/i.test(targetCampaignId))
   throw new Error('ID di campagna, personaggio o destinazione non validi');

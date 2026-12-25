@@ -1030,6 +1030,15 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
          const campaignId=req.url.slice('/vtt/campaigns/'.length,-'/leave'.length);
          return response(res,200,await campaignInviteNotifications.leave(user.id,campaignId));
         }
+        if(req.method==='POST'&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/remove-player$/i.test(req.url??'')){
+         const user=await sessionUser(req);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+         sameOrigin(req);
+         const body=await readJson(req);
+         if(Object.keys(body).sort().join(',')!=='playerId'||typeof body.playerId!=='string')
+          throw new HttpProblem(400,'Giocatore non valido');
+         const campaignId=req.url.slice('/vtt/campaigns/'.length,-'/remove-player'.length);
+         return response(res,200,await campaignInviteNotifications.removePlayer(user.id,campaignId,body.playerId));
+        }
        }
       // Current player memberships are queried independently from GM-owned campaigns.
       if(playerCharacters&&req.method==='GET'&&req.url==='/vtt/player-campaigns'){
