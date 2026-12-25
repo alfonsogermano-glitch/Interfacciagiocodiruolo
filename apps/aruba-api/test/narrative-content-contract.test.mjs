@@ -15,7 +15,7 @@ test('preserves bounded original models and normalizes their labels',()=>{
 test('rejects forged placement, legacy assets and unsafe or unbounded JSON',()=>{
  const invalid=[
   ['npcs',{id,name:'Mara',sceneId:id,chapterId:null}],
-  ['npcs',{id,name:'Mara',environmentId:chapter}],
+  ['npcs',{id,name:'Mara',mapLocationId:chapter}],
   ['clues',{id,title:'Sigillo',imageUrl:'https://legacy.supabase.co/a.png'}],
   ['events',{id,title:'Evento',deep:{a:{b:{c:{d:{e:{f:{g:{h:{i:{j:{k:{l:{m:true}}}}}}}}}}}}}}],
  ];

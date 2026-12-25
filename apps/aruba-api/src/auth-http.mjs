@@ -115,7 +115,7 @@ class HttpProblem extends Error {
   }
 }
 
-export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, origin, login, getSessionUser, revokeSession, oauth = null, passwordReset = null, signupService = null, campaigns = null,campaignInvites = null,campaignInviteNotifications = null,chapters = null,chapterMaps = null,scenes = null,narrativeContent = null,unassignedCatalog = null,unassignedCatalogNotes = null,equipmentCatalog = null,campaignDocuments = null,campaignChat = null,diceFormulas = null,visualAssets = null,characters = null,entityNotes = null,narrativeEntityNotes = null,campaignNotes = null,campaignFolders = null,noteImages = null,noteImageMapEnabled = false,notesPanelEnabled = false,campaignRoster = null,characterAvailability = null,characterAssignments = null,playerCharacters = null,characterClaims = null,characterPortraits = null,userAvatars = null,news = null,bugReports = null,accountAdmin = null,accountProfile = null, logicalCharacters = null, turnCredentials = null, gameSessionBootstrap = null,nativeCatalog = null,nativeCatalogNotes = null,nativeCampaignCatalog = null,storidoPngMostri = null,nativeGlobalEditor = null }) {
+export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, origin, login, getSessionUser, revokeSession, oauth = null, passwordReset = null, signupService = null, campaigns = null,campaignInvites = null,campaignInviteNotifications = null,chapters = null,chapterMaps = null,scenes = null,narrativeContent = null,narrativeLocations = null,unassignedCatalog = null,unassignedCatalogNotes = null,equipmentCatalog = null,campaignDocuments = null,campaignChat = null,diceFormulas = null,diceStandardStyles = null,visualAssets = null,characters = null,entityNotes = null,narrativeEntityNotes = null,campaignNotes = null,campaignFolders = null,campaignEntityFolders = null,noteImages = null,noteImageMapEnabled = false,notesPanelEnabled = false,campaignRoster = null,characterAvailability = null,characterAssignments = null,playerCharacters = null,characterClaims = null,characterPortraits = null,userAvatars = null,news = null,bugReports = null,accountAdmin = null,accountProfile = null, logicalCharacters = null, turnCredentials = null, gameSessionBootstrap = null,nativeCatalog = null,nativeCatalogNotes = null,nativeCampaignCatalog = null,storidoPngMostri = null,nativeGlobalEditor = null }) {
   if(diceFaceImages!==null&&(!diceCore||
    typeof diceFaceImages.images?.upload!=='function'||
    typeof diceFaceImages.images?.read!=='function'||
@@ -160,6 +160,8 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
     throw new TypeError('Scene endpoints require chapters and a valid scene service');
   if(narrativeContent!==null&&(!scenes||['list','save','remove'].some(k=>typeof narrativeContent[k]!=='function')))
     throw new TypeError('Narrative content endpoints require scenes and a valid service');
+  if(narrativeLocations!==null&&(!narrativeContent||typeof narrativeLocations.list!=='function'))
+    throw new TypeError('Narrative locations require narrative content and a valid service');
   if(unassignedCatalog!==null&&['list','read','create','save','saveMedia','readMedia'].some(k=>typeof unassignedCatalog[k]!=='function'))
     throw new TypeError('Invalid unassigned catalog service');
   if(nativeCatalog!==null&&['list','read','create','save','saveMedia','readMedia','duplicate','copyToCampaign','assign','archive'].some(k=>typeof nativeCatalog[k]!=='function'))
@@ -174,6 +176,8 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
     throw new TypeError('Campaign chat endpoints require campaigns and a valid service');
   if(diceFormulas!==null&&(!campaigns||['list','create','update','remove','reorder'].some(k=>typeof diceFormulas[k]!=='function')))
     throw new TypeError('Dice formula endpoints require campaigns and a valid service');
+  if(diceStandardStyles!==null&&(!campaigns||['list','save'].some(k=>typeof diceStandardStyles[k]!=='function')))
+    throw new TypeError('Dice standard style endpoints require campaigns and a valid service');
   if(characterPortraits!==null&&(!characters||typeof characterPortraits.save!=='function'||typeof characterPortraits.read!=='function'||typeof characterPortraits.readSource!=='function'||typeof characterPortraits.saveSource!=='function'))
     throw new TypeError('Portrait service requires characters');
   if(characterAvailability!==null&&(!characters||
@@ -205,6 +209,9 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
   if(campaignFolders!==null && (!campaignNotes ||
    ['list','create','update','presentation','archive'].some(key=>typeof campaignFolders[key]!=='function')))
     throw new TypeError('Invalid campaign folders service');
+  if(campaignEntityFolders!==null && (!narrativeContent ||
+   ['list','create','update','presentation','remove'].some(key=>typeof campaignEntityFolders[key]!=='function')))
+    throw new TypeError('Invalid campaign entity folders service');
   return async (req, res) => {
     try {
       if(req.url==='/auth/oauth/complete'&&req.method==='GET'){
@@ -561,7 +568,8 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
          if(notes&&!catalogNotes||duplicate&&typeof catalog.duplicate!=='function'||copyToCampaign&&typeof catalog.copyToCampaign!=='function')
            return response(res,404,{error:'Not found'});
         const role=media?.[1];
-         const methods=assign?['PATCH']:archive?['DELETE']:duplicate||copyToCampaign?['POST']:notes?(notes[2]?['PUT']:notes[1]?['PUT','DELETE']:['GET','POST']):['GET',id?'PUT':'POST'];
+         const mediaDelete=media&&isNative&&typeof catalog.removeMedia==='function'&&req.method==='DELETE';
+         const methods=assign?['PATCH']:archive?['DELETE']:duplicate||copyToCampaign?['POST']:notes?(notes[2]?['PUT']:notes[1]?['PUT','DELETE']:['GET','POST']):media?(isNative&&typeof catalog.removeMedia==='function'?['GET','PUT','DELETE']:['GET','PUT']):['GET',id?'PUT':'POST'];
         if(!methods.includes(req.method))throw new HttpProblem(405,'Metodo non consentito');
         const keys=[...url.searchParams.keys()];
         const allowedQuery=notes&&!notes[1]?'parentId':!id?'after':null;
@@ -589,6 +597,11 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
            if(req.method==='DELETE')return response(res,200,await catalogNotes.archive(user.id,kind,id,notes[1],body));
            return response(res,200,await catalogNotes.save(user.id,kind,id,notes[1],body));
         }
+         if(mediaDelete){
+          if(!body||Object.keys(body).join(',')!=='revision')
+           throw new HttpProblem(400,'Rimozione immagine catalogo non valida');
+          return response(res,200,await catalog.removeMedia(user.id,kind,id,role,body));
+         }
          if(role)return response(res,200,await catalog.saveMedia(user.id,kind,id,role,body));
          if(id)return response(res,200,await catalog.save(user.id,kind,id,body));
          return response(res,201,await catalog.create(user.id,kind,body));
@@ -619,6 +632,61 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
         if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
         return response(res,200,await narrativeContent.setVisibility(user.id,match[1],match[2],match[3],await readJson(req,1024)));
+      }
+      // Owner-scoped locations for narrative environment placement.
+      const narrativeLocationsMatch=narrativeLocations?
+       /^\/vtt\/campaigns\/([0-9a-f-]{36})\/locations$/i.exec(req.url??''):null;
+      if(narrativeLocationsMatch){
+        if(req.method!=='GET')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        return response(res,200,await narrativeLocations.list(user.id,narrativeLocationsMatch[1]));
+      }
+      // PNG/Monster folder assignment and cross-campaign actions. Exact body
+      // and same-origin validation; discovery/authorization stays in SQL.
+      const narrativeFolderMatch=narrativeContent?.setFolder?
+       /^\/vtt\/campaigns\/([0-9a-f-]{36})\/narrative\/(npcs|monsters)\/([0-9a-f-]{36})\/folder$/i.exec(req.url??''):null;
+      if(narrativeFolderMatch){
+        if(req.method!=='PATCH')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const body=await readJson(req,1024);
+        if(Object.keys(body).join(',')!=='folderId')
+          throw new HttpProblem(400,'Assegnazione cartella non valida');
+        return response(res,200,await narrativeContent.setFolder(user.id,
+         narrativeFolderMatch[1],narrativeFolderMatch[2],narrativeFolderMatch[3],body.folderId));
+      }
+      const narrativeCopyMatch=narrativeContent?.copy?
+       /^\/vtt\/campaigns\/([0-9a-f-]{36})\/narrative\/(npcs|monsters)\/([0-9a-f-]{36})\/copy$/i.exec(req.url??''):null;
+      if(narrativeCopyMatch){
+        if(req.method!=='POST')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const body=await readJson(req,1024);
+        if(Object.keys(body).join(',')!=='targetCampaignId')
+          throw new HttpProblem(400,'Copia contenuto non valida');
+        return response(res,200,await narrativeContent.copy(user.id,narrativeCopyMatch[1],
+         narrativeCopyMatch[2],narrativeCopyMatch[3],body.targetCampaignId));
+      }
+      const narrativeUnassignMatch=narrativeContent?.unassign?
+       /^\/vtt\/campaigns\/([0-9a-f-]{36})\/narrative\/(npcs|monsters)\/([0-9a-f-]{36})\/unassign$/i.exec(req.url??''):null;
+      if(narrativeUnassignMatch){
+        if(req.method!=='POST')throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        return response(res,200,await narrativeContent.unassign(user.id,narrativeUnassignMatch[1],
+         narrativeUnassignMatch[2],narrativeUnassignMatch[3]));
       }
       // Original NPC, Monster, Clue and Situation documents. Explicit staging opt-in only.
       if(narrativeContent&&/^\/vtt\/campaigns\/[^/]+\/narrative\/(?:npcs|monsters|clues|events)(?:\/[^/]+)?$/.test(req.url??'')){
@@ -763,6 +831,19 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
         if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
         const body=await readJson(req);if(!Array.isArray(body.ids))throw new HttpProblem(400,'Lista ordinamento non valida');
         return response(res,200,await diceFormulas.reorder(user.id,match[1],body.ids));
+      }
+      if(diceStandardStyles&&/^\/vtt\/campaigns\/[0-9a-f-]{36}\/dice-standard-styles$/i.test(req.url??'')){
+        const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/dice-standard-styles$/i.exec(req.url);
+        if(!['GET','PUT'].includes(req.method))throw new HttpProblem(405,'Metodo non consentito');
+        const token=extractSession(req);if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.method==='GET')return response(res,200,await diceStandardStyles.list(user.id,match[1]));
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const body=await readJson(req,20000);
+        if(!body||typeof body!=='object'||Array.isArray(body)||
+           Object.keys(body).sort().join(',')!=='styles'||!Array.isArray(body.styles))
+          throw new HttpProblem(400,'Stili dadi non validi');
+        return response(res,200,await diceStandardStyles.save(user.id,match[1],body.styles));
       }
       if(equipmentCatalog&&/^\/vtt\/campaigns\/[^/]+\/equipment(?:\/[^/]+)?$/.test(req.url??'')){
         const match=/^\/vtt\/campaigns\/([0-9a-f-]{36})\/equipment(?:\/([0-9a-f-]{36}))?$/i.exec(req.url);
@@ -1440,6 +1521,14 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
             return response(res,200,await campaignNotes.restoreTrash(
               user.id,body.campaignId,body.kind,body.itemId));
           }
+          if(req.url==='/vtt/campaign-notes/trash/purge'){
+            if(Object.keys(body).sort().join(',')!=='campaignId,itemId,kind'||
+               !['note','folder'].includes(body.kind)||
+               typeof campaignNotes.purgeTrash!=='function')
+              throw new HttpProblem(400,'Eliminazione definitiva Cestino non valida');
+            return response(res,200,await campaignNotes.purgeTrash(
+              user.id,body.campaignId,body.kind,body.itemId));
+          }
           if(req.url!=='/vtt/campaign-notes'||
              !['campaignId,parentId,title','campaignId,parentId,scope,title']
              .includes(Object.keys(body).sort().join(',')))
@@ -1559,6 +1648,56 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
           throw new HttpProblem(400,'Aggiornamento cartella non valido');
         return response(res,200,await campaignFolders.update(user.id,folderId,body));
       }
+      // PNG/Monster campaign folders (GM-owned). Exact origin/body checks,
+      // cookie-only identity, isolated from Note folders and legacy folders.
+      if(campaignEntityFolders && ['GET','POST','PATCH','DELETE'].includes(req.method) &&
+       (req.url==='/vtt/campaign-entity-folders'||
+        req.url?.startsWith('/vtt/campaign-entity-folders?')||
+        req.url?.startsWith('/vtt/campaign-entity-folders/'))){
+        const token=extractSession(req);
+        if(!token)return response(res,401,{error:'Non autenticato'});
+        const user=await getSessionUser(token);
+        if(!user)return response(res,401,{error:'Non autenticato'},LOGOUT_COOKIE);
+        if(req.method==='GET'){
+          const url=new URL(req.url,origin);
+          if(url.pathname!=='/vtt/campaign-entity-folders'||
+           [...url.searchParams.keys()].sort().join(',')!=='campaignId,entityType'||
+           url.searchParams.getAll('campaignId').length!==1||
+           url.searchParams.getAll('entityType').length!==1)
+            throw new HttpProblem(400,'Query cartelle non valida');
+          return response(res,200,await campaignEntityFolders.list(user.id,
+           url.searchParams.get('campaignId'),url.searchParams.get('entityType')));
+        }
+        if(req.headers.origin!==origin)throw new HttpProblem(403,'Origine non consentita');
+        const body=await readJson(req);
+        if(req.method==='POST'){
+          if(req.url!=='/vtt/campaign-entity-folders'||
+           Object.keys(body).sort().join(',')!=='campaignId,entityType,name,parentId')
+            throw new HttpProblem(400,'Creazione cartella non valida');
+          return response(res,201,await campaignEntityFolders.create(user.id,body));
+        }
+        if(req.method==='PATCH'&&
+          req.url?.startsWith('/vtt/campaign-entity-folders/presentation/')){
+          const presentationId=req.url.slice('/vtt/campaign-entity-folders/presentation/'.length);
+          if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(presentationId))
+            throw new HttpProblem(400,'Cartella non valida');
+          if(Object.keys(body).sort().join(',')!=='campaignId,icon,position')
+            throw new HttpProblem(400,'Presentazione cartella non valida');
+          return response(res,200,await campaignEntityFolders.presentation(user.id,presentationId,body));
+        }
+        const folderId=req.url?.startsWith('/vtt/campaign-entity-folders/')?
+          req.url.slice('/vtt/campaign-entity-folders/'.length):'';
+        if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(folderId))
+          throw new HttpProblem(400,'Cartella non valida');
+        if(req.method==='DELETE'){
+          if(Object.keys(body).sort().join(',')!=='campaignId,cascade'||typeof body.cascade!=='boolean')
+            throw new HttpProblem(400,'Eliminazione cartella non valida');
+          return response(res,200,await campaignEntityFolders.remove(user.id,folderId,body));
+        }
+        if(Object.keys(body).sort().join(',')!=='campaignId,name,parentId')
+          throw new HttpProblem(400,'Aggiornamento cartella non valido');
+        return response(res,200,await campaignEntityFolders.update(user.id,folderId,body));
+      }
       // Isolated read-only React pilot. A session is NEVER interpreted as
       // a Supabase token. Campaign data remains unavailable by design.
       if (req.url === '/vtt/bootstrap' && req.method === 'GET') {
@@ -1591,6 +1730,7 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
             campaignDocuments:{read:!!campaignDocuments,write:!!campaignDocuments},
             campaignChat:{read:!!campaignChat,write:!!campaignChat},
             diceFormulas:{read:!!diceFormulas,write:!!diceFormulas},
+            diceStandardStyles:{read:!!diceStandardStyles,write:!!diceStandardStyles},
             diceLibraryCore:{read:!!diceCore,write:!!diceCore},
             diceFaceImages:{read:!!diceFaceImages,write:!!diceFaceImages},
             visualAssets:{read:!!visualAssets,write:!!visualAssets},
@@ -1612,9 +1752,11 @@ export function createAuthHttpHandler({ diceCore = null, diceFaceImages = null, 
             narrativeEntityNotes:{read:!!narrativeEntityNotes,write:!!narrativeEntityNotes},
             campaignNotes:{read:!!campaignNotes,write:!!campaignNotes},
             campaignNoteFolders:{read:!!campaignFolders,write:!!campaignFolders},
+            campaignEntityFolders:{read:!!campaignEntityFolders,write:!!campaignEntityFolders},
              originalNotesPanel:{read:notesPanelEnabled,write:notesPanelEnabled},
              campaignTrashEmpty:{read:notesPanelEnabled&&typeof campaignNotes?.emptyTrash==='function',write:notesPanelEnabled&&typeof campaignNotes?.emptyTrash==='function'},
              campaignTrashRestoreAll:{read:notesPanelEnabled&&typeof campaignNotes?.restoreAllTrash==='function',write:notesPanelEnabled&&typeof campaignNotes?.restoreAllTrash==='function'},
+             campaignTrashPurge:{read:notesPanelEnabled&&typeof campaignNotes?.purgeTrash==='function',write:notesPanelEnabled&&typeof campaignNotes?.purgeTrash==='function'},
              noteImages:{read:notesPanelEnabled&&!!noteImages,write:notesPanelEnabled&&!!noteImages},
              noteImageMap:{read:noteImageMapEnabled,write:noteImageMapEnabled},
             gameSession:memberships!==null,

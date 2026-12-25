@@ -16,12 +16,14 @@ import {createChapterService} from './chapter-service.mjs';
 import {createChapterMapService} from './chapter-map-service.mjs';
 import {createSceneService} from './scene-service.mjs';
 import {createNarrativeContentService} from './narrative-content-service.mjs';
+import {createNarrativeLocationService} from './narrative-location-service.mjs';
 import {createEquipmentCatalogService} from './equipment-catalog-service.mjs';
 import {createCampaignDocumentService} from './campaign-document-service.mjs';
 import {createCampaignChatService} from './campaign-chat-service.mjs';
 import {createCampaignChangeBus} from './campaign-change-bus.mjs';
 import {withCatalogEvents} from './catalog-event-http.mjs';
 import {createDiceFormulaService} from './dice-formula-service.mjs';
+import {createDiceStandardStyleService} from './dice-standard-style-service.mjs';
 import {createDiceLibraryCore,createDiceFaceImageGate} from './dice-library-core-gate.mjs';
 import {createVisualAssetService} from './visual-asset-service.mjs';
 import {createCampaignRosterService} from './campaign-roster-service.mjs';
@@ -47,6 +49,7 @@ import {createNarrativeEntityNotesService} from './narrative-entity-notes-servic
 import {createCampaignNotesService} from './campaign-notes-service.mjs';
 import {createNoteImageService} from './note-image-service.mjs';
 import {createCampaignFoldersService} from './campaign-folders-service.mjs';
+import {createCampaignEntityFoldersService} from './campaign-entity-folders-service.mjs';
 import {createSignalingIdentityService} from './signaling-identity-service.mjs';
 import {createSignalingWebSocketGateway} from './signaling-websocket-gateway.mjs';
 import {createTurnCredentialService,parseTurnSharedSecret} from './turn-credential-service.mjs';
@@ -187,6 +190,8 @@ async function main() {
     if(narrativeFlag==='true'&&!scenes)
       throw new Error('Narrative content requires staging chapters and scenes');
     const narrativeContent=narrativeFlag==='true'?createNarrativeContentService({pool}):null;
+    const narrativeLocations=narrativeContent?createNarrativeLocationService({pool}):null;
+    const campaignEntityFolders=narrativeContent?createCampaignEntityFoldersService({pool}):null;
     const equipmentFlag=process.env.AUTH_VTT_EQUIPMENT_CATALOG_ENABLED;
     if(equipmentFlag&&!['true','false'].includes(equipmentFlag))throw new Error('Unsupported AUTH_VTT_EQUIPMENT_CATALOG_ENABLED value');
     if(equipmentFlag==='true'&&!campaigns)throw new Error('Equipment catalog requires staging campaigns');
@@ -215,6 +220,7 @@ async function main() {
     if(diceFormulaFlag==='true'&&!campaigns)throw new Error('Dice formulas require staging campaigns');
     const diceFormulas=diceFormulaFlag==='true'?createDiceFormulaService({pool,
       libraryEnabled:process.env.AUTH_VTT_DICE_LIBRARY_CORE_ENABLED==='true'}):null;
+    const diceStandardStyles=campaigns?createDiceStandardStyleService({pool}):null;
     const diceCore=await createDiceLibraryCore({flag:process.env.AUTH_VTT_DICE_LIBRARY_CORE_ENABLED,
       pool,campaigns,diceFormulas});
     const diceFaceImages=await createDiceFaceImageGate({flag:process.env.AUTH_VTT_DICE_FACE_IMAGES_ENABLED,
@@ -420,7 +426,7 @@ async function main() {
         identity:signalingIdentity,sharedSecret:secret,urls,
       });
     }
-       authHandler = createAuthHttpHandler({diceCore,diceFaceImages,origin, login, getSessionUser, revokeSession, oauth,passwordReset,signupService,campaigns,campaignInvites,campaignInviteNotifications,chapters,chapterMaps,scenes,narrativeContent,equipmentCatalog,campaignDocuments,campaignChat,diceFormulas,visualAssets,characters,entityNotes,narrativeEntityNotes,campaignNotes,campaignFolders,noteImages,noteImageMapEnabled,notesPanelEnabled,campaignRoster,characterAvailability,characterAssignments,playerCharacters,characterClaims,characterPortraits,userAvatars,news,bugReports,accountAdmin,accountProfile,logicalCharacters,unassignedCatalog,unassignedCatalogNotes,nativeCatalog,nativeCatalogNotes,storicoPngMostri,nativeCampaignCatalog,turnCredentials,gameSessionBootstrap});
+       authHandler = createAuthHttpHandler({diceCore,diceFaceImages,origin, login, getSessionUser, revokeSession, oauth,passwordReset,signupService,campaigns,campaignInvites,campaignInviteNotifications,chapters,chapterMaps,scenes,narrativeContent,equipmentCatalog,campaignDocuments,campaignChat,diceFormulas,visualAssets,characters,entityNotes,narrativeEntityNotes,campaignNotes,campaignFolders,campaignEntityFolders,noteImages,noteImageMapEnabled,notesPanelEnabled,campaignRoster,characterAvailability,characterAssignments,playerCharacters,characterClaims,characterPortraits,userAvatars,news,bugReports,accountAdmin,accountProfile,logicalCharacters,unassignedCatalog,unassignedCatalogNotes,nativeCatalog,nativeCatalogNotes,storicoPngMostri,nativeCampaignCatalog,turnCredentials,gameSessionBootstrap,diceStandardStyles,narrativeLocations});
       if(campaignInviteNotifications){
        notificationEventPool=new Pool({...pool.options,password,max:1});
        notificationEventPool.on('error',()=>{});

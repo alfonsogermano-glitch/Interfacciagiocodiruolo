@@ -18,6 +18,7 @@ const requiredFunctions=[
 ].flatMap(name=>['hollowgate_vtt.'+name,'hollowgate_vtt.'+name.replace('_unassigned_catalog_','_native_catalog_')]).concat([
  'hollowgate_vtt.assign_native_catalog_entry(uuid,text,uuid,integer,uuid)',
  'hollowgate_vtt.archive_native_catalog_entry(uuid,text,uuid,integer)',
+ 'hollowgate_vtt.delete_native_catalog_media(uuid,text,uuid,integer,text)',
   'hollowgate_vtt.list_native_catalog_entries_by_campaign(uuid,text,uuid)',
 ]);
 

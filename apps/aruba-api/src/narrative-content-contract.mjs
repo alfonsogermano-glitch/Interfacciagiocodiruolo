@@ -92,7 +92,9 @@ export function validateNarrativeContentDraft(campaignId,kind,draft){
   if(draft[key]!==undefined&&draft[key]!==null&&!UUID.test(draft[key]))
    throw new NarrativeContentRejected('Collocazione contenuto non valida');
  if(draft.sceneId&&!draft.chapterId)throw new NarrativeContentRejected('Una Scena richiede il Capitolo');
- if(draft.environmentId!=null||draft.mapLocationId!=null||draft.folderId!=null)
+ if(draft.mapLocationId!=null)
+  throw new NarrativeContentRejected('Collocazione non ancora supportata su Aruba');
+ if(draft.folderId!=null&&kind!=='npcs'&&kind!=='monsters')
   throw new NarrativeContentRejected('Collocazione non ancora supportata su Aruba');
  const label=kind==='clues'||kind==='events'?draft.title:draft.name;
   if(typeof label!=='string'||!label.trim()||label.trim().length>200)

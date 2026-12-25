@@ -223,6 +223,17 @@ export function createCampaignNotesService({pool,trashEmptyEnabled=false,trashRe
     throw Error('Ripristino completo non confermato');
    return {restored:true,campaignId,notesRestored:row.notes_restored,foldersRestored:row.folders_restored};
   }
-   return {revisionGuardEnabled,list,listForMember,create,save,archive,moveToFolder,setTitleIcon,setSubtabOrder,changeScope,listTrash,restoreTrash,
+  async function purgeTrash(actorId,campaignId,kind,itemId){
+   id(actorId,'Utente');id(campaignId,'Campagna');id(itemId,'Cestino');
+   if(!['note','folder'].includes(kind))
+    throw new CampaignRejected('Tipo elemento Cestino non valido',400);
+   const proc=kind==='note'?'purge_owned_campaign_trash_note':'purge_owned_campaign_trash_folder';
+   const {rows}=await pool.query(
+    'SELECT hollowgate_vtt.'+proc+'($1,$2,$3) AS id',[actorId,campaignId,itemId]);
+   if(rows[0]?.id!==itemId)
+    throw new CampaignRejected('Elemento Cestino non eliminabile o con riferimenti attivi',409);
+   return {purgedId:itemId,kind};
+  }
+   return {revisionGuardEnabled,list,listForMember,create,save,archive,moveToFolder,setTitleIcon,setSubtabOrder,changeScope,listTrash,restoreTrash,purgeTrash,
    ...(trashEmptyEnabled?{emptyTrash}:{}),...(trashRestoreAllEnabled?{restoreAllTrash}:{})};
 }

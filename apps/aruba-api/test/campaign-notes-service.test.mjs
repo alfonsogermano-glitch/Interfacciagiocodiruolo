@@ -176,7 +176,7 @@ test('GM scope transitions use DB permission checks and exact acknowledgements',
  await assert.rejects(()=>denied.changeScope(owner,campaign,parent,'shared'),e=>e.status===404);
 });
 
-test('trash reads and restores use owner-only SQL and do not expose purge',async()=>{
+test('trash reads, restores and per-item purge use owner-only SQL',async()=>{
  const calls=[];
  const archived='2026-11-12T18:00:00.000Z';
  const svc=createCampaignNotesService({pool:{query:async(sql,args)=>{
@@ -211,5 +211,11 @@ test('trash reads and restores use owner-only SQL and do not expose purge',async
  assert.equal(calls.length,3);
  const denied=createCampaignNotesService({pool:{query:async()=>({rows:[{id:null}]})}});
  await assert.rejects(()=>denied.restoreTrash(owner,campaign,'note',parent),e=>e.status===404);
- assert.equal('purgeTrash' in svc,false);
+ assert.deepEqual(await svc.purgeTrash(owner,campaign,'note',parent),{purgedId:parent,kind:'note'});
+ assert.match(calls[3][0],/purge_owned_campaign_trash_note/);
+ assert.deepEqual(calls[3][1],[owner,campaign,parent]);
+ assert.deepEqual(await svc.purgeTrash(owner,campaign,'folder',parent),{purgedId:parent,kind:'folder'});
+ assert.match(calls[4][0],/purge_owned_campaign_trash_folder/);
+ await assert.rejects(()=>svc.purgeTrash(owner,campaign,'other',parent),e=>e.status===400);
+ await assert.rejects(()=>denied.purgeTrash(owner,campaign,'note',parent),e=>e.status===409);
 });

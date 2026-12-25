@@ -51,6 +51,16 @@ export function createUnassignedCatalogService({pool,native=false}){
      if(row.revision!==revision+1)throw new Error('Invalid native archive acknowledgement');
      return {item:row,archivedId:args[2]};
     },
+    async removeMedia(actor,kind,id,role,body){
+     const args=scope(actor,kind,id);catalogMediaRole(role);
+     const revision=catalogRevisionBody(body);
+     const {item:row}=item(await query(
+      'SELECT hollowgate_vtt.delete_unassigned_catalog_media($1,$2,$3,$4,$5) AS item',
+      [...args,revision,role]),args);
+     if(row.revision!==revision+1)
+      throw new Error('Invalid native media delete acknowledgement');
+     return {item:row};
+    },
    }:{}),
   async list(actor,kind,after=null){
    const args=scope(actor,kind);args.push(after===null?null:catalogId(after));

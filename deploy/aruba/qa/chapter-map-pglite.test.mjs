@@ -20,6 +20,8 @@ test('chapter map stays private, owner-written and scoped to the referenced docu
   await db.query('INSERT INTO hollowgate_vtt.campaigns VALUES($1,$2)',[campaign,gm]);
   await db.exec(readFileSync(new URL('../sql/chapters/001_chapter_documents.sql',import.meta.url),'utf8'));
   await db.exec(readFileSync(new URL('../sql/chapters/002_chapter_map_images.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../sql/chapters/003_chapter_map_draft.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../sql/chapters/004_chapter_map_cleanup.sql',import.meta.url),'utf8'));
   const doc={id:chapter,campaignId:campaign,title:'Synthetic',mapUrl:null,mapMetadata:{}};
   await db.query('SELECT hollowgate_vtt.save_owned_chapter_document($1,$2,$3,$4::jsonb)',
    [gm,campaign,chapter,JSON.stringify(doc)]);
@@ -29,14 +31,24 @@ test('chapter map stays private, owner-written and scoped to the referenced docu
    [actor,c,ch,'synthetic.webp',1,1,bytes,digest]);
   assert.equal((await save(player)).rows[0].doc,null);
   assert.equal((await save(gm,campaign,foreign)).rows[0].doc,null);
-  assert.equal((await save(gm)).rows[0].doc.mapUrl,
+  const uploaded=(await save(gm)).rows[0].doc;
+  assert.equal(uploaded.mapUrl,
    `/vtt/campaigns/${campaign}/chapter-maps/${chapter}/content`);
   const read=actor=>db.query('SELECT * FROM hollowgate_vtt.read_member_chapter_map($1,$2,$3)',
    [actor,campaign,chapter]);
+  // Upload is a draft: the stored Chapter document must remain unchanged.
+  assert.equal((await read(gm)).rows.length,0);
+  assert.equal((await read(player)).rows.length,0);
+  // Save persists the Chapter document with the selected map URL.
+  await db.query('SELECT hollowgate_vtt.save_owned_chapter_document($1,$2,$3,$4::jsonb)',
+   [gm,campaign,chapter,JSON.stringify(uploaded)]);
   assert.equal((await read(player)).rows.length,1);
   assert.equal((await read(other)).rows.length,0);
-  await db.query("UPDATE hollowgate_vtt.chapter_documents SET payload=jsonb_set(payload,'{mapUrl}','null'::jsonb) WHERE id=$1",[chapter]);
+  // Saving the Chapter without its private map URL deletes the stored bytes.
+  await db.query('SELECT hollowgate_vtt.save_owned_chapter_document($1,$2,$3,$4::jsonb)',
+   [gm,campaign,chapter,JSON.stringify({...uploaded,mapUrl:null,mapMetadata:{}})]);
   assert.equal((await read(player)).rows.length,0);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM hollowgate_vtt.chapter_map_images')).rows[0].n,0);
   assert.equal((await db.query("SELECT has_table_privilege('hollowgate_api_runtime','hollowgate_vtt.chapter_map_images','SELECT') AS allowed")).rows[0].allowed,false);
  }finally{await db.close();}
 });
