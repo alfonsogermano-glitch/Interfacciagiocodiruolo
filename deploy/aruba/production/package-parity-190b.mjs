@@ -1,10 +1,10 @@
-// Immutable frontend/auth/edge release bundle for parity 190:
+// Immutable frontend/auth/edge release bundle for parity 190b:
 // campaign blank-screen fix and bare-domain routing.
 import {readFileSync,writeFileSync,mkdirSync,existsSync,statSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 
-const out=resolve('.local/hg-parity-190');
+const out=resolve('.local/hg-parity-190b');
 if(existsSync(out))throw Error('Immutable release directory already exists');
 mkdirSync(out,{recursive:true});
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -40,10 +40,10 @@ if(sha(auth)!=='be5778596b888735e77e9216efec9eff698885c3b3950bc68ebcc64aea9dad1d
  throw Error('Unexpected auth app hash '+sha(auth));
 write('auth/app.mjs',auth);
 const caddy=readFileSync(resolve('deploy/aruba/production/Caddyfile-parity-190.candidate'));
-if(sha(caddy)!=='79c98084c21ef4b30e93b9e36f3628adaabe6748968d691cbc1f54d3017b38ee')
+if(sha(caddy)!=='9f420054c25d22f4eadcc8d59888b56360a97386d7f4f69c4ac4d860e78159d4')
  throw Error('Unexpected Caddyfile candidate hash '+sha(caddy));
 write('Caddyfile.candidate',caddy);
-write('release.sh',readFileSync('deploy/aruba/production/release-parity-190.sh'));
+write('release.sh',readFileSync('deploy/aruba/production/release-parity-190b.sh'));
 writeFileSync(resolve(out,'SHA256SUMS'),files.sort()
  .map(path=>`${sha(readFileSync(resolve(out,path)))}  ${path}\n`).join(''));
-console.log(`PARITY_190_READY files=${files.length} index=${sha(index)}`);
+console.log(`PARITY_190B_READY files=${files.length} index=${sha(index)}`);

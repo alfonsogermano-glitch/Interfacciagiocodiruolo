@@ -29,6 +29,6 @@ test('edge candidate serves the app at / only with a session cookie and redirect
  assert.match(caddy,/handle @authenticatedRoot \{[\s\S]*?root \* \/srv\/vtt-pilot[\s\S]*?rewrite \* \/index\.html/);
  assert.match(caddy,/@landingRoot \{[\s\S]*?path \/[\s\S]*?not header Cookie \*__Host-hg_session=\*[\s\S]*?\}/);
  assert.match(caddy,/@publicAuthPages path \/login \/forgot-password/);
- assert.match(caddy,/@legacyFrontendEntry path \/vtt \/vtt\/ \/vtt\/index\.html[\s\S]*?redir \/ 308/);
+ assert.match(caddy,/@legacyFrontendEntry path \/vtt \/vtt\/ \/vtt\/index\.html[\s\S]*?redir \* \/ 308/);
  assert.doesNotMatch(caddy,/@publicAuthPages path \/ \/login/);
 });

@@ -140,7 +140,7 @@ www.hollowgate.quest {
 
   @legacyFrontendEntry path /vtt /vtt/ /vtt/index.html
   handle @legacyFrontendEntry {
-    redir / 308
+    redir * / 308
   }
   @publicFiles path /favicon.ico /favicon-*.png /apple-touch-icon.png /android-chrome-*.png /site.webmanifest /hollowgate-logo.png /title-main.png /title-sub.png /header-pattern.png /eye_animation_final.gif /eye-anim/* /condition-* /death-skull.svg
   handle @publicFiles {

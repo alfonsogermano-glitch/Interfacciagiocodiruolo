@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Frontend/auth/edge release 190:
+# Frontend/auth/edge release 190b:
 # - fixed missing onOpenNotes prop that blanked the campaign screen;
 # - authenticated app served at the bare domain (no /vtt in browser path);
 # - legacy /vtt/* entry redirects to /;
@@ -9,9 +9,9 @@ set -Eeuo pipefail
 shopt -s nullglob
 umask 077
 export LC_ALL=C
-ID=20261225-parity-190
+ID=20261225-parity-190b
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-CANONICAL=/opt/hollowgate/releases/hg-parity-190
+CANONICAL=/opt/hollowgate/releases/hg-parity-190b
 WEB=/opt/hollowgate/aruba-source/deploy/aruba/dist/vtt-pilot
 AUTH_DIR=/opt/hollowgate/aruba-source/apps/aruba-auth-web
 AUTH=$AUTH_DIR/app.mjs
@@ -27,7 +27,7 @@ CSS_SHA=39537dd4f8c6e02706b480541b29c61f8df2bcb790862bd5ffef6dd587aa82f0
 OLD_AUTH=88d516de8163bfa523f09148b9d8ed3bde8f16ebedead44e036bf2a8c0fd7c63
 NEW_AUTH=be5778596b888735e77e9216efec9eff698885c3b3950bc68ebcc64aea9dad1d
 OLD_CADDY=7f62f7b3a94ca9c0cb23af5e47f6902c7165e927e39b0d8216cf5bc074787d3b
-NEW_CADDY=79c98084c21ef4b30e93b9e36f3628adaabe6748968d691cbc1f54d3017b38ee
+NEW_CADDY=9f420054c25d22f4eadcc8d59888b56360a97386d7f4f69c4ac4d860e78159d4
 BASELINE_API_TAG=hollowgate-api:parity-188b
 FAKE_COOKIE=$(printf 'A%.0s' {1..43})
 changed=0
@@ -47,7 +47,7 @@ app_hash(){
 }
 ready(){ curl -fsS --retry 8 --retry-delay 2 --retry-all-errors --max-time 10 \
  "$BASE/ready" | grep -q '"database":"ready"'; }
-die(){ printf 'PARITY_190_STOPPED: %s\n' "$*" >&2; exit 1; }
+die(){ printf 'PARITY_190B_STOPPED: %s\n' "$*" >&2; exit 1; }
 restore(){
  local ok=1 current
  [[ -f "$BACKUP/index.html" && $(hash "$BACKUP/index.html") == "$OLD_INDEX" ]] || return 1
@@ -68,15 +68,15 @@ restore(){
  docker exec "$CADDY" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || ok=0
  (( ok )) || return 1
  current=$(public_hash "$BASE/vtt/")
- [[ $current == "$OLD_INDEX" ]] || { echo 'PARITY_190_ROLLBACK_INCOMPLETE' >&2; return 1; }
- echo 'PARITY_190_ROLLBACK_OK'
+ [[ $current == "$OLD_INDEX" ]] || { echo 'PARITY_190B_ROLLBACK_INCOMPLETE' >&2; return 1; }
+ echo 'PARITY_190B_ROLLBACK_OK'
 }
 finish(){
  local code=$?
  trap - EXIT
  if (( code != 0 )); then
   if (( changed )); then restore || true; fi
-  echo "PARITY_190_FAILED: exit=$code; backup=$BACKUP; do not retry blindly" >&2
+  echo "PARITY_190B_FAILED: exit=$code; backup=$BACKUP; do not retry blindly" >&2
  fi
  exit "$code"
 }
@@ -89,7 +89,7 @@ main(){
   [[ ! -e "$CANONICAL" ]] || die 'immutable release already exists'
   (cd "$ROOT" && sha256sum --quiet --check SHA256SUMS) || die 'bundle checksum mismatch'
   local stage
-  stage=$(mktemp -d /opt/hollowgate/releases/.parity-190.XXXXXX)
+  stage=$(mktemp -d /opt/hollowgate/releases/.parity-190b.XXXXXX)
   cp -a "$ROOT/." "$stage/"
   chown -R root:root "$stage"
   find "$stage" -type d -exec chmod 700 {} +
@@ -137,7 +137,7 @@ main(){
  docker exec -i "$CADDY" caddy validate --config /dev/stdin --adapter caddyfile \
   < "$ROOT/Caddyfile.candidate" >/dev/null 2>&1 || die 'candidate Caddyfile invalid'
  ready || die 'production API not ready'
- echo 'PARITY_190_PREFLIGHT_OK'
+ echo 'PARITY_190B_PREFLIGHT_OK'
  [[ $mode == --apply ]] || { trap - EXIT; return 0; }
 
  install -d -m 0700 "$BACKUP"
@@ -211,6 +211,6 @@ main(){
  [[ $status == 401 ]] || die "ice status differs: $status"
  ready || die 'Public API not ready at end'
  changed=0
- echo "PARITY_190_RELEASE_OK: backup=$BACKUP"
+ echo "PARITY_190B_RELEASE_OK: backup=$BACKUP"
 }
 main "$@"
