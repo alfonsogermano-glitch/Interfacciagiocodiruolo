@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Boxes, Clapperboard, GitBranch, LayoutDashboard, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Edit2, Save, Star, Trash2, Upload, Waypoints, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { CAMPAIGN_STORAGE_KEYS } from '../../../src/services/campaign/campaignStorageKeys';
@@ -127,7 +127,13 @@ export function ChapterManager({
   const [isEditing, setIsEditing] = useState(false);
   const [chapterDraft, setChapterDraft] = useState<Chapter | null>(null);
   const [isUploadingMap, setIsUploadingMap] = useState(false);
+  const [pendingMapPreviewUrl, setPendingMapPreviewUrl] = useState<string | null>(null);
+  const [mapUploadDialogOpen, setMapUploadDialogOpen] = useState(false);
+  const [mapDragActive, setMapDragActive] = useState(false);
   const mapFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingMapUploadRef = useRef<{ chapterId: string; blob: Blob; fileName: string } | null>(null);
+  const pendingMapPreviewUrlRef = useRef<string | null>(null);
+  const mapUploadGenerationRef = useRef(0);
   const [activePanel, setActivePanel] = useState<'overview' | 'map' | 'content' | 'scenes' | 'flow'>('overview');
   const [chapterListCollapsed, setChapterListCollapsed] = useState(false);
 
@@ -251,7 +257,40 @@ export function ChapterManager({
     return () => window.removeEventListener('beforeunload', warnBeforeUnload);
   }, [isChapterDirty]);
 
+  const clearPendingMap = () => {
+    pendingMapUploadRef.current = null;
+    mapUploadGenerationRef.current += 1;
+    if (pendingMapPreviewUrlRef.current) {
+      URL.revokeObjectURL(pendingMapPreviewUrlRef.current);
+      pendingMapPreviewUrlRef.current = null;
+    }
+    setPendingMapPreviewUrl(null);
+    setIsUploadingMap(false);
+    setMapUploadDialogOpen(false);
+    setMapDragActive(false);
+  };
+
+  useEffect(() => {
+    if (!mapUploadDialogOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMapUploadDialogOpen(false);
+        setMapDragActive(false);
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mapUploadDialogOpen]);
+
+  useEffect(() => () => {
+    if (pendingMapPreviewUrlRef.current) {
+      URL.revokeObjectURL(pendingMapPreviewUrlRef.current);
+      pendingMapPreviewUrlRef.current = null;
+    }
+  }, []);
+
   const discardChapterDraft = () => {
+    clearPendingMap();
     setChapterDraft(null);
     setIsEditing(false);
   };
@@ -261,17 +300,39 @@ export function ChapterManager({
 
   const beginChapterEditing = () => {
     if (!selectedChapter) return;
+    clearPendingMap();
     setChapterDraft(structuredClone(selectedChapter));
     setIsEditing(true);
   };
 
   const saveChapterDraft = async () => {
     if (!chapterDraft) return;
-    if (chapterDraft.isActive && !selectedChapter?.isActive) await setActiveChapter(chapterDraft.id);
-    await updateChapter(chapterDraft);
-    setChapterDraft(null);
-    setIsEditing(false);
-    toast.success('Capitolo salvato.');
+    const pendingMap = pendingMapUploadRef.current;
+    setIsUploadingMap(Boolean(pendingMap && pendingMap.chapterId === chapterDraft.id));
+    try {
+      let nextChapter = chapterDraft;
+      if (pendingMap && pendingMap.chapterId === nextChapter.id) {
+        const updated = await uploadArubaChapterMap(
+          fetch.bind(window), campaignId, nextChapter.id, pendingMap.blob, pendingMap.fileName,
+        );
+        nextChapter = {
+          ...nextChapter,
+          mapUrl: updated.mapUrl,
+          mapMetadata: updated.mapMetadata,
+          updatedAt: nowIso(),
+        };
+      }
+      if (nextChapter.isActive && !selectedChapter?.isActive) await setActiveChapter(nextChapter.id);
+      await updateChapter(nextChapter);
+      clearPendingMap();
+      setChapterDraft(null);
+      setIsEditing(false);
+      toast.success('Capitolo salvato.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Salvataggio capitolo non riuscito.');
+    } finally {
+      setIsUploadingMap(false);
+    }
   };
 
   const cancelChapterEditing = () => {
@@ -299,31 +360,83 @@ export function ChapterManager({
       return;
     }
 
+    const targetChapterId = chapterDraft.id;
+    const generation = ++mapUploadGenerationRef.current;
     setIsUploadingMap(true);
     try {
       const blob = await createChapterMapWebp(file);
-      const updated = await uploadArubaChapterMap(fetch.bind(window), campaignId, chapterDraft.id, blob, file.name);
-      // Aruba persists the private map atomically on upload; keep any other
-      // unsaved draft fields the GM may have typed before choosing the file.
-      setChapters(prev => prev.map(chapter => chapter.id === updated.id ? {
-        ...chapter,
-        mapUrl: updated.mapUrl,
-        mapMetadata: updated.mapMetadata,
-        updatedAt: updated.updatedAt,
-      } : chapter));
-      setChapterDraft(current => current && current.id === updated.id ? {
+      if (generation !== mapUploadGenerationRef.current) return;
+      // Keep the WebP bytes in memory until the explicit Save action. The
+      // deterministic private URL updates only this draft, so cancelling never
+      // replaces an existing saved map on the server.
+      const mapUrl = `/vtt/campaigns/${campaignId}/chapter-maps/${targetChapterId}/content`;
+      if (pendingMapPreviewUrlRef.current) URL.revokeObjectURL(pendingMapPreviewUrlRef.current);
+      const previewUrl = URL.createObjectURL(blob);
+      pendingMapPreviewUrlRef.current = previewUrl;
+      setPendingMapPreviewUrl(previewUrl);
+      pendingMapUploadRef.current = { chapterId: targetChapterId, blob, fileName: file.name };
+      setChapterDraft(current => current && current.id === targetChapterId ? {
         ...current,
-        mapUrl: updated.mapUrl,
-        mapMetadata: updated.mapMetadata,
-        updatedAt: updated.updatedAt,
+        mapUrl,
+        mapMetadata: {
+          ...current.mapMetadata,
+          imageUrl: mapUrl,
+          displayUrl: mapUrl,
+          previewUrl: mapUrl,
+          source: 'upload',
+          fileName: file.name,
+        },
+        updatedAt: new Date().toISOString(),
       } : current);
-      toast.success('Mappa caricata e salvata nel Capitolo.');
+      toast.success('Mappa pronta. Premi Salva modifiche per confermare.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Caricamento mappa non riuscito.');
     } finally {
-      setIsUploadingMap(false);
+      if (generation === mapUploadGenerationRef.current) setIsUploadingMap(false);
       if (mapFileInputRef.current) mapFileInputRef.current.value = '';
     }
+  };
+
+  const closeMapUploadDialog = () => {
+    setMapUploadDialogOpen(false);
+    setMapDragActive(false);
+  };
+
+  const chooseMapFile = (file: File | null) => {
+    if (!file) return;
+    closeMapUploadDialog();
+    void handleMapFile(file);
+  };
+
+  const handleMapDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMapDragActive(false);
+    const files = Array.from(event.dataTransfer.files ?? []);
+    const file = files.find(candidate => candidate.type.startsWith('image/')) ?? files[0] ?? null;
+    if (!file) {
+      toast.error('Trascina un file immagine valido.');
+      return;
+    }
+    chooseMapFile(file);
+  };
+
+  const removeDraftMap = () => {
+    clearPendingMap();
+    setChapterDraft(current => current ? {
+      ...current,
+      mapUrl: null,
+      mapMetadata: {
+        ...current.mapMetadata,
+        imageUrl: null,
+        displayUrl: null,
+        previewUrl: null,
+        fileName: null,
+        source: undefined,
+      },
+      updatedAt: nowIso(),
+    } : current);
+    toast.success('Mappa rimossa dalla bozza. Premi Salva modifiche per confermare.');
   };
 
   // Navigazione dagli archivi (Mostri/Archivio Oggetti): accetta sia target
@@ -338,6 +451,7 @@ export function ChapterManager({
     const target = resolveChapterNavigation(navigationTarget.entityId, filteredChapters);
     if (!target) return;
 
+    clearPendingMap();
     setSelectedChapterId(target.id);
     setIsEditing(false);
     setChapterDraft(null);
@@ -361,6 +475,7 @@ export function ChapterManager({
   }, [selectedChapterId]);
 
   const addChapter = async () => {
+    clearPendingMap();
     const timestamp = nowIso();
 
     const newChapter: Chapter = normalizeChapterSpatialValue({
@@ -409,17 +524,18 @@ export function ChapterManager({
       updatedAt: nowIso()
     };
 
+    try {
+      await saveChapterToSupabase(campaignId, nextChapter);
+    } catch (error) {
+      console.error('Errore aggiornamento capitolo su Supabase:', error, nextChapter);
+      throw error;
+    }
+
     setChapters(prev =>
       prev.map(chapter =>
         chapter.id === nextChapter.id ? nextChapter : chapter
       )
     );
-
-    try {
-      await saveChapterToSupabase(campaignId, nextChapter);
-    } catch (error) {
-      console.error('Errore aggiornamento capitolo su Supabase:', error, nextChapter);
-    }
   };
 
   const deleteChapter = async (id: string) => {
@@ -655,8 +771,9 @@ export function ChapterManager({
                 <div className={`${activePanel === 'map' ? '' : 'hidden'} rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] p-4`}>
                   <div className="mb-3 text-sm uppercase tracking-[0.08em] text-[var(--dash-accent-2)]">Mappa generale del capitolo</div>
                   <label className="block text-sm text-[var(--dash-text)]">URL immagine mappa<input value={chapterDraft.mapMetadata.source === 'upload' ? '' : chapterDraft.mapUrl ?? ''} placeholder="https://..." onChange={e => setChapterDraft({ ...chapterDraft, mapUrl: e.target.value || null, mapMetadata: { ...chapterDraft.mapMetadata, imageUrl: e.target.value || null, displayUrl: null, previewUrl: null, source: 'url', fileName: null } })} className="mt-1 w-full rounded border-2 border-[var(--dash-border)] bg-[var(--dash-input)] px-3 py-2" /></label>
-                  <div className="mt-3 flex flex-wrap items-center gap-2"><input ref={mapFileInputRef} type="file" accept="image/*" className="hidden" onChange={event => void handleMapFile(event.target.files?.[0] ?? null)} /><button type="button" disabled={isUploadingMap} onClick={() => mapFileInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)] hover:border-[var(--dash-accent)] disabled:opacity-50"><Upload className="h-4 w-4" />{isUploadingMap ? 'Caricamento...' : 'Scegli file dal PC'}</button><span className="text-xs text-[var(--dash-muted)]">Immagini fino a 50 MB</span></div>
-                  {chapterDraft.mapMetadata.source === 'upload' && chapterDraft.mapMetadata.fileName && <p className="mt-2 truncate text-xs text-[var(--dash-muted)]" title={chapterDraft.mapMetadata.fileName}>{chapterDraft.mapMetadata.fileName}</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-2"><input ref={mapFileInputRef} type="file" accept="image/*" className="hidden" onChange={event => { const file = event.target.files?.[0] ?? null; if (file) chooseMapFile(file); }} /><button type="button" disabled={isUploadingMap} onClick={() => setMapUploadDialogOpen(true)} className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)] hover:border-[var(--dash-accent)] disabled:opacity-50"><Upload className="h-4 w-4" />{isUploadingMap ? 'Caricamento...' : 'Scegli file dal PC'}</button>{(pendingMapPreviewUrl || chapterDraft.mapUrl) && <button type="button" disabled={isUploadingMap} onClick={removeDraftMap} className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)] hover:border-red-400/60 hover:text-red-200 disabled:opacity-50"><Trash2 className="h-4 w-4" />Rimuovi mappa</button>}<span className="text-xs text-[var(--dash-muted)]">Immagini fino a 50 MB</span></div>
+                  {(chapterDraft.mapMetadata.fileName || pendingMapPreviewUrl) && <p className="mt-2 truncate text-xs text-[var(--dash-muted)]" title={chapterDraft.mapMetadata.fileName ?? undefined}>{pendingMapPreviewUrl ? 'Bozza in attesa di salvataggio' : chapterDraft.mapMetadata.fileName}</p>}
+                  {(pendingMapPreviewUrl || chapterDraft.mapUrl) ? <div className="mt-3 overflow-hidden rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-input)] p-2"><img src={pendingMapPreviewUrl ?? chapterDraft.mapUrl ?? undefined} alt="Anteprima mappa del capitolo" className="max-h-80 w-full rounded object-contain" /></div> : <p className="mt-3 rounded-lg border border-dashed border-[var(--dash-border-soft)] px-3 py-4 text-center text-xs text-[var(--dash-muted)]">Nessuna mappa caricata.</p>}
                 </div>
 
                 <div className={activePanel === 'overview' ? '' : 'hidden'}>
@@ -803,6 +920,74 @@ export function ChapterManager({
           </div>
         )}
       </div>
+      {mapUploadDialogOpen && chapterDraft && (
+        <div
+          className="fixed inset-0 z-[10070] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+          onDragOver={event => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onDrop={event => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onClick={closeMapUploadDialog}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="aruba-map-upload-title"
+            data-map-upload-dialog="true"
+            className="w-full max-w-lg rounded-2xl border border-[var(--dash-border)] bg-[var(--dash-panel)] p-5 text-[var(--dash-text)] shadow-2xl"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs uppercase tracking-[0.14em] text-[var(--dash-accent-2)]">Mappa del capitolo</div>
+                <h3 id="aruba-map-upload-title" className="mt-1 text-lg font-semibold text-[var(--dash-text-strong)]">Carica mappa dal PC</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--dash-muted)]">Trascina qui un'immagine oppure scegli un file. La mappa resterà in bozza finché non premi Salva modifiche.</p>
+              </div>
+              <button type="button" onClick={closeMapUploadDialog} aria-label="Chiudi finestra caricamento mappa" className="rounded-md border border-[var(--dash-border-soft)] bg-[var(--dash-input)] p-2 text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div
+              data-map-upload-dropzone="true"
+              onDragEnter={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                setMapDragActive(true);
+              }}
+              onDragOver={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = 'copy';
+                setMapDragActive(true);
+              }}
+              onDragLeave={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMapDragActive(false);
+              }}
+              onDrop={event => {
+                event.stopPropagation();
+                handleMapDrop(event);
+              }}
+              className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${mapDragActive ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/10' : 'border-[var(--dash-border)] bg-[var(--dash-input)]'}`}
+            >
+              <Upload className="mx-auto h-8 w-8 text-[var(--dash-accent-2)]" />
+              <p className="mt-3 text-sm font-medium text-[var(--dash-text-strong)]">Trascina l'immagine qui</p>
+              <p className="mt-1 text-xs text-[var(--dash-muted)]">PNG, JPG, WebP o altro formato immagine • massimo 50 MB • viene convertita in WebP privato</p>
+              <button type="button" onClick={() => mapFileInputRef.current?.click()} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-4 py-2 text-sm font-semibold text-[var(--dash-text-strong)] transition-colors hover:bg-[var(--dash-accent-2)]">
+                <Upload className="h-4 w-4" />Scegli file dal PC
+              </button>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button type="button" onClick={closeMapUploadDialog} className="rounded-md border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 py-2 text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-accent)]">
+                Annulla
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

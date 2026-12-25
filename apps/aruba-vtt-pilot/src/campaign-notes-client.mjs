@@ -218,6 +218,15 @@ export async function restoreArubaCampaignTrashItem(fetcher,campaignId,kind,item
   throw Error('Ripristino Cestino non confermato');
  return itemId;
 }
+export async function purgeArubaCampaignTrashItem(fetcher,campaignId,kind,itemId){
+ safeId(campaignId,'Campagna');safeId(itemId,'Cestino');
+ if(!['note','folder'].includes(kind))throw Error('Tipo Cestino non valido');
+ const data=await json(await fetcher('/vtt/campaign-notes/trash/purge',
+  opts('POST',{campaignId,kind,itemId})));
+ if(data.purgedId!==itemId||data.kind!==kind)
+  throw Error('Eliminazione definitiva non confermata');
+ return itemId;
+}
 export async function emptyArubaCampaignTrash(fetcher,campaignId){
  safeId(campaignId,'Campagna');
  const data=await json(await fetcher('/vtt/campaign-notes/trash/empty',

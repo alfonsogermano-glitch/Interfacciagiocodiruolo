@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {listArubaCampaignTrash,restoreArubaCampaignTrashItem,emptyArubaCampaignTrash,restoreAllArubaCampaignTrash}
+import {listArubaCampaignTrash,restoreArubaCampaignTrashItem,purgeArubaCampaignTrashItem,emptyArubaCampaignTrash,restoreAllArubaCampaignTrash}
  from './campaign-notes-client.mjs';
 import {notifyCampaignNotesChanged,subscribeCampaignNotesChanged} from './campaign-notes-events.mjs';
 import {useArubaCampaignNotesContext} from './ArubaCampaignNotesContext';
@@ -21,6 +21,7 @@ export function useNotesTrash({campaignId,enabled}:UseNotesTrashParams){
   const identity=useArubaCampaignNotesContext();
   const canEmptyTrash=enabled&&identity.isGm&&identity.trashEmptyEnabled===true;
   const canRestoreAll=enabled&&identity.isGm&&identity.trashRestoreAllEnabled===true;
+  const canPurge=enabled&&identity.isGm&&identity.trashPurgeEnabled===true;
  const [notes,setNotes]=useState<TrashedNote[]>([]);
  const [folders,setFolders]=useState<TrashedFolder[]>([]);
  const [error,setError]=useState<string|null>(null);
@@ -60,8 +61,16 @@ export function useNotesTrash({campaignId,enabled}:UseNotesTrashParams){
    throw e;
   }
  };
-  const forbidden=async():Promise<never>=>{
-  throw Error('Eliminazione definitiva e ripristino multiplo non disponibili su Aruba');
+  const purge=async(kind:'note'|'folder',id:string)=>{
+   if(!canPurge||!campaignId)throw Error('Eliminazione definitiva non autorizzata');
+   try{
+    await purgeArubaCampaignTrashItem(fetch,campaignId,kind,id);
+    await refresh();notifyCampaignNotesChanged(campaignId);
+   }catch(e){
+    setError(e instanceof Error?e.message:'Eliminazione definitiva non riuscita');
+    await refresh();
+    throw e;
+   }
   };
   const emptyTrash=async()=>{
    if(!canEmptyTrash)throw Error('Svuotamento Cestino non autorizzato');
@@ -88,7 +97,7 @@ export function useNotesTrash({campaignId,enabled}:UseNotesTrashParams){
   refresh,
   restoreNote:(id:string)=>restore('note',id),
   restoreFolder:(id:string)=>restore('folder',id),
-    canEmptyTrash,canRestoreAll,
-    purgeNote:forbidden,purgeFolder:forbidden,restoreAll,emptyTrash,
+    canEmptyTrash,canRestoreAll,canPurge,
+    purgeNote:(id:string)=>purge('note',id),purgeFolder:(id:string)=>purge('folder',id),restoreAll,emptyTrash,
  };
 }

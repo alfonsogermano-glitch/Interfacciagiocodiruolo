@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ArrowLeftIcon} from '@phosphor-icons/react';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {EntityDetailRail,type EntityDetailRailSection} from '../../../src/app/components/session/shared/EntityDetailRail';
@@ -14,17 +14,21 @@ import {ArubaSheetBoundary} from './ArubaSheetBoundary';
 type Kind='npcs'|'monsters';
 type Item={id:string;campaignId:string;name:string;[key:string]:unknown};
 
-export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,isHSC,ruleset,notesEnabled,visualAssetsEnabled,onClose,embedded=false,registerLeaveGuard,onSaved,requestedAction,onActionConsumed}:{
+export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,isHSC,ruleset,notesEnabled,visualAssetsEnabled,onClose,embedded=false,showRail=false,registerLeaveGuard,onSaved,requestedAction,onActionConsumed,headerAction}:{
   campaignId:string;kind:Kind;entityId:string;requestId:number;isHSC:boolean;ruleset:string;notesEnabled:boolean;visualAssetsEnabled:boolean;onClose:()=>void;
-  embedded?:boolean;registerLeaveGuard?:(guard:(()=>Promise<void>)|null)=>void;
+  embedded?:boolean;showRail?:boolean;registerLeaveGuard?:(guard:(()=>Promise<void>)|null)=>void;
   onSaved?:(item:Item)=>void;
   requestedAction?:{action:'rename'|'visibility';requestId:number};
   onActionConsumed?:(id:number)=>void;
+  headerAction?:ReactNode;
 }){
  const [item,setItem]=useState<Item|null>(null),[loading,setLoading]=useState(true);
   const [chapters,setChapters]=useState<any[]>([]);
+  const [locations,setLocations]=useState<any[]>([]);
   const [chapterWarning,setChapterWarning]=useState<string|null>(null);
+  const [locationWarning,setLocationWarning]=useState<string|null>(null);
   const [placementAvailable,setPlacementAvailable]=useState(false);
+  const [locationsAvailable,setLocationsAvailable]=useState(false);
  const [error,setError]=useState<string|null>(null),[saving,setSaving]=useState(false);
   const [section,setSection]=useState<EntityDetailRailSection>('scheda');
   const [notesError,setNotesError]=useState<string|null>(null);
@@ -47,19 +51,22 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
   },[registerLeaveGuard,campaignId,entityId,notesEnabled]);
  useEffect(()=>{
    let active=true;setItem(null);setLoading(true);setError(null);setSection('scheda');
-   setChapters([]);setChapterWarning(null);setPlacementAvailable(false);
+   setChapters([]);setLocations([]);setChapterWarning(null);setLocationWarning(null);
+   setPlacementAvailable(false);setLocationsAvailable(false);
     void loadNarrativeDetail(fetch.bind(window),campaignId,kind,entityId).then(result=>{
     if(!active)return;
-     setItem(result.item as Item);setChapters(result.chapters);
-     setChapterWarning(result.chapterWarning);setPlacementAvailable(result.placementAvailable);
+     setItem(result.item as Item);setChapters(result.chapters);setLocations(result.locations);
+     setChapterWarning(result.chapterWarning);setLocationWarning(result.locationWarning);
+     setPlacementAvailable(result.placementAvailable);setLocationsAvailable(result.locationsAvailable);
   }).catch(reason=>{if(active)setError(reason instanceof Error?reason.message:'Caricamento non riuscito');})
    .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
   },[campaignId,kind,entityId,requestId]);
   const updateItem=(next:Item)=>{
-   if(!placementAvailable&&item&&
-    (next.chapterId!==item.chapterId||next.sceneId!==item.sceneId||next.environmentId!==item.environmentId)){
-    setError('Collegamenti narrativi non modificabili finché i capitoli non sono verificati.');return;
+   if(item&&
+    ((!placementAvailable&&(next.chapterId!==item.chapterId||next.sceneId!==item.sceneId))||
+     (!locationsAvailable&&next.environmentId!==item.environmentId))){
+    setError('Collegamenti narrativi non modificabili finchǸ capitoli e luoghi non sono verificati.');return;
    }
   const revision=++editRevision.current;
   setItem(next);setError(null);saveError.current=null;setSaving(true);pendingSaves.current+=1;
@@ -111,10 +118,13 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
       {saveError.current&&<button type="button" onClick={()=>updateItem(item)}>Riprova salvataggio scheda</button>}
       {saving&&<p role="status">Salvataggio in corso…</p>}
      {chapterWarning&&<p role="status" className="muted">{chapterWarning}</p>}
+     {locationWarning&&<p role="status" className="muted">{locationWarning}</p>}
      <ArubaSheetBoundary><EntityDetailView entityType={kind==='npcs'?'npc':'monster'} entity={item}
       onUpdate={updateItem} canEdit campaignId={campaignId} accessToken={null}
-      isHSC={isHSC} showRail={false} activeSection="scheda"
+      isHSC={isHSC} showRail={showRail} activeSection={showRail?section:'scheda'}
+      onActiveSectionChange={showRail?setSection:undefined} headerAction={headerAction}
       arubaReadOnlyMedia arubaIsolatedNarrative arubaNarrativeChapters={chapters}
+      arubaNarrativeEnvironments={locationsAvailable?locations:undefined}
       arubaNarrativePlacementUnavailable={!placementAvailable}
       arubaRuleset={ruleset as RulesetId}
       arubaPortraitEditor={visualAssetsEnabled?<ArubaNarrativeImageEditor entity={item as any} campaignId={campaignId}
@@ -135,10 +145,12 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
         {saveError.current&&<button type="button" onClick={()=>updateItem(item)}>Riprova salvataggio scheda</button>}
         {saving&&<p role="status">Salvataggio in corso…</p>}
        {chapterWarning&&<p role="status" className="muted">{chapterWarning}</p>}
+       {locationWarning&&<p role="status" className="muted">{locationWarning}</p>}
        <ArubaSheetBoundary><EntityDetailView entityType={kind==='npcs'?'npc':'monster'} entity={item} onUpdate={updateItem} canEdit
-       campaignId={campaignId} accessToken={null} isHSC={isHSC} showRail={false} activeSection={section}
+       campaignId={campaignId} accessToken={null} isHSC={isHSC} showRail={showRail} activeSection={section} headerAction={headerAction}
        arubaReadOnlyMedia arubaIsolatedNarrative
         arubaNarrativeChapters={chapters}
+        arubaNarrativeEnvironments={locationsAvailable?locations:undefined}
         arubaNarrativePlacementUnavailable={!placementAvailable}
        arubaRuleset={ruleset as RulesetId}
        arubaPortraitEditor={visualAssetsEnabled?<ArubaNarrativeImageEditor entity={item as any} campaignId={campaignId}

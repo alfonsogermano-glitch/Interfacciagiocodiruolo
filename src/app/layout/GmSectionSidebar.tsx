@@ -1,6 +1,7 @@
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 import {
+  ArrowLeftIcon,
   GhostIcon as Ghost,
   SwordIcon as Swords,
   BookmarkSimpleIcon as Bookmark,
@@ -16,6 +17,7 @@ import {
 interface GmSectionSidebarProps {
   activeTab: string;
   onChangeTab: (tabId: string) => void;
+  onGoBack?: () => void;
   iconOverrides?: Partial<Record<string, ComponentType<{className?:string}>>>;
 }
 
@@ -65,9 +67,22 @@ function SectionButton({
   );
 }
 
-export function GmSectionSidebar({ activeTab, onChangeTab, iconOverrides }: GmSectionSidebarProps) {
+export function GmSectionSidebar({ activeTab, onChangeTab, onGoBack, iconOverrides }: GmSectionSidebarProps) {
   return (
     <aside className="flex h-full w-20 shrink-0 flex-col items-center gap-1 overflow-y-auto border-l border-[var(--dash-border)] bg-[var(--dash-sidebar-bg)] py-3">
+      {onGoBack && <>
+        <button
+          type="button"
+          onClick={onGoBack}
+          aria-label="Torna alla campagna"
+          title="Torna alla campagna"
+          className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-center text-[11px] text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text-strong)]"
+        >
+          <ArrowLeftIcon className="h-[18px] w-[18px]" />
+          Campagna
+        </button>
+        <div className="my-2 h-px w-8 bg-[var(--dash-border)]" />
+      </>}
       {PRIMARY_SECTIONS.map(section => (
         <SectionButton
           key={section.id}

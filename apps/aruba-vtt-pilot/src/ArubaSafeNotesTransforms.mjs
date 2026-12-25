@@ -13,18 +13,12 @@ function removeOnce(source,start,end,reason){
 }
 export function maskArubaTrashRow(source){
  if(typeof source!=='string')throw TypeError('TrashRow source required');
- const purgeClick='onClick={() => setConfirmPurge(true)}';
- const a=source.indexOf(purgeClick);
- if(a<0)throw Error('TrashRow permanent-delete button changed');
- const tooltipStart=source.lastIndexOf('      <Tooltip>',a);
- const tooltipEnd=source.indexOf('      </Tooltip>',a);
- if(tooltipStart<0||tooltipEnd<0)throw Error('TrashRow purge Tooltip changed');
- let result=source.slice(0,tooltipStart)+source.slice(tooltipEnd+'      </Tooltip>'.length);
- result=removeOnce(result,'      {confirmPurge && (','      )}','TrashRow purge confirm');
- if(result.includes(purgeClick)||result.includes('onPurge();')||
-   result.includes('aria-label="Elimina definitivamente"'))
-  throw Error('Unsafe permanent-delete command remains in TrashRow');
- return result;
+ // Individual permanent delete is now an owner-only Aruba SQL operation backed
+ // by explicit confirmation; keep the original purge UI intact.
+ for(const anchor of ['onClick={() => setConfirmPurge(true)}',
+  'aria-label="Elimina definitivamente"','onConfirm={() => { setConfirmPurge(false); onPurge(); }}'])
+  if(!source.includes(anchor))throw Error('TrashRow purge controls changed: '+anchor);
+ return source;
 }
 export function maskArubaSessionNotesTrashHeader(source){
  if(typeof source!=='string')throw TypeError('Notes panel source required');
@@ -40,10 +34,6 @@ export function maskArubaSessionNotesTrashHeader(source){
   '      {confirmEmptyTrash && (',
   '      )}',
   'Original trash permanent-empty confirmation');
- result=result.replace(
-  'oppure usa "Ripristina"/"Elimina definitivamente".',
-  'oppure usa "Ripristina".'
- );
  if(result.includes('onClick={trash.restoreAll}')||
   result.includes('onConfirm={() => {\n            setConfirmEmptyTrash(false);')||
   result.includes('onClick={() => setConfirmEmptyTrash(true)}'))

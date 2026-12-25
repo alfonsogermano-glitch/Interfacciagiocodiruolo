@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const source=file=>readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
 test('copy waits for the active save guard and preserves a stable explicitly selected source',()=>{
  const panel=source('ArubaSessionCharactersPanel.tsx');
- assert.match(panel,/await leaveGuard\.current\?\.\(\);\s*await copyCharacterToCampaign\(fetch,copySource\.id/);
+ assert.match(panel,/await leaveGuard\.current\?\.\(\);\s*if\(copySource\.kind==='pg'\)\s*await copyCharacterToCampaign\(fetch,copySource\.id/);
  assert.match(panel,/copyBusy\.current=true/);
  assert.match(panel,/copyCampaigns\.some\(c=>c\.id===copyTargetId\)/);
  assert.match(panel,/Dialog\.Content/);

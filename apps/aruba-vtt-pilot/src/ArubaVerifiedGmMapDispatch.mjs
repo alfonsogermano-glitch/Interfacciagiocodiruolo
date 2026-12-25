@@ -19,13 +19,14 @@ const HANDLER_BY_EVENT=Object.freeze({
  map_token_action:'onTokenAction',
  map_poi_action:'onPoiAction',
  map_object_layer_action:'onLayerAction',
+ map_history_action:'onHistoryAction',
 });
 const isObject=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const isPromise=x=>x!==null&&typeof x==='object'&&typeof x.then==='function';
 
 export function createArubaVerifiedGmMapDispatch({
  campaignId,gmUserId,getCurrentMapContext,isVerifiedMember,
- onTokenAction,onPoiAction,onLayerAction,onError=()=>{},
+ onTokenAction,onPoiAction,onLayerAction,onHistoryAction=null,onError=()=>{},
 }){
  if(!UUID.test(campaignId)||!UUID.test(gmUserId)||
   typeof getCurrentMapContext!=='function'||
@@ -35,12 +36,13 @@ export function createArubaVerifiedGmMapDispatch({
   typeof onLayerAction!=='function'||
   typeof onError!=='function')
   throw new TypeError('Trusted GM map state, membership and original handlers required');
- const handlers={onTokenAction,onPoiAction,onLayerAction};
+ const handlers={onTokenAction,onPoiAction,onLayerAction,...(typeof onHistoryAction==='function'?{onHistoryAction}:{})};
  let closed=false,dispatching=false;
  const fail=error=>{try{onError(error);}catch{};return null;};
  function prepare({userId,event,payload,requestedCampaignId}){
   if(closed||!UUID.test(userId)||userId===gmUserId||
    requestedCampaignId!==campaignId||!Object.hasOwn(HANDLER_BY_EVENT,event)||
+   typeof handlers[HANDLER_BY_EVENT[event]]!=='function'||
    !isObject(payload))return null;
   try{
    // The authoritative member proof is local to the GM's authenticated

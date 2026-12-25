@@ -106,3 +106,26 @@ test('Scene adapter accepts omitted timestamps but rejects malformed ISO timesta
  assert.equal(Object.hasOwn(calls[0],'createdAt'),false);
  assert.equal(Object.hasOwn(calls[0],'updatedAt'),false);
 });
+test('Scene adapter normalizes migrated legacy timestamps and strips legacy SQL columns on save',async()=>{
+ const migrated={...valid,created_at:valid.createdAt,updated_at:valid.updatedAt,campaign_id:campaign,
+  mapRegions:null,nextSceneIds:null,contextMetadata:null,status:undefined,sortOrder:undefined};
+ delete migrated.createdAt; delete migrated.updatedAt;
+ const list=await listArubaScenes(async()=>({status:200,ok:true,json:async()=>({scenes:[migrated]})}),campaign);
+ assert.equal(list[0].createdAt,valid.createdAt);
+ assert.equal(list[0].updatedAt,valid.updatedAt);
+ assert.deepEqual(list[0].mapRegions,[]);
+ assert.deepEqual(list[0].nextSceneIds,[]);
+ assert.deepEqual(list[0].contextMetadata,{});
+ assert.equal(list[0].status,'draft');
+ assert.equal(list[0].sortOrder,0);
+ let sent;
+ await saveArubaScene(async(_url,opts)=>{
+  sent=JSON.parse(opts.body);
+  return {status:200,ok:true,json:async()=>({scene:{...valid}})};
+ },campaign,{...valid,campaign_id:campaign,created_at:valid.createdAt,updated_at:valid.updatedAt});
+ assert.equal(Object.hasOwn(sent,'campaign_id'),false);
+ assert.equal(Object.hasOwn(sent,'created_at'),false);
+ assert.equal(Object.hasOwn(sent,'updated_at'),false);
+ assert.equal(sent.id,scene);
+ assert.equal(sent.chapterId,chapter);
+});

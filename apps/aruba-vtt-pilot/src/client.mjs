@@ -1,5 +1,6 @@
 // Aruba-native VTT frontend. No Supabase, no browser-stored bearer tokens.
 import {normalizeChapterReadModel} from './chapter-read-model.mjs';
+import {normalizeSceneReadModel} from './scene-read-model.mjs';
 export const RULESETS=Object.freeze({
   hsc:'High School Cthulhu',coc7e:'Il Richiamo di Cthulhu 7ª ed.',
   cocclassic:'Il Richiamo di Cthulhu Classic',custom:'Regolamento personalizzato',
@@ -50,6 +51,9 @@ export function validateBootstrap(data){
     (c.diceFormulas!==undefined&&(typeof c.diceFormulas.read!=='boolean'||
       c.diceFormulas.read!==c.diceFormulas.write||
       (c.diceFormulas.read&&!c.campaigns.read)))||
+    (c.diceStandardStyles!==undefined&&(typeof c.diceStandardStyles.read!=='boolean'||
+      c.diceStandardStyles.read!==c.diceStandardStyles.write||
+      (c.diceStandardStyles.read&&!c.campaigns.read)))||
     (c.visualAssets!==undefined&&(typeof c.visualAssets.read!=='boolean'||c.visualAssets.read!==c.visualAssets.write||(c.visualAssets.read&&!c.campaigns.read)))||
     (c.characterAvailability!==undefined&&(
      typeof c.characterAvailability.read!=='boolean'||
@@ -107,6 +111,9 @@ export function validateBootstrap(data){
     (c.campaignTrashRestoreAll!==undefined&&(
       typeof c.campaignTrashRestoreAll.read!=='boolean'||c.campaignTrashRestoreAll.read!==c.campaignTrashRestoreAll.write||
       (c.campaignTrashRestoreAll.read&&(c.campaignNotes?.read!==true||c.originalNotesPanel?.read!==true))))||
+    (c.campaignTrashPurge!==undefined&&(
+      typeof c.campaignTrashPurge.read!=='boolean'||c.campaignTrashPurge.read!==c.campaignTrashPurge.write||
+      (c.campaignTrashPurge.read&&(c.campaignNotes?.read!==true||c.originalNotesPanel?.read!==true))))||
     (c.noteImages!==undefined&&(!c.noteImages||
       typeof c.noteImages.read!=='boolean'||c.noteImages.read!==c.noteImages.write||
        (c.noteImages.read&&(c.campaignNotes?.read!==true||c.originalNotesPanel?.read!==true))))||
@@ -117,6 +124,10 @@ export function validateBootstrap(data){
       typeof c.campaignNoteFolders.read!=='boolean'||
       c.campaignNoteFolders.read!==c.campaignNoteFolders.write||
       (c.campaignNoteFolders.read&&c.campaignNotes?.read!==true)))||
+    (c.campaignEntityFolders!==undefined&&(
+      typeof c.campaignEntityFolders.read!=='boolean'||
+      c.campaignEntityFolders.read!==c.campaignEntityFolders.write||
+      (c.campaignEntityFolders.read&&c.narrativeContent?.read!==true)))||
     typeof c.gameSession!=='boolean'||
     (c.gameSession&&(!c.campaigns.read||!Array.isArray(data.campaignMemberships)||
       data.campaignMemberships.length>100))||
@@ -146,6 +157,7 @@ export function validateBootstrap(data){
     campaignDocumentsEnabled:c.campaignDocuments?.read===true,
     campaignChatEnabled:c.campaignChat?.read===true,
     diceFormulasEnabled:c.diceFormulas?.read===true,
+    diceStandardStylesEnabled:c.diceStandardStyles?.read===true&&c.diceStandardStyles.write===true,
     diceLibraryCoreEnabled:c.diceLibraryCore?.read===true&&c.diceLibraryCore.write===true,
     diceFaceImagesEnabled:c.diceFaceImages?.read===true&&c.diceFaceImages.write===true,
     visualAssetsEnabled:c.visualAssets?.read===true,
@@ -162,10 +174,12 @@ export function validateBootstrap(data){
     narrativeEntityNotesEnabled:c.narrativeEntityNotes?.read===true,
     campaignNotesEnabled:c.campaignNotes?.read===true,
     campaignNoteFoldersEnabled:c.campaignNoteFolders?.read===true,
+     campaignEntityFoldersEnabled:c.campaignEntityFolders?.read===true,
      originalNotesPanelEnabled:c.originalNotesPanel?.read===true,
      campaignTrashEmptyEnabled:c.campaignTrashEmpty?.write===true,
      characterCopyEnabled:c.characterCopy?.write===true,
      campaignTrashRestoreAllEnabled:c.campaignTrashRestoreAll?.write===true,
+     campaignTrashPurgeEnabled:c.campaignTrashPurge?.write===true,
      noteImagesEnabled:c.noteImages?.write===true&&c.noteImages?.read===true&&c.originalNotesPanel?.read===true,
      noteImageMapEnabled:c.noteImageMap?.write===true&&c.noteImageMap?.read===true&&c.noteImages?.read===true,
   });
@@ -959,7 +973,11 @@ function chapterUrl(campaignId,chapterId=null){
 async function chapterResponse(response){
  if(response.status===401)throw Error('Sessione scaduta: effettua nuovamente il login.');
  if(response.status===404)throw Error('Campagna o capitolo non autorizzato');
- if(!response.ok)throw Error('Operazione capitoli non riuscita');
+ if(!response.ok){
+  let message='Operazione capitoli non riuscita';
+  try{const body=await response.json(); if(typeof body?.error==='string'&&body.error.trim()) message=body.error;}catch{/* keep generic */}
+  throw Error(message);
+ }
  return response.json();
 }
 /** Staging-only adapter. Do not mount original ChapterManager until its full
@@ -1014,7 +1032,12 @@ export async function saveArubaChapter(fetchImpl,campaignId,draft){
     createdAt:draft.createdAt??new Date().toISOString(),
     updatedAt:draft.updatedAt??new Date().toISOString()},campaignId))
   throw Error('Capitolo non valido');
-  const {campaignId:_campaignId,...chapterBody}=draft;
+  // Migrated read models may still carry legacy SQL columns (campaign_id,
+  // created_at, map_url, ...). The server accepts only the canonical Chapter
+  // contract keys, so send a strict projection of the draft.
+  const chapterBody={};
+  for(const key of ['id','title','description','notes','kind','isActive','nextChapterIds','mapUrl','mapMetadata','locationMetadata','sourceEnvironment','createdAt','updatedAt'])
+   if(draft[key]!==undefined) chapterBody[key]=draft[key];
   const r=await fetchImpl(chapterUrl(campaignId),{
    method:'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
    headers:{'Content-Type':'application/json'},body:JSON.stringify(chapterBody)});
@@ -1039,10 +1062,14 @@ export async function uploadArubaChapterMap(fetchImpl,campaignId,chapterId,blob,
   body:JSON.stringify({mimeType:'image/webp',dataBase64:btoa(binary),fileName:fileName.trim()}),
  });
  const data=await chapterResponse(r);
- if(!validArubaChapter(data?.chapter,campaignId)||data.chapter.id!==chapterId||
-  data.chapter.mapUrl!==`/vtt/campaigns/${campaignId}/chapter-maps/${chapterId}/content`)
+ // The upload routine returns the stored chapter payload, which preserves
+ // migrated legacy timestamp aliases. Apply the same read-model normalization
+ // used by listArubaChapters before validating the acknowledgement.
+ const chapter=normalizeChapterReadModel(data?.chapter);
+ if(!validArubaChapter(chapter,campaignId)||chapter.id!==chapterId||
+  chapter.mapUrl!==`/vtt/campaigns/${campaignId}/chapter-maps/${chapterId}/content`)
   throw Error('Conferma mappa non valida');
- return data.chapter;
+ return chapter;
 }
 export async function deleteArubaChapter(fetchImpl,campaignId,chapterId){
  const r=await fetchImpl(chapterUrl(campaignId,chapterId),{
@@ -1063,7 +1090,11 @@ function sceneUrl(campaignId,sceneId=null){
 async function sceneResponse(r){
  if(r.status===401)throw Error('Sessione scaduta: effettua nuovamente il login.');
  if(r.status===404)throw Error('Campagna o scena non autorizzata');
- if(!r.ok)throw Error('Operazione scene non riuscita');
+ if(!r.ok){
+  let message='Operazione scene non riuscita';
+  try{const body=await r.json(); if(typeof body?.error==='string'&&body.error.trim()) message=body.error;}catch{/* keep generic */}
+  throw Error(message);
+ }
  return r.json();
 }
 function validSceneTimestamp(value){
@@ -1098,12 +1129,17 @@ export async function listArubaScenes(fetchImpl,campaignId){
  if(!Array.isArray(data?.scenes)||data.scenes.length>1000)
   throw Error('Risposta scene non valida');
  const ids=new Set();
- for(const scene of data.scenes){
+ const scenes=data.scenes.map(raw=>{
+  const scene=normalizeSceneReadModel(raw);
+  return scene&&typeof scene==='object'&&!Array.isArray(scene)
+   ?{...scene,imageUrl:rewriteArubaLegacyMedia(scene.imageUrl)}:scene;
+ });
+ for(const scene of scenes){
   if(!validArubaScene(scene,campaignId)||ids.has(scene.id))
    throw Error('Risposta scene non valida');
   ids.add(scene.id);
  }
- return data.scenes;
+ return scenes;
 }
 export async function saveArubaScene(fetchImpl,campaignId,draft){
  if(!draft||typeof draft!=='object'||Array.isArray(draft)||
@@ -1115,14 +1151,20 @@ export async function saveArubaScene(fetchImpl,campaignId,draft){
      createdAt:draft.createdAt??new Date().toISOString(),
      updatedAt:draft.updatedAt??new Date().toISOString()},campaignId))
   throw Error('Scena non valida');
+ // Strip legacy SQL columns from migrated read models before the server's
+ // strict Scene contract validates the PUT body.
+ const sceneBody={};
+ for(const key of ['id','campaignId','chapterId','title','description','notes','status','environmentId','imageUrl','sortOrder','nextSceneIds','mapRegions','contextMetadata','sourceEnvironment','createdAt','updatedAt'])
+  if(draft[key]!==undefined) sceneBody[key]=draft[key];
  const r=await fetchImpl(sceneUrl(campaignId),{
   method:'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
-  headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(sceneBody)});
  const data=await sceneResponse(r);
- if(!validArubaScene(data?.scene,campaignId)||data.scene.id!==draft.id||
-   data.scene.chapterId!==draft.chapterId)
+ const scene=normalizeSceneReadModel(data?.scene);
+ if(!validArubaScene(scene,campaignId)||scene.id!==draft.id||
+   scene.chapterId!==draft.chapterId)
   throw Error('Conferma scena non valida');
- return data.scene;
+ return scene;
 }
 export async function deleteArubaScene(fetchImpl,campaignId,sceneId){
  const r=await fetchImpl(sceneUrl(campaignId,sceneId),{
@@ -1145,7 +1187,8 @@ function validNarrativeItem(item,campaignId,kind){
  const label=item.recoveredPlaceholder===true?item.title:
   (kind==='clues'||kind==='events'?item.title:item.name);
  if(typeof label!=='string'||!label.trim()||label.length>200)return false;
- for(const key of ['chapterId','sceneId','environmentId'])if(item[key]!==undefined&&item[key]!==null&&!CHAPTER_UUID.test(item[key]))return false;
+ for(const key of ['chapterId','sceneId','environmentId','folderId'])if(item[key]!==undefined&&item[key]!==null&&!CHAPTER_UUID.test(item[key]))return false;
+ if(item.folderId!=null&&kind!=='npcs'&&kind!=='monsters')return false;
  return !item.sceneId||!!item.chapterId;
 }
 async function narrativeResponse(response){
@@ -1186,6 +1229,23 @@ export async function deleteArubaNarrativeContent(fetchImpl,campaignId,kind,item
  const data=await narrativeResponse(response);
  if(data?.deleted!==true)throw Error('Conferma eliminazione contenuto non valida');
  return true;
+}
+function validNarrativeLocation(item,campaignId){
+ if(!item||typeof item!=='object'||Array.isArray(item)||!CHAPTER_UUID.test(item.id??'')||
+  item.campaignId!==campaignId||typeof item.name!=='string'||!item.name.trim()||item.name.length>500)
+  return false;
+ for(const key of ['chapterId','parentLocationId'])if(item[key]!==undefined&&item[key]!==null&&!CHAPTER_UUID.test(item[key]))return false;
+ return true;
+}
+export async function listArubaNarrativeLocations(fetchImpl,campaignId){
+ if(!CHAPTER_UUID.test(campaignId??''))throw Error('Campagna non valida');
+ const response=await fetchImpl(`/vtt/campaigns/${campaignId}/locations`,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error'});
+ const data=await narrativeResponse(response);
+ if(!Array.isArray(data?.locations)||data.locations.length>1000||
+  data.locations.some(item=>!validNarrativeLocation(item,campaignId))||
+  new Set(data.locations.map(item=>item.id)).size!==data.locations.length)
+  throw Error('Risposta luoghi narrativi non valida');
+ return Object.freeze(data.locations.map(item=>Object.freeze({...item})));
 }
 
 function normalizeEquipmentCatalogItem(data,campaignId){

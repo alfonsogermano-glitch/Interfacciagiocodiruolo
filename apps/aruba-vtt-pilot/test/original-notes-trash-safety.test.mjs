@@ -6,14 +6,13 @@ import {resolve,dirname} from 'node:path';
 import {maskArubaTrashRow,maskArubaSessionNotesTrashHeader,maskArubaTrashItemPreview}
  from '../src/ArubaSafeNotesTransforms.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
-test('original TrashRow loses ONLY irreversible purge controls',()=>{
+test('original TrashRow keeps restore and confirmed purge with Aruba contract anchors',()=>{
  const source=readFileSync(resolve(root,'src/app/components/session/shared/TrashRow.tsx'),'utf8');
  const output=maskArubaTrashRow(source);
  assert.match(output,/aria-label="Ripristina"/);
  assert.match(output,/onClick=\{onRestore\}/);
- assert.doesNotMatch(output,/aria-label="Elimina definitivamente"/);
- assert.doesNotMatch(output,/onPurge\(\)/);
- assert.doesNotMatch(output,/Eliminare definitivamente\?/);
+ assert.match(output,/aria-label="Elimina definitivamente"/);
+ assert.match(output,/onConfirm=\{\(\) => \{ setConfirmPurge\(false\); onPurge\(\); \}\}/);
  assert.throws(()=>maskArubaTrashRow(source.replace('setConfirmPurge(true)','otherAction()')),
   /changed/);
 });

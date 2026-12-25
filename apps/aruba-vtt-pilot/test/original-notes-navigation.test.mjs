@@ -4,6 +4,15 @@ import {readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+test('map PDI note requests open the original Notes panel and deliver the linked note',()=>{
+ const rail=readFileSync(resolve(root,'src/ArubaSessionRightRail.tsx'),'utf8');
+ const app=readFileSync(resolve(root,'src/main.tsx'),'utf8');
+ assert.match(rail,/SESSION_NOTE_OPEN_EVENT/);
+ assert.match(rail,/SESSION_NOTE_PICK_EVENT/);
+ assert.match(rail,/onOpenNotes\(\)/);
+ assert.match(rail,/deliver:true/);
+ assert.match(app,/onOpenNotes=\{\(\)=>\{if\(notesPanelReady\)setSessionPanel\('notes'\);\}\}/);
+});
 test('original Notes route is server gated and lives in its own session rail',()=>{
  const app=readFileSync(resolve(root,'src/main.tsx'),'utf8');
  assert.match(app,/originalNotesPanelEnabled&&user\.campaignNotesEnabled/);

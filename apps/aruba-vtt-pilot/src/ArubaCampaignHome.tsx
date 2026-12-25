@@ -2,6 +2,11 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {KeyIcon as KeyRound,SquaresFourIcon as LayoutGrid,CircleNotchIcon as Loader2,PackageIcon as Package,PencilIcon as Pencil,PlayIcon as Play,SkullIcon as Skull,UsersIcon as Users,IdentificationBadgeIcon} from '@phosphor-icons/react';
 import {CampaignBannerDisplay} from '../../../src/app/components/shared/CampaignBannerDisplay';
 import {FolderSectionHeader} from '../../../src/app/components/shared/FolderSectionHeader';
+import {FolderBreadcrumb} from '../../../src/app/components/shared/FolderBreadcrumb';
+import {FolderIconPicker} from '../../../src/app/components/shared/FolderIconPicker';
+import {ConfirmDialog} from '../../../src/app/components/shared/ConfirmDialog';
+import {useArubaOriginalFolderSection} from './ArubaOriginalFolderBoundary';
+import {assignArubaNarrativeFolder} from './campaign-entity-folders-client.mjs';
 import {EntityCard} from '../../../src/app/components/session/shared/EntityCard';
 import {RulesetTag} from '../../../src/app/components/shared/RulesetTag';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../../src/app/components/ui/tooltip';
@@ -40,7 +45,7 @@ type Member={userId:string;displayName:string;role:'gm'|'player';avatarUrl?:stri
 type Character={id:string;campaignId:string;ownerId:string;name:string;status:string;
   ruleset?:RulesetId|null;sheetData:Record<string,unknown>};
 type NarrativeItem={id:string;name?:string;title?:string;description?:string;
-  ruleset?:RulesetId|null;visibleToPlayers?:boolean;role?:string;
+  ruleset?:RulesetId|null;visibleToPlayers?:boolean;role?:string;folderId?:string|null;
  portraitImageUrl?:string|null;portraitSourceImageUrl?:string|null;portraitCropArea?:CropAreaPercent|null;
  environmentId?:string|null;chapterId?:string|null;sceneId?:string|null};
 type Row=Member&{characters:Character[]};
@@ -65,6 +70,7 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
   narrativeContentEnabled:boolean;characterPortraitsEnabled:boolean;
   playerCharactersEnabled:boolean;characterClaimsEnabled:boolean;
    campaignChatEnabled:boolean;
+  campaignEntityFoldersEnabled?:boolean;
   logicalCharactersEnabled:boolean;
   campaignMemberships:{userId:string;campaignId:string;role:'gm'|'player'}[]};
  revision:number;
@@ -218,6 +224,56 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
   catch(reason){setError(reason instanceof Error?reason.message:'Richiesta personaggio non riuscita');}
   finally{setClaiming(null);}
  }
+ const entityFoldersReady=isOwner&&viewer.narrativeContentEnabled&&viewer.campaignEntityFoldersEnabled===true;
+ const foldersContainerRef=useRef<HTMLDivElement|null>(null);
+ const applyNarrativeList=(kind:'npcs'|'monsters',updater:(rows:NarrativeItem[])=>NarrativeItem[])=>{
+  if(kind==='npcs')setNpcs(updater);else setMonsters(updater);
+ };
+ function moveNarrativeFolder(kind:'npcs'|'monsters',itemId:string,folderId:string|null){
+  const current=(kind==='npcs'?npcs:monsters).find(item=>item.id===itemId);
+  if(!current)return;
+  const section=kind==='npcs'?npcSection:monsterSection;
+  let resolvedFolderId=folderId;
+  if(resolvedFolderId!==null&&current.folderId===resolvedFolderId)
+   resolvedFolderId=section.folders.find(folder=>folder.id===resolvedFolderId)?.parentFolderId??null;
+  applyNarrativeList(kind,rows=>rows.map(row=>row.id===itemId?{...row,folderId:resolvedFolderId}:row));
+  void assignArubaNarrativeFolder(fetch,campaign.id,kind,itemId,resolvedFolderId).catch(reason=>{
+   applyNarrativeList(kind,rows=>rows.map(row=>row.id===itemId?current:row));
+   setError(reason instanceof Error?reason.message:'Spostamento contenuto non riuscito');
+  });
+ }
+ async function handleNarrativeFolderDeleted(kind:'npcs'|'monsters',deletedFolderId:string,cascade:boolean){
+  if(cascade){
+   try{
+    const fresh=await listArubaNarrativeContent(fetch,campaign.id,kind);
+    applyNarrativeList(kind,()=>fresh);
+   }catch(reason){setError(reason instanceof Error?reason.message:'Impossibile ricaricare i contenuti');}
+  }else{
+   applyNarrativeList(kind,rows=>rows.map(row=>row.folderId===deletedFolderId?{...row,folderId:null}:row));
+  }
+ }
+ const npcSection=useArubaOriginalFolderSection<NarrativeItem>({
+  entityType:'npc',campaignId:campaign.id,sessionKey:viewer.id,sessionReady:true,
+  canEdit:isOwner,enabled:entityFoldersReady,items:npcs,
+  renderCard:item=>narrativeCard(item,'npc'),
+  renderGhostCard:item=><div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-3 py-2 text-sm">{item.name||item.title||'Senza nome'}</div>,
+  itemLabel:'PNG',
+  onMoveCard:(itemId,folderId)=>moveNarrativeFolder('npcs',itemId,folderId),
+  onFolderDeleted:(deletedFolderId,cascade)=>handleNarrativeFolderDeleted('npcs',deletedFolderId,cascade),
+  containerRef:foldersContainerRef,
+  menuColors:{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'},
+ });
+ const monsterSection=useArubaOriginalFolderSection<NarrativeItem>({
+  entityType:'monster',campaignId:campaign.id,sessionKey:viewer.id,sessionReady:true,
+  canEdit:isOwner,enabled:entityFoldersReady,items:monsters,
+  renderCard:item=>narrativeCard(item,'monster'),
+  renderGhostCard:item=><div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-3 py-2 text-sm">{item.name||item.title||'Senza nome'}</div>,
+  itemLabel:'Mostri',
+  onMoveCard:(itemId,folderId)=>moveNarrativeFolder('monsters',itemId,folderId),
+  onFolderDeleted:(deletedFolderId,cascade)=>handleNarrativeFolderDeleted('monsters',deletedFolderId,cascade),
+  containerRef:foldersContainerRef,
+  menuColors:{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'},
+ });
 
  return <div className="aruba-campaign-home flex h-full flex-col overflow-y-auto text-left select-none"
   data-aruba-campaign-home="true" aria-label="Home della campagna">
@@ -302,7 +358,7 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
       {error&&<p role="alert" className="rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-4 py-3 text-xs text-[var(--dash-muted)]">
        {error}
       </p>}
-       {!error&&<div className="aruba-campaign-entity-grid grid min-w-0 content-start gap-4">
+       {!error&&<div ref={foldersContainerRef} className="aruba-campaign-entity-grid grid min-w-0 content-start gap-4">
        {(activeQuickFilter==='all'||activeQuickFilter==='pg')&&<>
          <FolderSectionHeader icon={Users} label="Personaggi" isOwner={isOwner}/>
          {gmCharacters.map(character=>characterCard(character,campaign.ownerId))}
@@ -342,19 +398,63 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
 
         {showPg&&showNpcs&&categoryDivider}
         {showNpcs&&<>
-         <FolderSectionHeader icon={IdentificationBadgeIcon} label="PNG" isOwner={isOwner}/>
-         {npcs.map(item=>narrativeCard(item,'npc'))}
+         {activeQuickFilter==='npc'
+          ?<FolderSectionHeader icon={IdentificationBadgeIcon} label="PNG" isOwner={isOwner}
+            onCreateFolder={entityFoldersReady?npcSection.handleCreateFolder:undefined}
+            disabledReason={npcSection.createDisabledReason}/>
+          :<FolderSectionHeader icon={IdentificationBadgeIcon} label="PNG" isOwner={isOwner}/>}
+         {activeQuickFilter==='npc'&&entityFoldersReady&&npcSection.folderPath.length>0&&
+          <FolderBreadcrumb sectionLabel="PNG" path={npcSection.folderPath} entityType="npc"
+           dropTarget={npcSection.dnd.dropTarget} onNavigate={npcSection.setCurrentFolderId}/>}
+         {activeQuickFilter==='npc'&&entityFoldersReady
+          ?npcSection.renderRows()
+          :npcs.map(item=>narrativeCard(item,'npc'))}
         </>}
 
         {showNpcs&&showMonsters&&categoryDivider}
         {showMonsters&&<>
-        <FolderSectionHeader icon={Skull} label="Mostri" isOwner={isOwner}/>
-        {monsters.map(item=>narrativeCard(item,'monster'))}
+         {activeQuickFilter==='monster'
+          ?<FolderSectionHeader icon={Skull} label="Mostri" isOwner={isOwner}
+            onCreateFolder={entityFoldersReady?monsterSection.handleCreateFolder:undefined}
+            disabledReason={monsterSection.createDisabledReason}/>
+          :<FolderSectionHeader icon={Skull} label="Mostri" isOwner={isOwner}/>}
+         {activeQuickFilter==='monster'&&entityFoldersReady&&monsterSection.folderPath.length>0&&
+          <FolderBreadcrumb sectionLabel="Mostri" path={monsterSection.folderPath} entityType="monster"
+           dropTarget={monsterSection.dnd.dropTarget} onNavigate={monsterSection.setCurrentFolderId}/>}
+         {activeQuickFilter==='monster'&&entityFoldersReady
+          ?monsterSection.renderRows()
+          :monsters.map(item=>narrativeCard(item,'monster'))}
        </>}
       </div>}
      </div>
     </div>}
   </div>
   {!isOwner&&!sessionActive&&<div className="flex flex-col items-center gap-3 px-6 pb-6 text-center"><p className="text-sm text-[var(--dash-muted)]">In attesa che il Game Master avvii la sessione di gioco...</p></div>}
+  {([['npcs',npcSection],['monsters',monsterSection]] as const).map(([kind,section])=>
+   <div key={kind}>
+    {section.iconPickerFolder&&<FolderIconPicker
+     selectedIconId={section.iconPickerFolder.icon}
+     onSelect={section.selectFolderIcon}
+     onClose={section.closeIconPicker}/>}
+    {section.deleteFolderTarget&&<ConfirmDialog
+     title="Eliminare questa cartella?"
+     message={section.deleteFolderCascadeContent
+      ?`"${section.deleteFolderTarget.name}" e tutto il suo contenuto verranno eliminati definitivamente. Questa azione non �� reversibile.`
+      :`"${section.deleteFolderTarget.name}" verr�� eliminata. Le card al suo interno non vengono eliminate: torneranno semplicemente senza cartella.`}
+     confirmLabel={section.deleteFolderCascadeContent?'Elimina tutto':'Elimina'}
+     extraContent={section.deleteFolderContents&&(
+      <label className="flex items-start gap-2 text-sm">
+       <input type="checkbox" checked={section.deleteFolderCascadeContent}
+        onChange={event=>section.setDeleteFolderCascadeContent(event.target.checked)}/>
+       <span>Elimina anche il contenuto: {section.deleteFolderContents.itemCount} {section.itemLabel}
+        {section.deleteFolderContents.folderCount>0&&` e ${section.deleteFolderContents.folderCount} sotto-cartell${section.deleteFolderContents.folderCount===1?'a':'e'}`}
+       </span>
+      </label>
+     )}
+     onConfirm={()=>void section.confirmDeleteFolder()}
+     onCancel={section.cancelDeleteFolder}/>}
+   </div>)}
+  {npcSection.renderGhost()}
+  {monsterSection.renderGhost()}
  </div>;
 }

@@ -170,7 +170,8 @@ test('Aruba session reuses the ORIGINAL dice game engine and quick-roll state wi
    assert.match(src,/identity=\{campaignId:campaign.id,rollerId:user.id,rollerName:user.displayName\}/);
    assert.match(src,/rollDiceFormula\(\{identity,request\}\)/);
   assert.match(src,/result.visibility==='public'/);
-  assert.match(src,/secret rolls stay local/);
+  assert.match(src,/result\.visibility==='secret'&&campaign\.ownerId!==user\.id/);
+  assert.match(src,/isSecretDiceRollPayload\(result,campaign\.id,result\?\.rollerId\)/);
  assert.doesNotMatch(src,/supabase|sessionStorage|localStorage|Math\.random/);
  assert.match(engine,/cryptoDiceRng/);
  assert.match(engine,/validateDiceFormula/);

@@ -34,6 +34,7 @@ const make=()=>{
   },
   onPoiAction:payload=>{events.push({event:'poi',payload});},
   onLayerAction:payload=>{events.push({event:'layer',payload});},
+  onHistoryAction:payload=>{events.push({event:'history',payload});},
   onError:error=>errors.push(error.message),
  });
  const frame=(event,payload={})=>({
@@ -118,6 +119,16 @@ test('router and current-state bridge refuse revoked, locked and spoofed player 
   refs:[{family:'drawing',id:'draw'}],move:'back'}),false);
  assert.equal(x.events.length,2);
  host.disconnect();
+});
+test('routes verified player undo/redo into the original GM history handler',()=>{
+ const x=make();
+ assert.equal(x.dispatch.receiveFromPlayer(x.frame('map_history_action',{action:'undo'})),true);
+ assert.equal(x.dispatch.receiveFromPlayer(x.frame('map_history_action',{action:'redo'})),true);
+ assert.deepEqual(x.events,[
+  {event:'history',payload:{actorProfileId:player,chapterId:chapter,action:'undo'}},
+  {event:'history',payload:{actorProfileId:player,chapterId:chapter,action:'redo'}},
+ ]);
+ assert.equal(x.dispatch.receiveFromPlayer(x.frame('map_history_action',{action:'clear'})),false);
 });
 test('GM handler exceptions fail closed with no subsequent false acknowledgements',()=>{
  const errors=[];

@@ -184,15 +184,17 @@ test('shipping original TopBar is isolated from Supabase and uses real Aruba ide
  assert.doesNotMatch(main,/<header className="topbar">/);
 });
 
-test('shipping map tools activate only for owner SessionWorkspace with Aruba documents',()=>{
+test('shipping map tools activate for GM and verified player SessionWorkspaces',()=>{
  const main=read('../src/main.tsx');
  const shell=read('../../../src/app/layout/AppShell.tsx');
  const workspace=read('../src/ArubaOriginalSessionWorkspace.tsx');
  const channel=read('../src/ArubaSessionCampaignChannel.ts');
  assert.match(main,/const ownerSessionWorkspaceActive=section==='map'&&activeCampaignOwned&&user\.campaignDocumentsEnabled;/);
+ assert.match(main,/const playerSessionWorkspaceActive=section==='map'&&!!activeCampaign&&!activeCampaignOwned&&user\.gameSessionEnabled&&liveCampaignId===activeCampaign\.id&&liveChannelReady;/);
+ assert.match(main,/const mapSessionWorkspaceActive=ownerSessionWorkspaceActive\|\|playerSessionWorkspaceActive;/);
  assert.match(main,/contentAsMain=\{!ownerSessionWorkspaceActive\}/);
  assert.match(main,/contentAsMain=\{!ownerSessionWorkspaceActive\} stableContentNode/);
- assert.match(main,/sessionWorkspaceActive=\{ownerSessionWorkspaceActive\}/);
+ assert.match(main,/sessionWorkspaceActive=\{mapSessionWorkspaceActive\}/);
  assert.match(main,/activeCampaignOwned&&user\.campaignDocumentsEnabled&&\s*<ArubaOriginalSessionWorkspace/);
  assert.match(workspace,/<SessionWorkspace/);
  assert.match(workspace,/isOwner currentUserId=\{userId\}/);

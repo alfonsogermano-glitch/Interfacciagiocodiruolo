@@ -2,7 +2,7 @@
 // and identity come only from the authenticated bootstrap published by main.tsx.
 import {useSyncExternalStore} from 'react';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Scope={userId:string;campaignId:string;enabled:boolean;faceImagesEnabled?:boolean};
+type Scope={userId:string;campaignId:string;enabled:boolean;faceImagesEnabled?:boolean;standardStylesEnabled?:boolean};
 let current:Readonly<Scope&{revision:number}>|null=null;
 let revision=0;
 const listeners=new Set<()=>void>();

@@ -187,6 +187,7 @@ interface EntityDetailViewProps {
   /** Server-verified Aruba chapters for isolated narrative placement. When
    * provided, legacy Supabase placement loaders remain disabled. */
   arubaNarrativeChapters?: Chapter[];
+  arubaNarrativeEnvironments?: EntityReference[];
   arubaNarrativePlacementUnavailable?: boolean;
   /** Authoritative Aruba campaign ruleset for isolated narrative rendering. */
   arubaRuleset?: RulesetId;
@@ -216,6 +217,7 @@ export function EntityDetailView({
   arubaReadOnlyVisualAssets = [],
   arubaPortraitEditor,
   arubaNarrativeChapters,
+  arubaNarrativeEnvironments,
   arubaNarrativePlacementUnavailable = false,
   arubaRuleset,
   arubaIsolatedNarrative = false,
@@ -240,6 +242,7 @@ export function EntityDetailView({
   const isD20 = arubaIsolatedNarrative
     ? arubaRuleset === 'dnd5e' || arubaRuleset === 'pathfinder'
     : isDnD5e || isPathfinder;
+  const arubaEnvironmentsAvailable = arubaNarrativeEnvironments !== undefined;
 
   // Le tab modalita' custom/notable sono scelte di presentazione locali (non
   // dati salvati): vanno azzerate quando si passa a un'altra entita', altrimenti
@@ -299,7 +302,7 @@ export function EntityDetailView({
   useEffect(() => {
     if (arubaIsolatedNarrative) {
       setCampaignChapters(arubaNarrativeChapters ?? []);
-      setCampaignEnvironments([]);
+      setCampaignEnvironments(arubaNarrativeEnvironments ?? []);
       return;
     }
     if (!campaignId || (entityType !== 'npc' && entityType !== 'monster')) {
@@ -318,7 +321,7 @@ export function EntityDetailView({
       setCampaignEnvironments(environments);
     })();
     return () => { cancelled = true; };
-  }, [campaignId, entityType, arubaIsolatedNarrative, arubaNarrativeChapters]);
+  }, [campaignId, entityType, arubaIsolatedNarrative, arubaNarrativeChapters, arubaNarrativeEnvironments]);
 
   const legamePool = (campaignId ? campaignCharacters : linkableCharacters).filter(c => c.id !== entity?.id);
 
@@ -1101,7 +1104,7 @@ export function EntityDetailView({
                   <select
                     aria-label="Luogo"
                     value={entity.environmentId ?? ''}
-                    disabled={arubaIsolatedNarrative}
+                    disabled={arubaIsolatedNarrative && !arubaEnvironmentsAvailable}
                     onChange={(e) => onUpdate({ ...entity, environmentId: e.target.value || null })}
                     className="w-full rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-2 py-1.5 text-sm text-[var(--dash-text-strong)] outline-none focus:border-[var(--dash-accent)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -1112,7 +1115,7 @@ export function EntityDetailView({
                         <option key={environment.id} value={environment.id}>{environment.name}</option>
                       ))}
                   </select>
-                  {arubaIsolatedNarrative && (
+                  {arubaIsolatedNarrative && !arubaEnvironmentsAvailable && (
                     <p className="mt-1 text-xs text-[var(--dash-muted)]">
                       I luoghi non hanno ancora un archivio Aruba: il campo resta disabilitato.
                     </p>
@@ -1290,7 +1293,7 @@ export function EntityDetailView({
                   <select
                     aria-label="Luogo"
                     value={entity.environmentId ?? ''}
-                    disabled={arubaIsolatedNarrative}
+                    disabled={arubaIsolatedNarrative && !arubaEnvironmentsAvailable}
                     onChange={(e) => onUpdate({ ...entity, environmentId: e.target.value || null })}
                     className="w-full rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-input)] px-2 py-1.5 text-sm text-[var(--dash-text-strong)] outline-none focus:border-[var(--dash-accent)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -1301,7 +1304,7 @@ export function EntityDetailView({
                         <option key={environment.id} value={environment.id}>{environment.name}</option>
                       ))}
                   </select>
-                  {arubaIsolatedNarrative && (
+                  {arubaIsolatedNarrative && !arubaEnvironmentsAvailable && (
                     <p className="mt-1 text-xs text-[var(--dash-muted)]">
                       I luoghi non hanno ancora un archivio Aruba: il campo resta disabilitato.
                     </p>

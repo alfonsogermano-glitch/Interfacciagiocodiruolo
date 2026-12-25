@@ -15,6 +15,8 @@ import {useArubaDiceScope} from './ArubaDiceScope';
 import {DiceCapabilitiesProvider} from '../../../src/app/components/session/dice/DiceCapabilitiesContext';
 import {holdDiceRoll,releaseDiceRoll} from './dice-roll-reveal.mjs';
 import {selectFreshDiceStarts} from './dice-start-selection.mjs';
+import {useCampaignChannel} from './ArubaSessionCampaignChannel';
+import {isSecretDiceRollPayload} from './ArubaSecretDicePayload.mjs';
 
 type Identity={id:string;displayName:string};
 type Campaign={id:string;ownerId:string;name:string;ruleset:string};
@@ -61,6 +63,18 @@ export function ArubaDiceToolsProvider({user,campaign,chatEnabled,children}:{
  const initialShared=useRef(true);
  const historyOpenRef=useRef(historyOpen);historyOpenRef.current=historyOpen;
  const animationsRef=useRef(animationsEnabled);animationsRef.current=animationsEnabled;
+ // Secret player rolls travel only over the verified campaign DataChannel to
+ // the GM, matching the original private GM topic without server persistence.
+ const campaignChannel=useCampaignChannel(campaign.id,{onBroadcast:{
+  dice_roll:message=>{
+   if(campaign.ownerId!==user.id)return;
+   const result=message?.payload;
+   if(!isSecretDiceRollPayload(result,campaign.id,result?.rollerId)||result.rollerId===user.id)return;
+   setRolls(current=>current.some(roll=>roll.id===result.id)?current:[result,...current].slice(0,100));
+   if(!historyOpenRef.current)setUnread(true);
+   if(animationsRef.current)setAnimation(result);
+  },
+ }});
  const animationComplete=(id?:string)=>{
   const pending=pendingRollPublish.current;
   if(id&&pending?.id!==id)return;
@@ -128,8 +142,16 @@ export function ArubaDiceToolsProvider({user,campaign,chatEnabled,children}:{
    knownSharedRollIds.current.add(result.id);
    if(!historyOpen)setUnread(true);
   };
-  // Until the private GM transport is implemented, secret rolls stay local.
-  // Public results enter chat/history only after the 3D animation settles.
+  // A player's secret roll is delivered only to the GM over the verified live
+  // channel; the GM's own secret rolls remain local. Public results enter
+  // chat/history only after the 3D animation settles.
+  if(result.visibility==='secret'&&campaign.ownerId!==user.id){
+   reveal();
+   void campaignChannel.send('dice_roll',result as unknown as Record<string,unknown>).then(sent=>{
+    if(!sent)toast.error('Tiro segreto registrato localmente, ma non inviato al Game Master.');
+   }).catch(()=>toast.error('Tiro segreto registrato localmente, ma non inviato al Game Master.'));
+   return result;
+  }
   if(chatEnabled&&result.visibility==='public'){
    // The authorized start notification precedes the animation; the actual
    // chat result is still written only after it has settled on this screen.
@@ -205,7 +227,7 @@ export function ArubaOriginalDicePanel({onClose,enabled}:{onClose:()=>void;enabl
  return <section aria-label="Libreria dadi della campagna">
   <SlideOverPanel isOpen onClose={onClose} rightOffset="5rem" widthClassName="max-w-none"
    panelWidth={Math.max(320,Math.min(1024,window.innerWidth-180))}>
-   <p className="muted" role="status">I tiri segreti restano solo in questo browser finché non esiste un trasporto GM autorizzato.</p>
+   <p className="muted" role="status">I tiri segreti dei giocatori vengono recapitati solo al GM nella sessione live; i tiri segreti del GM restano locali.</p>
    {enabled?<SessionDicePanel/>:<p role="status">La libreria formule non è autorizzata. Il tiro rapido resta disponibile.</p>}
   </SlideOverPanel>
  </section>;

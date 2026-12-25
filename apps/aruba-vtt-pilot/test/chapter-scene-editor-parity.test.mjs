@@ -37,10 +37,22 @@ test('routes every Chapter and Scene write through the authenticated Aruba adapt
  assert.match(manager,/import \{[\s\S]*?loadChapters,[\s\S]*?saveChapter as saveChapterToSupabase,[\s\S]*?deleteChapter as deleteChapterFromSupabase[\s\S]*?\} from '\.\/ArubaChapterEntities'/);
 });
 
-test('map upload uses the private Aruba chapter-map endpoint',()=>{
- assert.match(manager,/uploadArubaChapterMap\(fetch\.bind\(window\), campaignId, chapterDraft\.id, blob, file\.name\)/);
+test('map upload stays in memory and waits for explicit Save',()=>{
  assert.match(manager,/createChapterMapWebp/);
- assert.match(manager,/Mappa caricata e salvata nel Capitolo\./);
+ assert.match(manager,/pendingMapUploadRef\.current = \{ chapterId: targetChapterId, blob, fileName: file\.name \}/);
+ assert.match(manager,/Mappa pronta\. Premi Salva modifiche per confermare\./);
+ assert.match(manager,/await uploadArubaChapterMap\(\s*fetch\.bind\(window\), campaignId, nextChapter\.id, pendingMap\.blob, pendingMap\.fileName/);
+ assert.match(manager,/if \(pendingMap && pendingMap\.chapterId === nextChapter\.id\)/);
+ assert.match(manager,/URL\.createObjectURL\(blob\)/);
+ assert.match(manager,/URL\.revokeObjectURL/);
+ assert.match(manager,/Anteprima mappa del capitolo/);
+ assert.match(manager,/Rimuovi mappa/);
+ assert.match(manager,/Mappa rimossa dalla bozza\. Premi Salva modifiche per confermare\./);
+ assert.match(manager,/data-map-upload-dialog="true"/);
+ assert.match(manager,/data-map-upload-dropzone="true"/);
+ assert.match(manager,/Carica mappa dal PC/);
+ assert.match(manager,/Trascina l'immagine qui/);
+ assert.match(manager,/handleMapDrop/);
 });
 
 test('mounts the original ChapterManager from the real pilot navigation',()=>{

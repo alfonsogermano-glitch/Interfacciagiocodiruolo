@@ -13,6 +13,8 @@ import type {Character} from '../../../src/types/character';
 import {ArubaClaimedCharacterPortrait} from './ArubaClaimedCharacterPortrait';
 import {personalCampaignSheet} from './client.mjs';
 import {sheetGroupKey,readSheetGroups,writeSheetGroups} from './session-sheet-groups.mjs';
+import {dropSessionMapToken} from '../../../src/app/components/session/sessionMapTokenDropStore';
+import type {SessionMapTokenVisual} from '../../../src/types/sessionMapToken';
 type Campaign={id:string;ownerId:string;name:string};
 type Sheet={id:string;campaignId:string;ownerId:string;name:string;status:string;sheetData:Record<string,unknown>;personalOwnerId?:string;personalRevision?:number;canEditPersonal?:boolean;personalCoverUrl?:string};
 /** Player session uses the original session rows and EntityDetailView.
@@ -51,6 +53,43 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
  const saveQueue=useRef<Promise<void>>(Promise.resolve());
   const saveRevision=useRef(0);
   const personalRevisions=useRef(new Map<string,number>());
+ const tokenDragCleanup=useRef<(()=>void)|null>(null);
+ useEffect(()=>()=>tokenDragCleanup.current?.(),[]);
+ // Drag a player-owned/claimed character onto the map, like the original
+ // SessionCharactersPanel; the GM validates and creates the token.
+ const beginTokenDrag=(visual:SessionMapTokenVisual)=>(event:React.PointerEvent<HTMLSpanElement>)=>{
+  if(event.button!==0||verifying||saving||releasing||!campaignId)return;
+  event.preventDefault();event.stopPropagation();
+  const portrait=event.currentTarget.parentElement?.querySelector('img[src^="data:image/"]');
+  const imageLoaded=portrait instanceof HTMLImageElement&&portrait.complete&&portrait.naturalWidth>0;
+  const tokenVisual=visual.entityKind==='pg'&&portraitsEnabled&&imageLoaded
+   ?{...visual,portraitImageUrl:`/vtt/character-portrait/${visual.entityId}/image?campaignId=${campaignId}`}
+   :visual;
+  tokenDragCleanup.current?.();
+  const panel=event.currentTarget.closest<HTMLElement>('[data-session-slide-over]');
+  if(!panel)return;
+  const previousPointerEvents=panel.style.pointerEvents;
+  const previousOpacity=panel.style.opacity;
+  const ghost=document.createElement('div');
+  ghost.setAttribute('data-aruba-token-drag-ghost','');
+  ghost.textContent=visual.name;
+  ghost.style.cssText='position:fixed;z-index:10020;pointer-events:none;padding:8px 12px;border:1px solid var(--dash-accent);border-radius:12px;background:var(--dash-panel);color:var(--dash-text-strong);font-size:12px;box-shadow:0 12px 30px #0008;';
+  document.body.appendChild(ghost);
+  const move=(point:PointerEvent)=>{ghost.style.left=`${point.clientX+12}px`;ghost.style.top=`${point.clientY+12}px`;};
+  move(event.nativeEvent);
+  panel.style.pointerEvents='none';panel.style.opacity='0.15';
+  const controller=new AbortController();
+  const cleanup=()=>{
+   controller.abort();panel.style.pointerEvents=previousPointerEvents;
+   panel.style.opacity=previousOpacity;ghost.remove();tokenDragCleanup.current=null;
+  };
+  tokenDragCleanup.current=cleanup;
+  window.addEventListener('pointermove',move,{signal:controller.signal});
+  window.addEventListener('pointerup',point=>{
+   if(point.pointerId===event.pointerId){dropSessionMapToken(tokenVisual,point.clientX,point.clientY);cleanup();}
+  },{signal:controller.signal});
+  window.addEventListener('pointercancel',point=>{if(point.pointerId===event.pointerId)cleanup();},{signal:controller.signal});
+ };
  // Invalidate any pending detail authorization when the campaign changes.
  const revision=useRef(0);
   async function openAssigned(id:string){
@@ -273,9 +312,10 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
    <SectionHeader title="Personaggi" count={characters.length} isOpen={groups.pg}
     onToggle={()=>setGroups(g=>({...g,pg:!g.pg}))}/>
     {groups.pg&&!loading&&!error&&<div className="space-y-1 px-2 pb-2">
-    {characters.map(c=><div key={c.id} data-player-character-id={c.id}>
+    {characters.map(c=>{const canDrag=c.canEditPersonal===true||(claimsEnabled&&claimedCharacterIds.has(c.id));return <div key={c.id} data-player-character-id={c.id}>
        <ArubaSessionSheetRow name={c.name} disabled={verifying||saving} menuOpensRow={false}
        selected={!narrativeOpen&&openId===c.id} label={'Apri scheda di '+c.name}
+       onTokenPointerDown={canDrag?beginTokenDrag({entityKind:'pg',entityId:c.id,name:c.name,ownerProfileId:userId}):undefined}
        onOpen={()=>void openAssigned(c.id)}
        subtitle={[c.sheetData.style,c.sheetData.viaggio].filter(Boolean).join(' · ')}
         menuItems={claimsEnabled&&claimedCharacterIds.has(c.id)?[{
@@ -284,7 +324,7 @@ export function ArubaAssignedCharacterPanel({portraitsEnabled=false,visualAssets
        }]:undefined}
        portrait={campaignId?<ArubaSessionSheetPortrait campaignId={campaignId}
         characterId={c.id} name={c.name} enabled={portraitsEnabled}/>:undefined}/>
-   </div>)}
+   </div>;})}
     </div>}
     {campaignId&&<div data-player-available-characters>
      <SectionHeader title="PRECOMPILATI" count={available.length} isOpen={groups.available}

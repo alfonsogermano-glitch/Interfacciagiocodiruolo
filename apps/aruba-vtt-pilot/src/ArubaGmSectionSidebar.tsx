@@ -10,6 +10,6 @@ const icons:Record<string,ComponentType<{className?:string}>>={
  situations:ScrollIcon,phases:PlayIcon,combat:SwordIcon,'visual-assets':ImageIcon,
 };
 
-export function ArubaGmSectionSidebar(props:{activeTab:string;onChangeTab:(id:string)=>void}){
+export function ArubaGmSectionSidebar(props:{activeTab:string;onChangeTab:(id:string)=>void;onGoBack?:()=>void}){
  return <GmSectionSidebar {...props} iconOverrides={icons}/>;
 }

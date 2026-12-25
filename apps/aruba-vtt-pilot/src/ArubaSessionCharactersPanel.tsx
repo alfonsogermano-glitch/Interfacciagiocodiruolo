@@ -1,10 +1,16 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as Pencil,EyeIcon as Eye,EyeSlashIcon as EyeOff} from '@phosphor-icons/react';
+import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as Pencil,EyeIcon as Eye,EyeSlashIcon as EyeOff,UserMinusIcon as UserMinus,TrashIcon as Trash2} from '@phosphor-icons/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
-import {listCharacterDrafts,listCharacterAssignments,listArubaNarrativeContent,listOwnedCampaigns,copyCharacterToCampaign} from './client.mjs';
+import {listCharacterDrafts,listCharacterAssignments,listArubaNarrativeContent,deleteArubaNarrativeContent,listOwnedCampaigns,copyCharacterToCampaign} from './client.mjs';
+import {assignArubaNarrativeFolder,copyArubaNarrativeContent,unassignArubaNarrativeContent} from './campaign-entity-folders-client.mjs';
 import {sheetGroupKey,readSheetGroups,writeSheetGroups,splitGmSheets} from './session-sheet-groups.mjs';
 import {SectionHeader} from '../../../src/app/components/session/shared/SectionHeader';
+import {FolderBreadcrumb} from '../../../src/app/components/shared/FolderBreadcrumb';
+import {FolderIconPicker} from '../../../src/app/components/shared/FolderIconPicker';
+import {ConfirmDialog} from '../../../src/app/components/shared/ConfirmDialog';
+import {reorderIds} from '../../../src/app/components/session/shared/useFolderDragDrop';
+import {useArubaOriginalFolderSection} from './ArubaOriginalFolderBoundary';
 import {ArubaCharacterDetailPanel} from './ArubaCharacterDetailPanel';
 import {ArubaNarrativeDetailPanel} from './ArubaNarrativeDetailPanel';
 import {ArubaSessionSheetPortrait,type SheetPortraitFields} from './ArubaSessionSheetPortrait';
@@ -13,6 +19,8 @@ import {dropSessionMapToken} from '../../../src/app/components/session/sessionMa
 import type {SessionMapTokenVisual} from '../../../src/types/sessionMapToken';
 import {clampSheetsPanel,clampSheetsSidebar,readSheetsWidth,SHEETS_PANEL_KEY,SHEETS_SIDEBAR_KEY} from './session-sheets-layout.mjs';
 type Selection={kind:'pg'|'npcs'|'monsters';id:string;requestId?:number};
+type NarrativeEntry={id:string;name?:string;title?:string;role?:string;description?:string;ruleset?:string|null;visibleToPlayers?:boolean;folderId?:string|null}&SheetPortraitFields;
+type CopySource={kind:'pg'|'npcs'|'monsters';id:string;name:string;ruleset?:string|null};
 type CharacterEntry={
  id:string;campaignId:string;ownerId:string;name:string;
  status:'draft'|'active';sheetData:Record<string,unknown>;personalOwnerId?:string;personalOwnerDisplayName?:string;
@@ -22,10 +30,11 @@ type CharacterEntry={
  * Narrative entries come from the authorized campaign API, not the quarantined
  * global/historical catalog. Failed groups remain visibly distinct from empty. */
 export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName,initialSelection,onClose,narrativeEnabled=false,
+  entityFoldersEnabled=false,
   ruleset='hsc',notesEnabled=false,narrativeNotesEnabled=false,portraitsEnabled=false,visualAssetsEnabled=false,onChanged=()=>{},registerPanelGuard,copyEnabled=false}:{
  campaignId:string;ownerId:string;ownerDisplayName?:string;initialSelection?:Selection|null;
  onClose:()=>void;
- narrativeEnabled?:boolean;ruleset?:string;notesEnabled?:boolean;narrativeNotesEnabled?:boolean;
+ narrativeEnabled?:boolean;entityFoldersEnabled?:boolean;ruleset?:string;notesEnabled?:boolean;narrativeNotesEnabled?:boolean;
  portraitsEnabled?:boolean;visualAssetsEnabled?:boolean;onChanged?:()=>void;
   registerPanelGuard?:(guard:(()=>Promise<void>)|null)=>void;
   copyEnabled?:boolean;
@@ -36,8 +45,8 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
  const [error,setError]=useState<string|null>(null);
  const [retry,setRetry]=useState(0);
   const [loadedKey,setLoadedKey]=useState('');
-   const [npcs,setNpcs]=useState<({id:string;name?:string;title?:string;role?:string;visibleToPlayers?:boolean}&SheetPortraitFields)[]>([]);
-   const [monsters,setMonsters]=useState<({id:string;name?:string;title?:string;role?:string;visibleToPlayers?:boolean}&SheetPortraitFields)[]>([]);
+   const [npcs,setNpcs]=useState<NarrativeEntry[]>([]);
+   const [monsters,setMonsters]=useState<NarrativeEntry[]>([]);
   const [narrativeError,setNarrativeError]=useState<string|null>(null);
   const [narrativeBusy,setNarrativeBusy]=useState(false);
     const groupKey=sheetGroupKey(ownerId,campaignId,'gm');
@@ -53,11 +62,15 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    const [copyCampaigns,setCopyCampaigns]=useState<{id:string;name:string;ruleset:string}[]>([]);
    const [isCopying,setIsCopying]=useState(false);
     const [actionError,setActionError]=useState<string|null>(null);
-    const [copySource,setCopySource]=useState<CharacterEntry|null>(null);
+    const [copySource,setCopySource]=useState<CopySource|null>(null);
     const [copyLoading,setCopyLoading]=useState(false);
     const [copyLoadError,setCopyLoadError]=useState<string|null>(null);
     const [copyLoadRetry,setCopyLoadRetry]=useState(0);
     const copyBusy=useRef(false);
+    const [confirmUnassign,setConfirmUnassign]=useState<{kind:'npcs'|'monsters';id:string;name:string}|null>(null);
+    const [confirmDelete,setConfirmDelete]=useState<{kind:'npcs'|'monsters';id:string;name:string}|null>(null);
+    const [entityBusy,setEntityBusy]=useState(false);
+    const foldersContainerRef=useRef<HTMLDivElement|null>(null);
     const [narrativeAction,setNarrativeAction]=useState<{
      kind:'pg'|'npcs'|'monsters';entityId:string;action:'rename'|'visibility';requestId:number;
     }|null>(null);
@@ -168,26 +181,36 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
      }finally{switchingRef.current=false;setSwitching(false);finish();}
    }
  const handleConfirmCopy=async()=>{
-    if(!copyEnabled||!copySource||!copyTargetId||copyBusy.current||
+    if(!copySource||!copyTargetId||copyBusy.current||
     !copyCampaigns.some(c=>c.id===copyTargetId))return;
+    if(copySource.kind==='pg'&&!copyEnabled)return;
+    if(copySource.kind!=='pg'&&!narrativeEnabled)return;
    copyBusy.current=true;
   setIsCopying(true);setActionError(null);
   try{
     await leaveGuard.current?.();
-    await copyCharacterToCampaign(fetch,copySource.id,copyTargetId,ownerId);
+    if(copySource.kind==='pg')
+     await copyCharacterToCampaign(fetch,copySource.id,copyTargetId,ownerId);
+    else
+     await copyArubaNarrativeContent(fetch,campaignId,copySource.kind,copySource.id,copyTargetId);
     setCopyDialogOpen(false);setCopyTargetId(null);
     onChanged();
   }catch(e){
-   setActionError(e instanceof Error?e.message:'Impossibile copiare il personaggio nella campagna di destinazione');
+   setActionError(e instanceof Error?e.message:'Impossibile copiare il contenuto nella campagna di destinazione');
   }finally{
     setIsCopying(false);
     copyBusy.current=false;
   }
  };
-  const openCopyDialog=(source?:CharacterEntry)=>{
-   const row=source??characters.find(c=>selected?.kind==='pg'&&c.id===selected.id);
-    if(!copyEnabled||!row||copyBusy.current)return;
-   setCopySource(row);setCopyDialogOpen(true);setCopyTargetId(null);setActionError(null);
+  const openCopyDialog=(source?:CharacterEntry|NarrativeEntry,kind:'pg'|'npcs'|'monsters'='pg')=>{
+   const row=source??(kind==='pg'?characters.find(c=>selected?.kind==='pg'&&c.id===selected.id):undefined);
+    if(!row||copyBusy.current)return;
+    if(kind==='pg'&&!copyEnabled)return;
+    if(kind!=='pg'&&!narrativeEnabled)return;
+   const narrativeRow=row as NarrativeEntry;
+   setCopySource({kind,id:row.id,name:kind==='pg'?(row as CharacterEntry).name:(narrativeRow.name??narrativeRow.title??'Senza nome'),
+    ruleset:kind==='pg'?ruleset:(narrativeRow.ruleset??null)});
+   setCopyDialogOpen(true);setCopyTargetId(null);setActionError(null);
   };
   const closeCopyDialog=()=>{
    if(copyBusy.current)return;
@@ -198,13 +221,14 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
   if(!copyDialogOpen)return;
    setCopyCampaigns([]);
    setCopyLoading(true);setCopyLoadError(null);
+   const copyRuleset=copySource?.kind==='pg'?ruleset:(copySource?.ruleset??ruleset);
   void listOwnedCampaigns(fetch,ownerId).then(list=>{
    if(!active)return;
-   setCopyCampaigns(list.filter(c=>c.ruleset===ruleset&&c.id!==campaignId));
+   setCopyCampaigns(list.filter(c=>c.ruleset===copyRuleset&&c.id!==campaignId));
    }).catch(e=>{if(active)setCopyLoadError(e instanceof Error?e.message:'Caricamento campagne non riuscito');})
     .finally(()=>{if(active)setCopyLoading(false);});
   return()=>{active=false;};
-  },[copyDialogOpen,ownerId,ruleset,campaignId,copyLoadRetry]);
+  },[copyDialogOpen,ownerId,ruleset,campaignId,copyLoadRetry,copySource?.kind,copySource?.ruleset]);
  const requestKey=campaignId+':'+ownerId+':'+retry;
  useEffect(()=>{
   let active=true;
@@ -251,6 +275,140 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    await transitionFinished.current;
    if(await transition({kind,id:entityId}))
     setNarrativeAction({kind,entityId,action,requestId:++narrativeActionId.current});
+  };
+  const entityFoldersReady=narrativeEnabled&&entityFoldersEnabled;
+  const applyNarrativeList=(kind:'npcs'|'monsters',updater:(rows:NarrativeEntry[])=>NarrativeEntry[])=>{
+   if(kind==='npcs')setNpcs(updater);else setMonsters(updater);
+  };
+  function moveNarrativeFolder(kind:'npcs'|'monsters',itemId:string,folderId:string|null){
+   let current:NarrativeEntry|undefined;
+   if(kind==='npcs')current=npcs.find(row=>row.id===itemId);
+   else current=monsters.find(row=>row.id===itemId);
+   if(!current)return;
+   const section=kind==='npcs'?npcSection:monsterSection;
+   let resolvedFolderId=folderId;
+   if(resolvedFolderId!==null&&current.folderId===resolvedFolderId)
+    resolvedFolderId=section.folders.find(folder=>folder.id===resolvedFolderId)?.parentFolderId??null;
+   const previous=current;
+   applyNarrativeList(kind,rows=>rows.map(row=>row.id===itemId?{...row,folderId:resolvedFolderId}:row));
+   void assignArubaNarrativeFolder(fetch,campaignId,kind,itemId,resolvedFolderId).catch(reason=>{
+    applyNarrativeList(kind,rows=>rows.map(row=>row.id===itemId?previous:row));
+    setActionError(reason instanceof Error?reason.message:'Spostamento contenuto non riuscito');
+   });
+  }
+  function reorderNarrativeCards(kind:'npcs'|'monsters',itemId:string,beforeItemId:string|null){
+   applyNarrativeList(kind,current=>{
+    const folderId=current.find(item=>item.id===itemId)?.folderId??null;
+    const directIds=current.filter(item=>(item.folderId??null)===folderId).map(item=>item.id);
+    const orderedIds=reorderIds(directIds,itemId,beforeItemId);
+    const orderedItems=orderedIds.map(id=>current.find(item=>item.id===id)!);
+    let index=0;
+    return current.map(item=>directIds.includes(item.id)?orderedItems[index++]:item);
+   });
+  }
+  async function handleNarrativeFolderDeleted(kind:'npcs'|'monsters',deletedFolderId:string,cascade:boolean){
+   if(cascade){
+    try{
+     const fresh=await listArubaNarrativeContent(fetch,campaignId,kind);
+     applyNarrativeList(kind,()=>fresh);
+     if(selected?.kind===kind&&!fresh.some(row=>row.id===selected.id))setSelected(null);
+     onChanged();
+    }catch(reason){
+     setNarrativeError(reason instanceof Error?reason.message:'Impossibile ricaricare i contenuti');
+    }
+   }else{
+    applyNarrativeList(kind,rows=>rows.map(row=>row.folderId===deletedFolderId?{...row,folderId:null}:row));
+   }
+  }
+  const npcSection=useArubaOriginalFolderSection<NarrativeEntry>({
+   entityType:'npc',campaignId,sessionKey:ownerId,sessionReady:true,canEdit:true,
+   enabled:entityFoldersReady,items:npcs,
+   renderCard:entry=>renderNarrativeRow('npcs',entry),
+   renderGhostCard:entry=><div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-3 py-2 text-sm">{entry.name||entry.title||'Senza nome'}</div>,
+   itemLabel:'PNG',
+   onMoveCard:(itemId,folderId)=>moveNarrativeFolder('npcs',itemId,folderId),
+   onReorderCards:(itemId,beforeItemId)=>reorderNarrativeCards('npcs',itemId,beforeItemId),
+   onFolderDeleted:(deletedFolderId,cascade)=>handleNarrativeFolderDeleted('npcs',deletedFolderId,cascade),
+   containerRef:foldersContainerRef,
+   maxVisibleDescendantShortcuts:4,
+   menuColors:{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'},
+  });
+  const monsterSection=useArubaOriginalFolderSection<NarrativeEntry>({
+   entityType:'monster',campaignId,sessionKey:ownerId,sessionReady:true,canEdit:true,
+   enabled:entityFoldersReady,items:monsters,
+   renderCard:entry=>renderNarrativeRow('monsters',entry),
+   renderGhostCard:entry=><div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-3 py-2 text-sm">{entry.name||entry.title||'Senza nome'}</div>,
+   itemLabel:'Mostri',
+   onMoveCard:(itemId,folderId)=>moveNarrativeFolder('monsters',itemId,folderId),
+   onReorderCards:(itemId,beforeItemId)=>reorderNarrativeCards('monsters',itemId,beforeItemId),
+   onFolderDeleted:(deletedFolderId,cascade)=>handleNarrativeFolderDeleted('monsters',deletedFolderId,cascade),
+   containerRef:foldersContainerRef,
+   maxVisibleDescendantShortcuts:4,
+   menuColors:{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'},
+  });
+  const npcCurrentViewEmpty=entityFoldersReady&&
+   npcSection.folders.filter(folder=>folder.parentFolderId===npcSection.currentFolderId).length===0&&
+   npcs.filter(row=>(row.folderId??null)===npcSection.currentFolderId).length===0;
+  const monsterCurrentViewEmpty=entityFoldersReady&&
+   monsterSection.folders.filter(folder=>folder.parentFolderId===monsterSection.currentFolderId).length===0&&
+   monsters.filter(row=>(row.folderId??null)===monsterSection.currentFolderId).length===0;
+  const narrativeName=(entry:NarrativeEntry)=>entry.name||entry.title||'Senza nome';
+  const narrativeMenuItems=(kind:'npcs'|'monsters',entry:NarrativeEntry)=>[
+   {key:'rename',icon:<Pencil className="h-4 w-4"/>,label:'Rinomina',
+    onClick:()=>void runNarrativeAction(kind,entry.id,'rename')},
+   {key:'copy',icon:<Copy className="h-4 w-4"/>,label:"Copia in un'altra campagna",
+    disabled:!narrativeEnabled,tooltip:narrativeEnabled?undefined:'Servizio copia non disponibile',
+    onClick:()=>openCopyDialog(entry,kind)},
+   {key:'unassign',icon:<UserMinus className="h-4 w-4"/>,label:'Rimuovi dalla campagna',
+    onClick:()=>{setActionError(null);setConfirmUnassign({kind,id:entry.id,name:narrativeName(entry)});}},
+   {key:'visibility',icon:entry.visibleToPlayers?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>,
+    label:entry.visibleToPlayers?'Rendi invisibile ai giocatori':'Rendi visibile ai giocatori',
+    onClick:()=>void runNarrativeAction(kind,entry.id,'visibility')},
+   {key:'delete',icon:<Trash2 className="h-4 w-4"/>,label:kind==='npcs'?'Elimina il PNG':'Elimina il mostro',
+    danger:true,onClick:()=>{setActionError(null);setConfirmDelete({kind,id:entry.id,name:narrativeName(entry)});}},
+  ];
+  function renderNarrativeRow(kind:'npcs'|'monsters',entry:NarrativeEntry){
+   const name=narrativeName(entry);
+   return <ArubaSessionSheetRow key={entry.id} disabled={switching} name={name}
+    onTokenPointerDown={beginTokenDrag({entityKind:kind==='npcs'?'png':'mostro',
+     entityId:entry.id,name,
+     portraitImageUrl:entry.portraitImageUrl,
+     portraitSourceImageUrl:entry.portraitSourceImageUrl,
+     portraitCropArea:entry.portraitCropArea,
+     hiddenFromPlayers:!entry.visibleToPlayers,ownerProfileId:ownerId})}
+    subtitle={kind==='npcs'?entry.role||'PNG':'Mostro'}
+    hiddenFromPlayers={!entry.visibleToPlayers}
+    selected={selected?.kind===kind&&selected.id===entry.id}
+    onOpen={()=>void transition({kind,id:entry.id})}
+    label={'Apri scheda '+(kind==='npcs'?'PNG':'Mostro')+' di '+name}
+    menuItems={narrativeMenuItems(kind,entry)}
+    portrait={<ArubaSessionSheetPortrait {...entry} campaignId={campaignId} name={name}/>}/>;
+  }
+  const handleConfirmUnassign=async()=>{
+   if(!confirmUnassign||entityBusy)return;
+   setEntityBusy(true);setActionError(null);
+   try{
+    await leaveGuard.current?.();
+    await unassignArubaNarrativeContent(fetch,campaignId,confirmUnassign.kind,confirmUnassign.id);
+    applyNarrativeList(confirmUnassign.kind,rows=>rows.filter(row=>row.id!==confirmUnassign.id));
+    if(selected?.kind===confirmUnassign.kind&&selected.id===confirmUnassign.id)setSelected(null);
+    setConfirmUnassign(null);onChanged();
+   }catch(reason){
+    setActionError(reason instanceof Error?reason.message:'Rimozione dalla campagna non riuscita');
+   }finally{setEntityBusy(false);}
+  };
+  const handleConfirmDeleteNarrative=async()=>{
+   if(!confirmDelete||entityBusy)return;
+   setEntityBusy(true);setActionError(null);
+   try{
+    await leaveGuard.current?.();
+    await deleteArubaNarrativeContent(fetch,campaignId,confirmDelete.kind,confirmDelete.id);
+    applyNarrativeList(confirmDelete.kind,rows=>rows.filter(row=>row.id!==confirmDelete.id));
+    if(selected?.kind===confirmDelete.kind&&selected.id===confirmDelete.id)setSelected(null);
+    setConfirmDelete(null);onChanged();
+   }catch(reason){
+    setActionError(reason instanceof Error?reason.message:'Eliminazione contenuto non riuscita');
+   }finally{setEntityBusy(false);}
   };
   return <section className="aruba-session-characters-host" aria-label="Schede della sessione">
     <SlideOverPanel isOpen onClose={()=>{if(copyDialogOpen)closeCopyDialog();else void transition(null,true);}} widthClassName="max-w-none"
@@ -301,40 +459,39 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
        )}</div>}
       </div>}
      {narrativeEnabled&&<>
-      {narrativeBusy&&<p role="status">Caricamento PNG e Mostri…</p>}
+      <div ref={foldersContainerRef}>
+      {narrativeBusy&&<p role="status">Caricamento PNG e Mostri...</p>}
       {narrativeError&&<p role="alert" className="error">{narrativeError}</p>}
+      {actionError&&<p role="alert" className="error">{actionError}</p>}
       {(['npcs','monsters'] as const).map(kind=>{
        const entries=kind==='npcs'?npcs:monsters;
        const label=kind==='npcs'?'PNG':'Mostri';
+       const section=kind==='npcs'?npcSection:monsterSection;
+       const viewEmpty=kind==='npcs'?npcCurrentViewEmpty:monsterCurrentViewEmpty;
+       const entityType=kind==='npcs'?'npc':'monster';
        return <div key={kind}>
         <SectionHeader title={label} count={entries.length} isOpen={groups[kind]}
-         extraAction={groups[kind]?<button type="button" disabled aria-disabled="true" aria-label={'Nuova cartella '+(kind==='npcs'?'PNG':'Mostri')} title={'Cartelle '+(kind==='npcs'?'PNG':'Mostri')+' non ancora disponibili su Aruba'} className="flex shrink-0 cursor-not-allowed items-center rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] p-1.5 text-[var(--dash-muted)] disabled:opacity-40"><FolderPlus className="h-3.5 w-3.5"/></button>:undefined}
+         extraAction={groups[kind]&&entityFoldersReady?<button type="button"
+          onClick={section.handleCreateFolder}
+          disabled={section.createDisabledReason!==null}
+          aria-label={'Nuova cartella '+label}
+          className={`flex shrink-0 items-center rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] p-1.5 text-[var(--dash-muted)] transition-colors ${
+           section.createDisabledReason!==null?'cursor-not-allowed opacity-40':'hover:text-[var(--dash-text-strong)]'}`}>
+          <FolderPlus className="h-3.5 w-3.5"/></button>:undefined}
          onToggle={()=>setGroups(g=>({...g,[kind]:!g[kind]}))}/>
-        {groups[kind]&&<div className="space-y-1 px-2 pb-2">{entries.map(entry=>
-          <ArubaSessionSheetRow key={entry.id} disabled={switching} name={entry.name||entry.title||'Senza nome'}
-           onTokenPointerDown={beginTokenDrag({entityKind:kind==='npcs'?'png':'mostro',
-            entityId:entry.id,name:entry.name||entry.title||'Senza nome',
-            portraitImageUrl:entry.portraitImageUrl,
-            portraitSourceImageUrl:entry.portraitSourceImageUrl,
-            portraitCropArea:entry.portraitCropArea,
-            hiddenFromPlayers:!entry.visibleToPlayers,ownerProfileId:ownerId})}
-          subtitle={kind==='npcs'?entry.role||'PNG':'Mostro'}
-          hiddenFromPlayers={!entry.visibleToPlayers}
-          selected={selected?.kind===kind&&selected.id===entry.id}
-          onOpen={()=>void transition({kind,id:entry.id})}
-           label={'Apri scheda '+(kind==='npcs'?'PNG':'Mostro')+' di '+(entry.name||entry.title||'Senza nome')}
-           menuItems={[
-            {key:'rename',icon:<Pencil className="h-4 w-4"/>,label:'Rinomina',
-             onClick:()=>void runNarrativeAction(kind,entry.id,'rename')},
-            {key:'visibility',icon:entry.visibleToPlayers?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>,
-             label:entry.visibleToPlayers?'Rendi invisibile ai giocatori':'Rendi visibile ai giocatori',
-             onClick:()=>void runNarrativeAction(kind,entry.id,'visibility')},
-           ]}
-          portrait={<ArubaSessionSheetPortrait {...entry} campaignId={campaignId} name={entry.name||entry.title||'Senza nome'}/>}/>
-        )}</div>}
-        {groups[kind]&&!narrativeBusy&&!narrativeError&&entries.length===0&&<p className="muted">Nessun {label} nella campagna.</p>}
+        {groups[kind]&&<div className="space-y-1 px-2 pb-2">
+         {entityFoldersReady?<>
+          {section.folderPath.length>0&&<FolderBreadcrumb
+           sectionLabel={label} path={section.folderPath} entityType={entityType}
+           dropTarget={section.dnd.dropTarget} onNavigate={section.setCurrentFolderId} compact/>}
+          {section.renderRows()}
+          {viewEmpty&&<p className="muted">Nessun {label} nella campagna.</p>}
+         </>:entries.map(entry=>renderNarrativeRow(kind,entry))}
+        </div>}
+        {groups[kind]&&!entityFoldersReady&&!narrativeBusy&&!narrativeError&&entries.length===0&&<p className="muted">Nessun {label} nella campagna.</p>}
        </div>;
       })}
+      </div>
      </>}
      </aside>
     <div className="aruba-session-sidebar-resize" style={{left:sidebarWidth-4}} {...resizeHandle('sidebar')}/>
@@ -410,6 +567,46 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
         </Dialog.Content>
        </Dialog.Portal>
       </Dialog.Root>
+      {([['npcs',npcSection],['monsters',monsterSection]] as const).map(([kind,section])=>
+       <div key={kind}>
+        {section.iconPickerFolder&&<FolderIconPicker
+         selectedIconId={section.iconPickerFolder.icon}
+         onSelect={section.selectFolderIcon}
+         onClose={section.closeIconPicker}/>}
+        {section.deleteFolderTarget&&<ConfirmDialog
+         title="Eliminare questa cartella?"
+         message={section.deleteFolderCascadeContent
+          ?`"${section.deleteFolderTarget.name}" e tutto il suo contenuto verranno eliminati definitivamente. Questa azione non �� reversibile.`
+          :`"${section.deleteFolderTarget.name}" verr�� eliminata. Le card al suo interno non vengono eliminate: torneranno semplicemente senza cartella.`}
+         confirmLabel={section.deleteFolderCascadeContent?'Elimina tutto':'Elimina'}
+         extraContent={section.deleteFolderContents&&(
+          <label className="flex items-start gap-2 text-sm">
+           <input type="checkbox" checked={section.deleteFolderCascadeContent}
+            onChange={event=>section.setDeleteFolderCascadeContent(event.target.checked)}/>
+           <span>Elimina anche il contenuto: {section.deleteFolderContents.itemCount} {section.itemLabel}
+            {section.deleteFolderContents.folderCount>0&&` e ${section.deleteFolderContents.folderCount} sotto-cartell${section.deleteFolderContents.folderCount===1?'a':'e'}`}
+           </span>
+          </label>
+         )}
+         onConfirm={()=>void section.confirmDeleteFolder()}
+         onCancel={section.cancelDeleteFolder}/>}
+       </div>)}
+      {confirmUnassign&&<ConfirmDialog
+       title={`Rimuovere ${confirmUnassign.kind==='monsters'?'il mostro':'il PNG'} dalla campagna?`}
+       message={`${confirmUnassign.name} verr�� scollegato da questa campagna. Potrai ritrovarlo e riassegnarlo da Personaggi > PNG e mostri > Non in campagna.`}
+       confirmLabel="Rimuovi" danger={false}
+       extraContent={actionError?<p role="alert" className="text-xs text-red-300">{actionError}</p>:undefined}
+       onConfirm={()=>void handleConfirmUnassign()}
+       onCancel={()=>{if(!entityBusy)setConfirmUnassign(null);}}/>}
+      {confirmDelete&&<ConfirmDialog
+       title={`Eliminare definitivamente ${confirmDelete.name}?`}
+       message="Questa azione non pu�� essere annullata e canceller�� anche tutte le sue tab, comprese quelle nascoste."
+       confirmLabel="Elimina definitivamente"
+       extraContent={actionError?<p role="alert" className="text-xs text-red-300">{actionError}</p>:undefined}
+       onConfirm={()=>void handleConfirmDeleteNarrative()}
+       onCancel={()=>{if(!entityBusy)setConfirmDelete(null);}}/>}
+      {npcSection.renderGhost()}
+      {monsterSection.renderGhost()}
     </section>
     </div>
   </SlideOverPanel>

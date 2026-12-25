@@ -4,6 +4,10 @@ import {Tooltip,TooltipContent,TooltipTrigger} from '../../../src/app/components
 import {isPrivateChatUnread,loadPrivateChatInbox} from './ArubaPrivateChatService';
 import {loadChatMessages,loadLatestChatAt,readChatLastSeen,writeChatLastSeen} from './ArubaChatService';
 import {subscribeChatRefresh} from './chat-event-refresh.mjs';
+import {
+  SESSION_NOTE_OPEN_EVENT, SESSION_NOTE_PICK_EVENT,
+  type SessionNoteOpenRequest, type SessionNotePickRequest,
+} from '../../../src/app/components/session/sessionNoteBrowserEvents';
 /** Source-aligned icon order of original SessionRightSidebar.
  * Unsupported capabilities are genuinely disabled except the Aruba character list, never fake actions. */
 const shared=[
@@ -18,7 +22,7 @@ const gm=[
 ] as const;
 export function ArubaSessionRightRail({campaignId,userId,isGm,chatEnabled,notesEnabled,charactersEnabled,encountersEnabled,combatEnabled,activePanel,onToggleChat,onToggleNotes,onToggleCharacters,onToggleEncounters,onToggleCombat,onToggleDice}:{
   campaignId:string;userId:string;isGm:boolean;chatEnabled:boolean;notesEnabled:boolean;charactersEnabled:boolean;encountersEnabled:boolean;combatEnabled:boolean;
-  activePanel:'chat'|'notes'|'characters'|'dice'|'encounters'|'combat'|null;onToggleChat:()=>void;onToggleNotes:()=>void;onToggleCharacters:()=>void;onToggleEncounters:()=>void;onToggleCombat:()=>void;onToggleDice:()=>void;
+  activePanel:'chat'|'notes'|'characters'|'dice'|'encounters'|'combat'|null;onToggleChat:()=>void;onToggleNotes:()=>void;onOpenNotes:()=>void;onToggleCharacters:()=>void;onToggleEncounters:()=>void;onToggleCombat:()=>void;onToggleDice:()=>void;
 }){
   const [privateUnread,setPrivateUnread]=useState(false);
   const [chatUnread,setChatUnread]=useState(false);
@@ -69,6 +73,30 @@ export function ArubaSessionRightRail({campaignId,userId,isGm,chatEnabled,notesE
    document.addEventListener('visibilitychange',onVisible);
    return ()=>{cancelled=true;stop();document.removeEventListener('visibilitychange',onVisible);};
   },[campaignId,userId,chatEnabled]);
+  // Map PDI double-click and linked-note requests open the original Notes panel.
+  // The first event opens the route; the delivered re-dispatch reaches the
+  // mounted SessionNotesPanel exactly like the original SessionRightSidebar.
+  useEffect(()=>{
+   if(!notesEnabled)return;
+   const openNotePanel=(event:Event)=>{
+    const request=(event as CustomEvent<SessionNoteOpenRequest>).detail;
+    if(!request?.noteId||request.deliver)return;
+    onOpenNotes();
+    requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent(SESSION_NOTE_OPEN_EVENT,{detail:{...request,deliver:true}})));
+   };
+   const openNotePicker=(event:Event)=>{
+    const request=(event as CustomEvent<SessionNotePickRequest>).detail;
+    if(!request?.poiId||request.deliver)return;
+    onOpenNotes();
+    requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent(SESSION_NOTE_PICK_EVENT,{detail:{...request,deliver:true}})));
+   };
+   window.addEventListener(SESSION_NOTE_OPEN_EVENT,openNotePanel);
+   window.addEventListener(SESSION_NOTE_PICK_EVENT,openNotePicker);
+   return()=>{
+    window.removeEventListener(SESSION_NOTE_OPEN_EVENT,openNotePanel);
+    window.removeEventListener(SESSION_NOTE_PICK_EVENT,openNotePicker);
+   };
+  },[notesEnabled,onOpenNotes]);
   // Reading the chat clears the dot immediately, before the next server event.
   useEffect(()=>{
    if(!chatEnabled||!campaignId||activePanel!=='chat'||privateUnread)return;

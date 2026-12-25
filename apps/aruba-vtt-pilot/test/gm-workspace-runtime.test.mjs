@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {getGmWorkspaceRuntime,installGmWorkspaceRuntime} from '../src/ArubaGmWorkspaceRuntime.mjs';
 const campaign='00000000-0000-4000-8000-000000000001';
-const runtime={getCurrentMapContext:()=>({chapterId:'c',state:{}}),onTokenAction(){},onPoiAction(){},onLayerAction(){}};
+const runtime={getCurrentMapContext:()=>({chapterId:'c',state:{}}),onTokenAction(){},onPoiAction(){},onLayerAction(){},onHistoryAction(){}};
 test('authoritative workspace runtime has unique campaign ownership and revocable live getters',()=>{
  const handle=installGmWorkspaceRuntime(campaign,runtime);assert.equal(getGmWorkspaceRuntime(campaign),runtime);
  assert.throws(()=>installGmWorkspaceRuntime(campaign,runtime),/Unique authoritative/);

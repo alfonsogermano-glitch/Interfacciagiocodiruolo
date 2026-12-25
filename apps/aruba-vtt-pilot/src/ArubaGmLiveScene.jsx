@@ -6,13 +6,20 @@ import {createArubaVerifiedGmMapDispatch} from './ArubaVerifiedGmMapDispatch.mjs
 import {getGmWorkspaceRuntime} from './ArubaGmWorkspaceRuntime.mjs';
 import {projectOriginalMapForPlayer} from './ArubaOriginalMapRevisionProjection.mjs';
 import {createArubaLiveRetry} from './ArubaLiveConnectionRetry.mjs';
+import {isSecretDiceRollEvent} from './ArubaSecretDicePayload.mjs';
+import {authorizeHostMapPreview,authorizeVerifiedPlayerMapRequest} from './ArubaVerifiedPlayerMapAuthorization.mjs';
 
 const PERMANENT_LIVE_ERROR=/accesso alla campagna non valido|Credenziali TURN scadute o non valide|Nessun relay TURN disponibile|Invalid TURN|Invalid ICE|Configurazione ICE/;
 
 // Shared non-map traffic is safe to relay without inspecting private map state.
 // Map requests remain denied until SessionWorkspace supplies its current-state
 // dispatcher; authoritative map output remains denied until projection exists.
-const SHARED_EVENTS=new Set(['dice_roll','chat_message','chat_reaction','chat_delete','map_measurement']);
+const SHARED_EVENTS=new Set(['chat_message','chat_reaction','chat_delete','map_measurement']);
+const PREVIEW_EVENTS=new Set(['map_object_drag_preview','map_cone_direction_preview']);
+function isMapPreviewEvent(event,payload){
+ return PREVIEW_EVENTS.has(event)||
+  (event==='map_token_action'&&(payload?.action==='move-preview'||payload?.action==='move-preview-end'));
+}
 function visibleSceneEvent(campaignId,event,payload){
  if(event!=='active_scene_change'||!payload||typeof payload!=='object'||Array.isArray(payload))return false;
  const scene=payload.activeScene;
@@ -129,16 +136,55 @@ export function ArubaGmLiveScene({bootstrap,campaign,active,visible=true,onChann
        getCurrentMapContext:current.getCurrentMapContext,
        isVerifiedMember:({userId})=>binding?.hasAttachedUser(userId)===true,
        onTokenAction:current.onTokenAction,onPoiAction:current.onPoiAction,onLayerAction:current.onLayerAction,
+       onHistoryAction:current.onHistoryAction,
        onError:reportError}):null;
       return dispatcher;
      };
+     const currentMapContext=()=>getGmWorkspaceRuntime(campaign.id)?.getCurrentMapContext()??null;
+     const authorizePlayerPreview=(userId,event,payload)=>{
+      if(!isMapPreviewEvent(event,payload)||binding?.hasAttachedUser(userId)!==true)return null;
+      const current=currentMapContext();
+      if(!current||typeof current.chapterId!=='string'||!current.state)return null;
+      try{
+       return authorizeVerifiedPlayerMapRequest({
+        authenticatedUserId:userId,gmUserId:bootstrap.id,
+        campaignId:campaign.id,verifiedCampaignId:campaign.id,
+        chapterId:current.chapterId,state:current.state,event,payload,
+       });
+      }catch{return null;}
+     };
      binding=createVerifiedGmCampaignChannelBinding({
      campaignId:campaign.id,gmUserId:bootstrap.id,onError:reportError,
-     authorizePlayerEvent:args=>SHARED_EVENTS.has(args.event)||mapDispatcher()?.authorizePlayerEvent(args)===true,
-     authorizeHostEvent:({event,payload})=>SHARED_EVENTS.has(event)||visibleSceneEvent(campaign.id,event,payload),
-     receivePlayerEvent:(message,runtime)=>SHARED_EVENTS.has(message.event)
-      ?runtime.receive(message.event,message.payload)
-      :mapDispatcher()?.receiveFromPlayer(message)===true,
+     authorizePlayerEvent:args=>isSecretDiceRollEvent(campaign.id,args)||SHARED_EVENTS.has(args.event)||
+      (isMapPreviewEvent(args.event,args.payload)
+       ?authorizePlayerPreview(args.userId,args.event,args.payload)!==null
+       :mapDispatcher()?.authorizePlayerEvent(args)===true),
+     authorizeHostEvent:({event,payload})=>{
+      if(SHARED_EVENTS.has(event)||visibleSceneEvent(campaign.id,event,payload))return true;
+      if(!isMapPreviewEvent(event,payload))return false;
+      const current=currentMapContext();
+      if(!current||typeof current.chapterId!=='string'||!current.state)return false;
+      try{
+       return authorizeHostMapPreview({campaignId:campaign.id,chapterId:current.chapterId,
+        state:current.state,event,payload})!==null;
+      }catch{return false;}
+     },
+     receivePlayerEvent:(message,runtime)=>{
+      if(message.event==='dice_roll'||SHARED_EVENTS.has(message.event)){
+       const delivered=runtime.receive(message.event,message.payload);
+       if(message.event==='map_measurement')try{binding?.publishHostEvent(message.event,message.payload);}catch(error){reportError(error);}
+       return delivered;
+      }
+      if(isMapPreviewEvent(message.event,message.payload)){
+       const command=authorizePlayerPreview(message.fromUserId,message.event,message.payload);
+       if(!command)return false;
+       const {event:ignored,...normalized}=command;
+       const delivered=runtime.receive(message.event,normalized);
+       try{binding?.publishHostEvent(message.event,normalized);}catch(error){reportError(error);}
+       return delivered;
+      }
+      return mapDispatcher()?.receiveFromPlayer(message)===true;
+     },
     });
     }
     transport={close(){closeTransport();}};

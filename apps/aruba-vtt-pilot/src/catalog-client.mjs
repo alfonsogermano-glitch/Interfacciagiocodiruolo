@@ -169,6 +169,12 @@ export function createCatalogClient(fetchImpl,{native=false}={}){
    const result=await request(path(kind,entityId)+'/media/'+role,'PUT',body);
    return ack(result,kind,entityId,ownerId,expectedRevision).item;
   },
+  async deleteMedia(kind,entityId,ownerId,expectedRevision,role){
+   if(!native)return unavailableCatalogAction();
+   id(ownerId);revision(expectedRevision);validateCatalogImageRole(role);
+   const result=await request(path(kind,entityId)+'/media/'+role,'DELETE',{revision:expectedRevision});
+   return ack(result,kind,entityId,ownerId,expectedRevision).item;
+  },
   async listNotes(kind,entityId,ownerId,parentId=null){
    id(ownerId);if(parentId!==null)id(parentId);
    const result=await request(path(kind,entityId)+'/notes'+(parentId===null?'':'?parentId='+parentId));

@@ -18,6 +18,12 @@ test('the original ChapterManager mounts inside the real pilot navigation and st
  const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
  assert.match(css,/\.workspace \.main-workspace-row>\.content:has\(\.aruba-chapters-page\)\{padding:0;max-width:none;margin:0\}/);
 });
+test('Gestione campagna can return to the classic campaign screen from the GM sidebar',()=>{
+ const sidebar=readFileSync(new URL('../../../src/app/layout/GmSectionSidebar.tsx',import.meta.url),'utf8');
+ assert.match(sidebar,/aria-label="Torna alla campagna"/);
+ assert.match(sidebar,/ArrowLeftIcon/);
+ assert.match(main,/onGoBack=\{\(\)=>\{setSessionPanel\(null\);closeSessionCharacter\(\);setEntityDetail\(null\);setSection\('session'\);\}\}/);
+});
 test('GM starts directly in the original map workspace while the player needs a verified channel',()=>{
  assert.match(main,/if\(!active&&activeCampaignOwned\)\{[\s\S]*?setSection\('map'\);/);
  assert.match(main,/ownerSessionWorkspaceActive=section==='map'&&activeCampaignOwned&&user\.campaignDocumentsEnabled/);

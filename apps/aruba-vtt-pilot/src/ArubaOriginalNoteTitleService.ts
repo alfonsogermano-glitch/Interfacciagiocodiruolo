@@ -10,21 +10,23 @@ export interface CampaignNoteDuplicateSource{
 export async function setNoteTitleIcon(campaignId:string,noteId:string,icon:string|null){
  await setArubaCampaignNoteTitleIcon(fetch,campaignId,noteId,icon);
 }
+function tipTapDocumentFromLegacy(text:string|null|undefined):JSONContent|null{
+ if(!text?.trim())return null;
+ return {type:'doc',content:text.split(/\r?\n/).map(line=>({type:'paragraph',
+  ...(line?{content:[{type:'text',text:line}]}:{} )}))};
+}
 export async function duplicateCampaignNoteWithTitleIcon(
  source:CampaignNoteDuplicateSource,campaignId:string,_legacyToken:string,
 ){
- if(source.content?.trim()&&!source.content_rich)
-  throw Error('Duplicazione Nota legacy non supportata senza migrazione TipTap');
+ const rootRich=source.content_rich??tipTapDocumentFromLegacy(source.content);
  const children=await listArubaCampaignNotes(fetch,campaignId,source.id);
- if(children.some(n=>n.contentRich===null))
-  throw Error('Duplicazione sottoschede legacy non supportata');
  let createdId:string|null=null;
  try{
   const note=await createArubaCampaignNote(fetch,campaignId,
    source.tab_name+' (copia)',null,source.hidden?'gm':'shared');
   createdId=note.id;
   await saveArubaCampaignNote(fetch,campaignId,{
-   id:note.id,campaignId,title:note.title,contentRich:source.content_rich,
+   id:note.id,campaignId,title:note.title,contentRich:rootRich,
    position:note.position,visibility:note.visibility,
   });
   if(source.title_icon)await setArubaCampaignNoteTitleIcon(fetch,campaignId,note.id,source.title_icon);

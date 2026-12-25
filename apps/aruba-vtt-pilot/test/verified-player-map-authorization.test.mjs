@@ -68,7 +68,11 @@ test('transform, edit, layer control requires verified creator of every token',(
   move:'front'}),null);
  assert.equal(verify('map_token_action',{action:'layer',tokenIds:['my-token'],
   move:'top-secret-command'}),null);
- assert.equal(verify('map_token_action',{action:'delete',tokenIds:['my-token']}),null);
+ assert.deepEqual(verify('map_token_action',{action:'delete',tokenIds:['my-token']}),
+  {event:'map_token_action',actorProfileId:player,chapterId:chapter,
+   action:'delete',tokenIds:['my-token']});
+ assert.equal(verify('map_token_action',{action:'delete',tokenIds:['other-token']}),null);
+ assert.equal(verify('map_token_action',{action:'delete',tokenIds:['secret-token']}),null);
 });
 test('POI move is unlocked/unpinned; privileged updates require verified owner',()=>{
  assert.equal(verify('map_poi_action',{action:'move',poiId:'other-poi',
@@ -83,6 +87,31 @@ test('POI move is unlocked/unpinned; privileged updates require verified owner',
   update:{rotation:90,size:22}}).update,{rotation:90,size:22});
  assert.equal(verify('map_poi_action',{action:'update',poiId:'my-poi',
   update:{pinned:false}}),null);
+});
+test('POI create/duplicate/paste/delete follow original ownership and visibility rules',()=>{
+ assert.deepEqual(verify('map_poi_action',{action:'create',position:{x:4,y:5}}),
+  {event:'map_poi_action',actorProfileId:player,chapterId:chapter,
+   action:'create',position:{x:4,y:5}});
+ assert.equal(verify('map_poi_action',{action:'create',position:{x:Infinity,y:5}}),null);
+ assert.equal(verify('map_poi_action',{action:'create',position:{x:2e6,y:5}}),null);
+ assert.deepEqual(verify('map_poi_action',{action:'duplicate',poiId:'my-poi'}),
+  {event:'map_poi_action',actorProfileId:player,chapterId:chapter,action:'duplicate',poiId:'my-poi'});
+ assert.equal(verify('map_poi_action',{action:'duplicate',poiId:'other-poi'}),null);
+ assert.equal(verify('map_poi_action',{action:'duplicate',poiId:'locked-poi'}),null);
+ assert.deepEqual(verify('map_poi_action',{action:'paste',sourceId:'my-poi',position:{x:9,y:8}}),
+  {event:'map_poi_action',actorProfileId:player,chapterId:chapter,action:'paste',sourceId:'my-poi',position:{x:9,y:8}});
+ assert.equal(verify('map_poi_action',{action:'paste',sourceId:'other-poi',position:{x:9,y:8}}),null);
+ assert.deepEqual(verify('map_poi_action',{action:'delete',poiId:'my-poi'}),
+  {event:'map_poi_action',actorProfileId:player,chapterId:chapter,action:'delete',poiId:'my-poi'});
+ assert.equal(verify('map_poi_action',{action:'delete',poiId:'other-poi'}),null);
+ assert.equal(verify('map_poi_action',{action:'delete',poiId:'pinned-poi'}),null);
+});
+test('player history actions normalize only undo/redo for the current chapter',()=>{
+ assert.deepEqual(verify('map_history_action',{action:'undo'}),
+  {event:'map_history_action',actorProfileId:player,chapterId:chapter,action:'undo'});
+ assert.equal(verify('map_history_action',{action:'redo'}).action,'redo');
+ assert.equal(verify('map_history_action',{action:'clear'}),null);
+ assert.equal(verify('map_history_action',{action:'undo',chapterId:'other'}),null);
 });
 test('layer movement only permits controlled existing refs, all or nothing',()=>{
  const allowed=verify('map_object_layer_action',{refs:[
@@ -190,13 +219,15 @@ test('layer requests remain fail-closed for default router and broad policies ca
  const peer=broad.attachVerifiedPlayer({peerId:'broad-layer',
   authenticatedUserId:player,verifiedCampaignId:campaign,receiveFromHost:()=>{}});
  for(const event of ['active_scene_change','active_scene_map_patch','notes_change',
-   'map_history_action','map_object_drag_preview']){
+   'members_change']){
   assert.equal(peer.publish(event,{chapterId:chapter}),false);
  }
+ // Preview events are player candidates, but still require explicit policy.
+ assert.equal(peer.publish('map_object_drag_preview',{chapterId:chapter}),true);
  assert.equal(peer.publish('map_object_layer_action',{
   refs:[{family:'token',id:'my-token'}],move:'front',
  }),true);
- assert.deepEqual(observed.map(f=>f.event),['map_object_layer_action']);
+ assert.deepEqual(observed.map(f=>f.event),['map_object_drag_preview','map_object_layer_action']);
  peer.disconnect();
  assert.equal(peer.publish('map_object_layer_action',{refs:[],move:'back'}),false);
  closed.close();broad.close();

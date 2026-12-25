@@ -13,7 +13,8 @@ test('campaign home reuses original presentation and only Aruba transports',()=>
   assert.match(home,/import \{[^}]*\bIdentificationBadgeIcon\b[^}]*\} from '@phosphor-icons\/react'/);
  assert.match(home,/<IdentificationBadgeIcon className="h-3\.5 w-3\.5"\/> PNG/);
  assert.match(home,/<FolderSectionHeader icon=\{IdentificationBadgeIcon\} label="PNG"/);
- assert.doesNotMatch(home,/Ghost/);
+ assert.doesNotMatch(home,/\bGhost\b/);
+ assert.doesNotMatch(home,/lucide-react|GhostIcon/);
  // Categories are visually separated only when two are visible.
  assert.match(home,/data-campaign-category-divider/);
   assert.match(home,/\{showPg&&showNpcs&&categoryDivider\}/);

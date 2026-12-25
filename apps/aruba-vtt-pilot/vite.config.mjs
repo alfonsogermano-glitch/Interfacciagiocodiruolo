@@ -79,6 +79,7 @@ export default defineConfig({
      resolveId(id,importer){
       // Original TopBar is mounted by the Aruba pilot: shared icon imports
       if(id==="@phosphor-icons/react")return resolve(import.meta.dirname,"node_modules/@phosphor-icons/react/dist/index.es.js");
+      if(id==='aruba-map-poi-notes')return resolve(root,'src/ArubaMapPoiNotes.ts');
       if(id==='aruba-original-catalog-entry')return resolve(root,
         personalCatalogEnabled?'src/ArubaOriginalCatalog.tsx':'src/ArubaCatalogUnavailable.tsx');
       if(importer?.endsWith('/src/hooks/useJoinByCodeFlow.ts')){
@@ -180,6 +181,27 @@ export default defineConfig({
     name:'aruba-original-shell-assets',
     enforce:'pre',
     transform(code,id){
+      if(id.endsWith('/src/app/components/session/MapViewport.tsx')){
+        const importLine="import { projectId } from '/utils/supabase/info';";
+        if(!code.includes(importLine))throw Error('Original MapViewport projectId contract changed');
+        let next=code.replace(importLine,"import { loadArubaMapPoiNotes } from 'aruba-map-poi-notes';");
+        const startMarker="  useEffect(() => {\n    if (poiMenu?.panel !== 'notes' || !campaignId) return;";
+        const endMarker="  }, [campaignId, currentUserAccessToken, isOwner, poiMenu?.panel]);";
+        const start=next.indexOf(startMarker);
+        const end=next.indexOf(endMarker,start);
+        if(start<0||end<0)throw Error('Original MapViewport POI notes contract changed');
+        const replacement=`  useEffect(() => {
+    if (poiMenu?.panel !== 'notes' || !campaignId) return;
+    let cancelled = false;
+    setPoiNotesLoading(true);
+    void loadArubaMapPoiNotes(campaignId, isOwner).then((notes) => {
+      if (cancelled) return;
+      setPoiNoteOptions(notes);
+    }).catch(() => { if (!cancelled) setPoiNoteOptions([]); }).finally(() => { if (!cancelled) setPoiNotesLoading(false); });
+    return () => { cancelled = true; };
+  }, [campaignId, isOwner, poiMenu?.panel]);`;
+        return next.slice(0,start)+replacement+next.slice(end+endMarker.length);
+      }
       if(id.endsWith('/src/app/components/gm/MyCharactersPage.tsx')||id.endsWith('/src/hooks/useJoinByCodeFlow.ts')){
         const legacy='const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;';
         if(!code.includes(legacy))throw Error('Original catalog server contract changed');
@@ -314,7 +336,6 @@ export default defineConfig({
           './useEntityTabs':'ArubaBaseEntityTabs.ts',
           '../../../campaigns/RulesetContext':'ArubaEntityDependencies.tsx',
           './EntityImageTab':'ArubaPersonalCharacterImageTab.tsx',
-          './EntityImageExtras':'ArubaEntityDependencies.tsx',
           '../../../../services/supabase/entitiesService':'ArubaEntityDependencies.tsx',
           '../../../../services/supabase/charactersService':'ArubaEntityDependencies.tsx',
           '../../../../services/campaign/entityReferenceService':'ArubaEntityDependencies.tsx',

@@ -3,7 +3,7 @@
 // Missing migrations fail explicitly instead of issuing the wrong mutation.
 import {createCatalogClient,catalogData,originalCatalogEntity,unavailableCatalogAction} from './catalog-client.mjs';
 import {createLogicalCharacterCatalogClient} from './logical-character-catalog-client.mjs';
-import {resetWizardImageScope,wizardMediaPayload} from './wizard-image-drafts.mjs';
+import {resetWizardImageScope,stageWizardImage,wizardMediaPayload} from './wizard-image-drafts.mjs';
 import {readCharacterPortrait} from './client.mjs';
 import type {NPC,Monster} from '../../../src/services/supabase/entitiesService';
 export type {NPC,Monster};
@@ -11,11 +11,15 @@ const client=createCatalogClient((...args:Parameters<typeof fetch>)=>fetch(...ar
 const logicalClient=createLogicalCharacterCatalogClient((...args:Parameters<typeof fetch>)=>fetch(...args));
 const entries=new Map<string,any>();
 const duplicatedNotes=new Set<string>();
+const mediaState=new Map<string,{mimeType:string;dataBase64:string;updatedAt:string;dataUrl:string}>();
+const mediaRoleField:Record<string,string>={portrait:'portraitImageUrl',source:'portraitSourceImageUrl',cover:'coverImageUrl'};
+const mediaRoles=Object.keys(mediaRoleField);
+const DATA_IMAGE=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
 let actorId:string|null=null;
 function actor(){
  const user=(globalThis as any).__HG_ARUBA_TOPBAR_IDENTITY__;
  if(!user?.id)throw Error('Sessione catalogo Aruba mancante');
-  if(actorId!==user.id){entries.clear();duplicatedNotes.clear();actorId=user.id;resetWizardImageScope(user.id);}
+  if(actorId!==user.id){entries.clear();duplicatedNotes.clear();mediaState.clear();actorId=user.id;resetWizardImageScope(user.id);}
  return user.id as string;
 }
 async function json(url:string,method='GET',body?:unknown){
@@ -24,10 +28,89 @@ async function json(url:string,method='GET',body?:unknown){
  if(!response.ok)throw Error(`Operazione Aruba non riuscita (${response.status}).`);
  return response.json();
 }
+function attachCachedMedia(item:any,entity:any){
+ for(const media of item.media??[]){
+  const field=mediaRoleField[media.role];if(!field)continue;
+  const cached=mediaState.get(item.id+':'+media.role);
+  if(cached&&cached.updatedAt===media.updatedAt)entity[field]=cached.dataUrl;
+ }
+ return entity;
+}
 function remember(item:any){
  if(item.ownerId!==actor())throw Error('Sessione catalogo cambiata: ricarica la pagina.');
  entries.set(item.id,{...item,storage:'native'});
- return originalCatalogEntity(item);
+ return attachCachedMedia(item,originalCatalogEntity(item));
+}
+async function hydrateNativeItem(item:any){
+ remember(item);
+ for(const media of item.media??[]){
+  if(!mediaRoleField[media.role])continue;
+  const key=item.id+':'+media.role,cached=mediaState.get(key);
+  if(cached&&cached.updatedAt===media.updatedAt)continue;
+  try{
+   const data=await client.readMedia(item.kind,item.id,media.role);
+   mediaState.set(key,{mimeType:data.mimeType,dataBase64:data.dataBase64,
+    updatedAt:media.updatedAt,dataUrl:`data:${data.mimeType};base64,${data.dataBase64}`});
+  }catch(error){
+   if((error as any)?.status===401)throw error;
+  }
+ }
+ return attachCachedMedia(item,originalCatalogEntity(item));
+}
+function mediaPayload(dataUrl:string){
+ const match=DATA_IMAGE.exec(dataUrl);
+ if(!match)throw Error('Immagine catalogo non valida');
+ return {mimeType:match[1],dataBase64:match[2]};
+}
+async function saveMediaRole(kind:string,ownerId:string,item:any,role:string,payload:{mimeType:string;dataBase64:string}){
+ const result=await client.saveMedia(kind,item.id,ownerId,item.revision,role,payload);
+ if(actor()!==ownerId)throw Error('Sessione catalogo cambiata');
+ remember(result);
+ const meta=(result.media??[]).find((entry:any)=>entry.role===role);
+ if(meta)mediaState.set(result.id+':'+role,{...payload,updatedAt:meta.updatedAt,
+  dataUrl:`data:${payload.mimeType};base64,${payload.dataBase64}`});
+ else mediaState.delete(result.id+':'+role);
+ return result;
+}
+async function deleteMediaRole(kind:string,ownerId:string,item:any,role:string){
+ const result=await client.deleteMedia(kind,item.id,ownerId,item.revision,role);
+ if(actor()!==ownerId)throw Error('Sessione catalogo cambiata');
+ mediaState.delete(result.id+':'+role);
+ remember(result);
+ return result;
+}
+async function persistNativeMedia(kind:string,ownerId:string,item:any,incoming:any){
+ let current=item;
+ for(const role of mediaRoles){
+  const field=mediaRoleField[role];
+  if(!incoming||!Object.hasOwn(incoming,field))continue;
+  const value=incoming[field],cached=mediaState.get(current.id+':'+role);
+  const currentUrl=cached?.dataUrl??'';
+  const hasMedia=(current.media??[]).some((entry:any)=>entry.role===role);
+  if(typeof value==='string'&&value===currentUrl)continue;
+  if(value===undefined||value===null||value===''){
+   if(currentUrl||hasMedia)current=await deleteMediaRole(kind,ownerId,current,role);
+   continue;
+  }
+  if(typeof value!=='string')throw Error('Immagine catalogo non valida');
+  if(value.startsWith('data:image/')){
+   current=await saveMediaRole(kind,ownerId,current,role,mediaPayload(value));
+   continue;
+  }
+  throw Error('Per salvare una nuova foto su Aruba usa il selettore immagine.');
+ }
+ return current;
+}
+function blobBase64(blob:Blob){
+ return new Promise<string>((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>{
+   const result=String(reader.result??''),comma=result.indexOf(',');
+   if(comma<0)reject(Error('Immagine catalogo non valida'));else resolve(result.slice(comma+1));
+  };
+  reader.onerror=()=>reject(Error('Immagine catalogo non valida'));
+  reader.readAsDataURL(blob);
+ });
 }
 function observed(kind:string,id:string){
  const row=entries.get(id);
@@ -54,7 +137,8 @@ function rememberLogical(row:any){
 }
 async function nativeList(kind:string,ownerId:string){
  if(ownerId!==actor())throw Error('Proprietario catalogo non coerente');
- return (await client.list(kind,ownerId)).map(remember);
+ const items=await client.list(kind,ownerId);
+ return Promise.all(items.map(hydrateNativeItem));
 }
 async function saveNative(kind:string,entity:any,ruleset?:string){
  const ownerId=actor(),known=entries.get(entity.id);
@@ -64,21 +148,22 @@ async function saveNative(kind:string,entity:any,ruleset?:string){
  // Never flatten a historical/logical record into the native unassigned table.
  if(known&&known.storage!=='native')return unavailableCatalogAction();
  if(known?.kind&&known.kind!==kind)throw Error('Tipo contenuto non coerente');
- // Binary media require their own revisioned endpoint, not JSON sheet fields.
- if(['portraitImageUrl','portraitSourceImageUrl','coverImageUrl','imageUrl'].some(key=>entity[key]))
-  throw Error('Salvataggio immagini catalogo non ancora migrato: nessuna modifica eseguita.');
  const body={name:entity.name,ruleset:ruleset??entity.ruleset,data:catalogData(entity)};
- const item=known?
+ let item=known?
   await client.save(kind,known.id,ownerId,{...body,revision:known.revision}):
   await client.create(kind,ownerId,body);
- return remember(item);
+ if(actor()!==ownerId)throw Error('Sessione catalogo cambiata: nessuna modifica eseguita.');
+ remember(item);
+ item=await persistNativeMedia(kind,ownerId,item,entity);
+ remember(item);
+ return attachCachedMedia(item,originalCatalogEntity(item));
 }
 async function duplicate(kind:string,id:string){
  const ownerId=actor(),source=observed(kind,id);
  if(source.storage!=='native')return unavailableCatalogAction();
  const item=await client.duplicate(kind,id,ownerId,source.revision,crypto.randomUUID());
  duplicatedNotes.add(`${kind}:${id}:${item.id}`);
- return remember(item);
+ return hydrateNativeItem(item);
 }
 async function copy(kind:string,id:string,targetCampaignId:string){
  const ownerId=actor(),source=observed(kind,id);
@@ -108,6 +193,39 @@ export function isPersonalCharacterMediaEnabled(id:string){
  return row?.storage==='logical'&&row?.logicalOwnerId===actorId&&
   row?.personalMedia!==undefined&&row?.status==='active';
 }
+export function isNativeCatalogMediaEnabled(id:string){
+ try{actor();}catch{return false;}
+ const row=entries.get(id);
+ return row?.storage==='native'&&row?.status==='active';
+}
+export function nativeCatalogMediaUrl(id:string,role:string){
+ if(!mediaRoles.includes(role))return null;
+ try{actor();}catch{return null;}
+ return mediaState.get(id+':'+role)?.dataUrl??null;
+}
+export async function uploadNativeCatalogMedia(id:string,role:string,blob:Blob){
+ const ownerId=actor(),entry=observed(id);
+ if(entry.storage!=='native'||entry.status!=='active')
+  throw Error('Contenuto catalogo non modificabile');
+ if(!mediaRoles.includes(role))throw Error('Tipo immagine catalogo non valido');
+ if(!blob||!['image/png','image/jpeg','image/webp'].includes(blob.type))
+  throw Error('Immagine catalogo non valida');
+ if(blob.size<12||blob.size>(role==='portrait'?524288:2097152))
+  throw Error('Dimensione immagine catalogo non valida');
+ const dataBase64=await blobBase64(blob);
+ const payload={mimeType:blob.type,dataBase64};
+ await saveMediaRole(entry.kind,ownerId,entry,role,payload);
+ return {dataUrl:`data:${blob.type};base64,${dataBase64}`};
+}
+export async function removeNativeCatalogMedia(id:string,role:string){
+ const ownerId=actor(),entry=observed(id);
+ if(entry.storage!=='native'||entry.status!=='active')
+  throw Error('Contenuto catalogo non modificabile');
+ if(!mediaRoles.includes(role))throw Error('Tipo immagine catalogo non valido');
+ const hasMeta=(entry.media??[]).some((media:any)=>media.role===role);
+ if(!mediaState.has(id+':'+role)&&!hasMeta)return;
+ await deleteMediaRole(entry.kind,ownerId,entry,role);
+}
 export async function saveCharacter(_campaignId:string|null,character:any,ownerId:string,ruleset?:string){
  if(ownerId!==actor())throw Error('Proprietario catalogo non coerente');
  if(character.ownerProfileId!==undefined&&character.ownerProfileId!==ownerId)
@@ -115,13 +233,28 @@ export async function saveCharacter(_campaignId:string|null,character:any,ownerI
  const source=entries.get(character.id);
  if(source?.status==='archived')throw Error('Personaggio archiviato: nessuna modifica eseguita.');
  if(source?.storage==='native')return saveNative('characters',character,ruleset);
+ const rawCover=typeof character.coverImageUrl==='string'&&DATA_IMAGE.test(character.coverImageUrl)?
+  character.coverImageUrl:null;
+ let normalized=character;
+ if(rawCover){
+  if(source?._lastLogicalCoverDataUrl===rawCover){
+   const existing=source.personalMedia?.cover
+    ?`/vtt/catalog/logical-characters/${source.id}/media/cover/content#${source.personalMedia.cover}`:undefined;
+   normalized={...character,coverImageUrl:existing};
+  }else normalized={...character,coverImageUrl:stageWizardImage(rawCover)};
+ }
   const body={name:character.name,ruleset:source?source.ruleset:ruleset??character.ruleset,sheetData:catalogData(character)};
-  const draftMedia=wizardMediaPayload(character,source?.personalMedia??{});
+  const draftMedia=wizardMediaPayload(normalized,source?.personalMedia??{});
   const saved=draftMedia?
    await logicalClient.saveWizard(ownerId,source?.id??null,{...body,...draftMedia,...(source?{revision:source.revision}:{})}):
    source?await logicalClient.save(ownerId,source.id,{...body,revision:source.revision}):
     await logicalClient.create(ownerId,body);
- return rememberLogical(saved);
+ const remembered=rememberLogical(saved);
+ if(rawCover&&draftMedia){
+  const row=entries.get(saved.id);
+  if(row)entries.set(saved.id,{...row,_lastLogicalCoverDataUrl:rawCover});
+ }
+ return remembered;
 }
 export async function deleteCharacter(id:string){
   const ownerId=actor(),source=observed('characters',id);
@@ -269,7 +402,7 @@ export async function loadChapters(campaignId:string){
 async function assignNative(kind:string,id:string,target:string|null){
  const ownerId=actor(),source=observed(kind,id);
  if(source.storage!=='native')return unavailableCatalogAction();
- return remember(await client.assign(kind,id,ownerId,source.revision,target));
+ return hydrateNativeItem(await client.assign(kind,id,ownerId,source.revision,target));
 }
 async function archiveNative(kind:string,id:string){
  const ownerId=actor(),source=observed(kind,id);

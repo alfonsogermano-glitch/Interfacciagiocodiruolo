@@ -7,7 +7,7 @@ const runtimes=new Map();
 export function installGmWorkspaceRuntime(campaignId,runtime){
  if(!UUID.test(campaignId)||!runtime||typeof runtime.getCurrentMapContext!=='function'||
   typeof runtime.onTokenAction!=='function'||typeof runtime.onPoiAction!=='function'||
-  typeof runtime.onLayerAction!=='function'||runtimes.has(campaignId))
+  typeof runtime.onLayerAction!=='function'||typeof runtime.onHistoryAction!=='function'||runtimes.has(campaignId))
   throw new TypeError('Unique authoritative GM workspace required');
  const record={runtime,closed:false};runtimes.set(campaignId,record);
  return Object.freeze({close(){if(record.closed)return;record.closed=true;if(runtimes.get(campaignId)===record)runtimes.delete(campaignId);}});

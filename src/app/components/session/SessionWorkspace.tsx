@@ -177,6 +177,7 @@ export function SessionWorkspace({
     onTokenAction: (payload: unknown) => void;
     onPoiAction: (payload: unknown) => void;
     onLayerAction: (payload: unknown) => void;
+    onHistoryAction: (payload: unknown) => void;
   } | null) => void;
   onEndSession: () => Promise<void>;
 }) {
@@ -222,6 +223,7 @@ export function SessionWorkspace({
   const playerMapActionHandlerRef = useRef<(payload: any) => void>(() => {});
   const playerMapPoiActionHandlerRef = useRef<(payload: any) => void>(() => {});
   const playerMapLayerActionHandlerRef = useRef<(payload: any) => void>(() => {});
+  const playerMapHistoryActionHandlerRef = useRef<(payload: any) => void>(() => {});
   const authoritativeDisplayRef = useRef<any>(null);
   const historyActorRef = useRef<string | null>(null);
   const runAsHistoryActor = (payload: any, action: () => void) => {
@@ -1864,6 +1866,12 @@ export function SessionWorkspace({
     if (refs.length !== payload.refs.length) return;
     moveMapObjectLayer(refs, payload.move, payload.actorProfileId);
   };
+  playerMapHistoryActionHandlerRef.current = (payload: any) => {
+    if (!isOwner || !display || !payload || payload.chapterId !== display.chapterId ||
+        typeof payload.actorProfileId !== 'string') return;
+    if (payload.action === 'undo') undoMapChange(payload.actorProfileId);
+    if (payload.action === 'redo') redoMapChange(payload.actorProfileId);
+  };
   playerMapPoiActionHandlerRef.current = (payload: any) => {
     if (
       !isOwner ||
@@ -1954,6 +1962,7 @@ export function SessionWorkspace({
       onTokenAction: (payload: unknown) => playerMapActionHandlerRef.current(payload),
       onPoiAction: (payload: unknown) => playerMapPoiActionHandlerRef.current(payload),
       onLayerAction: (payload: unknown) => playerMapLayerActionHandlerRef.current(payload),
+      onHistoryAction: (payload: unknown) => playerMapHistoryActionHandlerRef.current(payload),
     };
     onAuthoritativeMapRuntime(runtime);
     return () => onAuthoritativeMapRuntime(null);

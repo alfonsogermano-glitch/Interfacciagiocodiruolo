@@ -38,7 +38,8 @@ test('original dice tools are scoped to the authenticated current campaign',()=>
   assert.match(main,/<ArubaSessionRightRail campaignId=\{activeCampaign\.id\} userId=\{user\.id\}/);
  assert.match(main,/campaign=\{activeCampaign\} user=\{user\}/);
  assert.match(dice,/previous.campaignId!==campaign.id\|\|previous.rollerId!==user.id/);
- assert.doesNotMatch(rail,/dispatchEvent/);
+ assert.doesNotMatch(rail,/hollowgate:aruba-open-dice/);
+ assert.match(rail,/SESSION_NOTE_OPEN_EVENT/);
 });
 
 test('dice engine remounts when authenticated player or active campaign changes',()=>{
