@@ -13,6 +13,8 @@ test('Schede character detail exposes the original three-dot menu actions',()=>{
  assert.match(panel,/label:'Rimuovi il personaggio'/);
  assert.match(panel,/label:'Rimuovi il giocatore'/);
  assert.match(panel,/headerAction=\{characterMenu\}/);
+ assert.match(panel,/const narrativeDetailMenu=.*<EntityKebabMenu/);
+ assert.match(panel,/headerAction=\{narrativeDetailMenu\}/);
  assert.doesNotMatch(panel,/openCopyDialog\(\)\} disabled=\{!copyEnabled\|\|isCopying\|\|switching\}/);
  assert.match(detail,/headerAction\?:ReactNode/);
  assert.match(detail,/headerAction=\{headerAction\}/);

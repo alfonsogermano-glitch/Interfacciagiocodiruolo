@@ -20,7 +20,7 @@ import {dropSessionMapToken} from '../../../src/app/components/session/sessionMa
 import type {SessionMapTokenVisual} from '../../../src/types/sessionMapToken';
 import {clampSheetsPanel,clampSheetsSidebar,readSheetsWidth,SHEETS_PANEL_KEY,SHEETS_SIDEBAR_KEY} from './session-sheets-layout.mjs';
 type Selection={kind:'pg'|'npcs'|'monsters';id:string;requestId?:number};
-type NarrativeEntry={id:string;name?:string;title?:string;role?:string;description?:string;ruleset?:string|null;visibleToPlayers?:boolean;folderId?:string|null}&SheetPortraitFields;
+type NarrativeEntry={id:string;name?:string;title?:string;role?:string;description?:string;ruleset?:string|null;visibleToPlayers?:boolean;folderId?:string|null;createdAt?:string}&SheetPortraitFields;
 type CopySource={kind:'pg'|'npcs'|'monsters';id:string;name:string;ruleset?:string|null};
 type CharacterEntry={
  id:string;campaignId:string;ownerId:string;name:string;
@@ -465,6 +465,21 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     {actionError&&<p className="px-3 pt-1 text-xs text-red-300">{actionError}</p>}
    </>}
   />:undefined;
+  const selectedNarrative=selected?.kind==='npcs'?npcs.find(row=>row.id===selected.id)??null:
+   selected?.kind==='monsters'?monsters.find(row=>row.id===selected.id)??null:null;
+  const narrativeDetailMenu=!busy&&!switching&&selected&&selected.kind!=='pg'&&selectedNarrative?<EntityKebabMenu
+   colors={characterMenuColors}
+   items={narrativeMenuItems(selected.kind,selectedNarrative).filter(item=>item.key!=='rename')}
+   footer={<>
+    {selectedNarrative.createdAt&&<>
+     <div style={{borderTop:`1px solid ${characterMenuColors.border}`}} className="my-1"/>
+     <div className="px-3 py-1.5 text-[11px]" style={{color:characterMenuColors.text,opacity:0.6}}>
+      Creato il {new Date(selectedNarrative.createdAt).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'})}
+     </div>
+    </>}
+    {actionError&&<p className="px-3 pt-1 text-xs text-red-300">{actionError}</p>}
+   </>}
+  />:undefined;
   return <section className="aruba-session-characters-host" aria-label="Schede della sessione">
     <SlideOverPanel isOpen onClose={()=>{if(copyDialogOpen)closeCopyDialog();else void transition(null,true);}} widthClassName="max-w-none"
     rightOffset="5rem" panelWidth={panelWidth}
@@ -567,6 +582,7 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
        campaignId={campaignId} kind={selected.kind} entityId={selected.id} requestId={selected.requestId??0}
        isHSC={ruleset==='hsc'} ruleset={ruleset} notesEnabled={narrativeNotesEnabled}
         visualAssetsEnabled={visualAssetsEnabled} onClose={()=>{}} registerLeaveGuard={registerLeaveGuard}
+        headerAction={narrativeDetailMenu}
         requestedAction={narrativeAction?.kind===selected.kind&&narrativeAction.entityId===selected.id?narrativeAction:undefined}
         onActionConsumed={id=>setNarrativeAction(current=>current?.requestId===id?null:current)}
        onSaved={saved=>{
