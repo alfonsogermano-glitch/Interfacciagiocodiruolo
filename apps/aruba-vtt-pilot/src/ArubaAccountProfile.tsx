@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
 import Cropper,{type Area} from 'react-easy-crop';
-import {CameraIcon as Camera,EyeIcon as Eye,EyeSlashIcon as EyeOff,KeyIcon as KeyRound,CircleNotchIcon as Loader2,XIcon as X} from '@phosphor-icons/react';
+import {CameraIcon as Camera,DiscordLogoIcon,EyeIcon as Eye,EyeSlashIcon as EyeOff,GoogleLogoIcon,KeyIcon as KeyRound,LinkSimpleIcon,CircleNotchIcon as Loader2,XIcon as X} from '@phosphor-icons/react';
 
 type User={id:string;email:string;displayName:string;avatarUrl?:string;role:'standard'|'admin'};
 async function jpegCrop(source:string,area:Area):Promise<Blob>{
@@ -49,7 +49,39 @@ export function ArubaAccountProfile({user,onUpdated,onClose,palette}:{
  const [passwordError,setPasswordError]=useState('');
  const [changing,setChanging]=useState(false);
  const [visible,setVisible]=useState<Record<string,boolean>>({});
+ const [oauthProviders,setOauthProviders]=useState<string[]>([]);
+ const [oauthBusy,setOauthBusy]=useState<'google'|'discord'|null>(null);
+ const [oauthError,setOauthError]=useState('');
  const input=useRef<HTMLInputElement>(null);
+ useEffect(()=>{
+  let alive=true;
+  void fetch('/auth/oauth/providers',{credentials:'same-origin',cache:'no-store'})
+   .then(response=>response.ok?response.json():null)
+   .then(data=>{if(alive&&Array.isArray(data?.providers))
+    setOauthProviders(data.providers.filter((provider:unknown)=>provider==='google'||provider==='discord'));})
+   .catch(()=>{});
+  return()=>{alive=false;};
+ },[]);
+ async function linkOAuth(provider:'google'|'discord'){
+  if(oauthBusy)return;
+  setOauthError('');setOauthBusy(provider);
+  try{
+   const response=await fetch(`/auth/oauth/${provider}/start?link=1`,{
+    method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+    headers:{Accept:'application/json'},
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(typeof data?.error==='string'?data.error:'Collegamento non disponibile');
+   const target=new URL(String(data?.url??''));
+   const allowed=provider==='google'?'accounts.google.com':'discord.com';
+   if(target.protocol!=='https:'||target.hostname!==allowed)
+    throw Error('Indirizzo del provider non valido');
+   window.location.assign(target.toString());
+  }catch(reason){
+   setOauthBusy(null);
+   setOauthError(reason instanceof Error?reason.message:'Collegamento non riuscito');
+  }
+ }
  useEffect(()=>()=>{if(raw)URL.revokeObjectURL(raw);},[raw]);
  useEffect(()=>()=>{if(avatar?.startsWith('blob:'))URL.revokeObjectURL(avatar);},[avatar]);
  function selectFile(file?:File){
@@ -137,6 +169,23 @@ export function ArubaAccountProfile({user,onUpdated,onClose,palette}:{
    <input value={name} onChange={event=>setName(event.target.value)}
     className="mt-2 w-full rounded border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 py-2"/>
   </label>
+  {oauthProviders.length>0&&<section className="space-y-3 border-t border-[var(--dash-border)] pt-5">
+   <h2 className="flex items-center gap-2 text-sm"><LinkSimpleIcon size={16}/>Accessi collegati</h2>
+   <p className="text-xs text-[var(--dash-muted)]">Per usare Google o Discord su un account Hollowgate esistente, collega prima il provider da qui. Dopo il collegamento potrai accedere con quel pulsante nella schermata di accesso.</p>
+   <div className="flex flex-wrap gap-3">
+    {oauthProviders.includes('google')&&<button type="button" disabled={oauthBusy!==null}
+     onClick={()=>void linkOAuth('google')}
+     className="inline-flex items-center gap-2 rounded border border-[var(--dash-border)] px-4 py-2 text-sm disabled:opacity-60">
+     {oauthBusy==='google'?<Loader2 size={16} className="animate-spin"/>:<GoogleLogoIcon size={16}/>}Collega Google
+    </button>}
+    {oauthProviders.includes('discord')&&<button type="button" disabled={oauthBusy!==null}
+     onClick={()=>void linkOAuth('discord')}
+     className="inline-flex items-center gap-2 rounded border border-[var(--dash-border)] px-4 py-2 text-sm disabled:opacity-60">
+     {oauthBusy==='discord'?<Loader2 size={16} className="animate-spin"/>:<DiscordLogoIcon size={16}/>}Collega Discord
+    </button>}
+   </div>
+   {oauthError&&<p role="alert" className="text-red-300">{oauthError}</p>}
+  </section>}
   <form onSubmit={event=>void changePassword(event)} className="space-y-4 border-t border-[var(--dash-border)] pt-5">
    <h2 className="flex items-center gap-2 text-sm"><KeyRound size={16}/>Modifica password</h2>
    <p className="text-xs text-[var(--dash-muted)]">Inserisci la password attuale per confermare la modifica.</p>

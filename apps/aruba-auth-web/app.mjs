@@ -189,7 +189,7 @@ function showBlockedDialog(){
   dialog.append(heading,explanation,close);
   document.body.append(dialog);dialog.showModal();close.focus();
 }
-if(oauthResult==='failed')notify('Accesso social non completato. Accedi con email e password o riprova.',true);
+if(oauthResult==='failed')notify('Accesso social non completato. Se l\'email è già registrata su Hollowgate, accedi con email e password e collega Google o Discord da Impostazioni > Profilo; poi riprova.',true);
 if(oauthResult==='blocked')showBlockedDialog();
 if(oauthResult==='complete')window.location.replace('/');
 async function submit(form,work){
