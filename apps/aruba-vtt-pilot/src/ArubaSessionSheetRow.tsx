@@ -3,23 +3,25 @@ import type {PointerEvent,ReactNode} from 'react';
 import {EntityKebabMenu,type EntityKebabMenuItem} from '../../../src/app/components/session/shared/EntityKebabMenu';
 
 /** Geometry copied from original SessionCharactersPanel.renderListItem. */
-export function ArubaSessionSheetRow({name,subtitle,portrait,selected,disabled,onOpen,label,hiddenFromPlayers=false,menuItems,menuOpensRow=true,onTokenPointerDown}:{
+export function ArubaSessionSheetRow({name,subtitle,portrait,selected,disabled,onOpen,label,hiddenFromPlayers=false,menuItems,menuOpensRow=true,onRowPointerDown,dragCardId,dragEntityType,dropLineAbove=false}:{
  name:string;subtitle:string;portrait:ReactNode;selected:boolean;disabled:boolean;
   onOpen:()=>void;label:string;hiddenFromPlayers?:boolean;
    menuItems?:EntityKebabMenuItem[];menuOpensRow?:boolean;
-   onTokenPointerDown?:(event:PointerEvent<HTMLSpanElement>)=>void;
-}){
+   onRowPointerDown?:(event:PointerEvent<HTMLButtonElement>)=>void;
+   dragCardId?:string;dragEntityType?:string;dropLineAbove?:boolean;
+}) {
   return <div className="relative flex items-center">
    <button type="button" disabled={disabled} aria-label={label}
   aria-current={selected?'true':undefined}
+  data-folder-card-id={dragCardId}
+  data-folder-entity-type={dragEntityType}
+  onPointerDown={onRowPointerDown}
   onClick={onOpen}
    className={`aruba-session-entity-row relative flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${menuItems?.length?'pr-9 ':''}${
    selected?'bg-[var(--dash-surface-2)]':'hover:bg-[var(--dash-surface-2)]/50'}`}>
+  {dropLineAbove&&<div data-card-drop-line className="pointer-events-none absolute -top-px left-3 right-3 z-[4] h-0.5 bg-[var(--dash-accent)]"/>}
   <div className="relative h-9 w-9 shrink-0 overflow-visible rounded-md bg-[var(--dash-input)]">
     {portrait}
-    {onTokenPointerDown&&!disabled&&<span data-token-drag-handle
-     title={'Trascina token di '+name} onPointerDown={onTokenPointerDown}
-     className="absolute inset-0 z-[2] cursor-grab touch-none rounded-md active:cursor-grabbing"/>}
    {hiddenFromPlayers&&<div className="pointer-events-none absolute -bottom-1 -right-1 z-[3] flex h-4 w-4 items-center justify-center rounded-full border border-white/20 bg-black/75">
     <EyeOff className="h-2.5 w-2.5 text-white"/>
    </div>}

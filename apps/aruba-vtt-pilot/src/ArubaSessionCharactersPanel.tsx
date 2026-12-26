@@ -11,7 +11,10 @@ import {SectionHeader} from '../../../src/app/components/session/shared/SectionH
 import {FolderBreadcrumb} from '../../../src/app/components/shared/FolderBreadcrumb';
 import {FolderIconPicker} from '../../../src/app/components/shared/FolderIconPicker';
 import {ConfirmDialog} from '../../../src/app/components/shared/ConfirmDialog';
-import {reorderIds} from '../../../src/app/components/session/shared/useFolderDragDrop';
+import {reorderIds,useFolderDragDrop} from '../../../src/app/components/session/shared/useFolderDragDrop';
+import {useIsPointerOverRect} from '../../../src/app/components/shared/useIsPointerOverRect';
+import {TokenDragGhost} from '../../../src/app/components/session/shared/TokenDragGhost';
+import {DraggablePortrait} from '../../../src/app/components/session/shared/DraggablePortrait';
 import {useArubaOriginalFolderSection} from './ArubaOriginalFolderBoundary';
 import {ArubaCharacterDetailPanel} from './ArubaCharacterDetailPanel';
 import {ArubaNarrativeDetailPanel} from './ArubaNarrativeDetailPanel';
@@ -19,9 +22,10 @@ import {ArubaSessionSheetPortrait,type SheetPortraitFields} from './ArubaSession
 import {ArubaSessionSheetRow} from './ArubaSessionSheetRow';
 import {dropSessionMapToken} from '../../../src/app/components/session/sessionMapTokenDropStore';
 import type {SessionMapTokenVisual} from '../../../src/types/sessionMapToken';
+import type {TokenBorderStyle,TokenBorderThickness} from '../../../src/types/tokenStyle';
 import {clampSheetsPanel,clampSheetsSidebar,readSheetsWidth,SHEETS_PANEL_KEY,SHEETS_SIDEBAR_KEY} from './session-sheets-layout.mjs';
 type Selection={kind:'pg'|'npcs'|'monsters';id:string;requestId?:number};
-type NarrativeEntry={id:string;name?:string;title?:string;role?:string;description?:string;ruleset?:string|null;visibleToPlayers?:boolean;folderId?:string|null;createdAt?:string}&SheetPortraitFields;
+type NarrativeEntry={id:string;name?:string;title?:string;role?:string;description?:string;ruleset?:string|null;visibleToPlayers?:boolean;folderId?:string|null;createdAt?:string;tokenColor?:string|null;tokenBackgroundColor?:string|null;tokenBorderStyle?:TokenBorderStyle|null;tokenBorderThickness?:TokenBorderThickness|null;tokenBorderVisible?:boolean|null;tokenBorderLabel?:string|null}&SheetPortraitFields;
 type CopySource={kind:'pg'|'npcs'|'monsters';id:string;name:string;ruleset?:string|null};
 type CharacterEntry={
  id:string;campaignId:string;ownerId:string;name:string;
@@ -77,6 +81,10 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     const [characterActionBusy,setCharacterActionBusy]=useState(false);
     const [entityBusy,setEntityBusy]=useState(false);
     const foldersContainerRef=useRef<HTMLDivElement|null>(null);
+    const listColumnRef=useRef<HTMLDivElement|null>(null);
+    const portraitsRef=useRef<Map<string,string>>(new Map());
+    const assignmentsRef=useRef<Map<string,string>|null>(null);
+    assignmentsRef.current=assignments;
     const [narrativeAction,setNarrativeAction]=useState<{
      kind:'pg'|'npcs'|'monsters';entityId:string;action:'rename'|'visibility';requestId:number;
     }|null>(null);
@@ -89,50 +97,113 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     const [sidebarWidth,setSidebarWidth]=useState(()=>clampSheetsSidebar(
      readSheetsWidth(()=>window.localStorage,SHEETS_SIDEBAR_KEY,256),panelWidth));
   const resize=useRef<{target:'panel'|'sidebar';x:number;width:number}|null>(null);
-  const tokenDragCleanup=useRef<(()=>void)|null>(null);
-  useEffect(()=>()=>tokenDragCleanup.current?.(),[]);
-  const beginTokenDrag=(visual:SessionMapTokenVisual)=>(event:React.PointerEvent<HTMLSpanElement>)=>{
-   if(event.button!==0||switching)return;
-   event.preventDefault();event.stopPropagation();
-   const portrait=event.currentTarget.parentElement?.querySelector('img[src^="data:image/"]');
-   const imageLoaded=portrait instanceof HTMLImageElement&&portrait.complete&&portrait.naturalWidth>0;
-   const tokenVisual=visual.entityKind==='pg'&&portraitsEnabled&&imageLoaded
-    ?{...visual,portraitImageUrl:`/vtt/character-portrait/${visual.entityId}/image?campaignId=${campaignId}`}
-    :visual;
-   tokenDragCleanup.current?.();
-   const panel=event.currentTarget.closest<HTMLElement>('[data-session-slide-over]');
-   if(!panel)return;
-   const previousPointerEvents=panel.style.pointerEvents;
-   const previousOpacity=panel.style.opacity;
-   const ghost=document.createElement('div');
-   ghost.setAttribute('data-aruba-token-drag-ghost','');
-   ghost.textContent=visual.name;
-   ghost.style.cssText='position:fixed;z-index:10020;pointer-events:none;padding:8px 12px;border:1px solid var(--dash-accent);border-radius:12px;background:var(--dash-panel);color:var(--dash-text-strong);font-size:12px;box-shadow:0 12px 30px #0008;';
-   document.body.appendChild(ghost);
-   const move=(point:PointerEvent)=>{
-    ghost.style.left=`${point.clientX+12}px`;ghost.style.top=`${point.clientY+12}px`;
+  const brandFallbackIcon=<img src="/vtt/assets/icon-source-1024.png" alt="" draggable={false}
+   className="h-full w-full object-contain" style={{filter:'invert(1)',opacity:.9}}/>;
+  const narrativeKind=(kind:'npcs'|'monsters')=>kind==='npcs'?'png':'mostro';
+  const narrativeEntryName=(entry:NarrativeEntry)=>entry.name||entry.title||'Senza nome';
+  const narrativeGhostEntity=(entry:NarrativeEntry)=>({...entry,name:narrativeEntryName(entry)});
+  const narrativeVisual=(kind:'npcs'|'monsters',entry:NarrativeEntry):SessionMapTokenVisual=>({
+   entityKind:narrativeKind(kind),entityId:entry.id,name:narrativeEntryName(entry),
+   portraitImageUrl:entry.portraitImageUrl??null,
+   portraitSourceImageUrl:entry.portraitSourceImageUrl??null,
+   portraitCropArea:entry.portraitCropArea??null,
+   tokenColor:entry.tokenColor??null,tokenBackgroundColor:entry.tokenBackgroundColor??null,
+   tokenBorderStyle:entry.tokenBorderStyle??null,tokenBorderThickness:entry.tokenBorderThickness??null,
+   tokenBorderVisible:entry.tokenBorderVisible??null,tokenBorderLabel:entry.tokenBorderLabel??null,
+   hiddenFromPlayers:!entry.visibleToPlayers,ownerProfileId:null,
+  });
+  const pgTokenFields=(c:CharacterEntry)=>{
+   const data=(c.sheetData??{}) as Record<string,any>;
+   return {
+    tokenColor:(data.tokenColor??null) as string|null,
+    tokenBackgroundColor:(data.tokenBackgroundColor??null) as string|null,
+    tokenBorderStyle:(data.tokenBorderStyle??null) as TokenBorderStyle|null,
+    tokenBorderThickness:(data.tokenBorderThickness??null) as TokenBorderThickness|null,
+    tokenBorderVisible:(data.tokenBorderVisible??null) as boolean|null,
+    tokenBorderLabel:(data.tokenBorderLabel??null) as string|null,
    };
-   move(event.nativeEvent);
-   panel.style.pointerEvents='none';
-   panel.style.opacity='0.15';
-   const controller=new AbortController();
-   const cleanup=()=>{
-    controller.abort();panel.style.pointerEvents=previousPointerEvents;
-    panel.style.opacity=previousOpacity;ghost.remove();
-    tokenDragCleanup.current=null;
-   };
-   tokenDragCleanup.current=cleanup;
-   window.addEventListener('pointermove',move,{signal:controller.signal});
-   window.addEventListener('pointerup',point=>{
-    if(point.pointerId===event.pointerId){
-     dropSessionMapToken(tokenVisual,point.clientX,point.clientY);
-     cleanup();
-    }
-   },{signal:controller.signal});
-   window.addEventListener('pointercancel',point=>{
-    if(point.pointerId===event.pointerId)cleanup();
-   },{signal:controller.signal});
   };
+  const pgVisual=(c:CharacterEntry):SessionMapTokenVisual=>{
+   const portrait=portraitsRef.current.get(c.id);
+   return {
+    entityKind:'pg',entityId:c.id,name:c.name,
+    portraitImageUrl:portraitsEnabled&&portrait?`/vtt/character-portrait/${c.id}/image?campaignId=${campaignId}`:null,
+    portraitSourceImageUrl:null,portraitCropArea:null,
+    ...pgTokenFields(c),
+    hiddenFromPlayers:false,ownerProfileId:c.personalOwnerId??c.ownerId,
+   };
+  };
+  const pgGhostEntity=(c:CharacterEntry)=>{
+   const portrait=portraitsRef.current.get(c.id);
+   return {
+    id:c.id,name:c.name,
+    portraitImageUrl:portrait??null,portraitSourceImageUrl:null,portraitCropArea:null,
+    tokenColor:pgTokenFields(c).tokenColor,tokenBackgroundColor:pgTokenFields(c).tokenBackgroundColor,
+    tokenBorderStyle:pgTokenFields(c).tokenBorderStyle,tokenBorderThickness:pgTokenFields(c).tokenBorderThickness,
+    tokenBorderVisible:pgTokenFields(c).tokenBorderVisible,
+   };
+  };
+  function reorderCharacterCards(itemId:string,beforeItemId:string|null){
+   if(!itemId.startsWith('pg:'))return;
+   if(beforeItemId&&!beforeItemId.startsWith('pg:'))return;
+   const movedId=itemId.slice(3);
+   const beforeId=beforeItemId?beforeItemId.slice(3):null;
+   setCharacters(current=>{
+    const groups=splitGmSheets(current,assignmentsRef.current??new Map<string,string>());
+    const inActive=groups.active.some(c=>c.id===movedId);
+    const group=(inActive?groups.active:groups.available).map(c=>c.id);
+    if(!group.includes(movedId))return current;
+    const sequence=reorderIds(group,movedId,beforeId)
+     .map(id=>current.find(c=>c.id===id)).filter((c):c is CharacterEntry=>!!c);
+    const members=new Set(group);let index=0;
+    return current.map(c=>members.has(c.id)?sequence[index++]:c);
+   });
+  }
+  function reorderNarrativeFallback(kind:'npcs'|'monsters',itemId:string,beforeItemId:string|null){
+   const prefix=narrativeKind(kind)+':';
+   if(!itemId.startsWith(prefix))return;
+   const rawId=itemId.slice(prefix.length);
+   const beforeRaw=beforeItemId&&beforeItemId.startsWith(prefix)?beforeItemId.slice(prefix.length):null;
+   const apply=(current:NarrativeEntry[])=>{
+    const ordered=reorderIds(current.map(item=>item.id),rawId,beforeRaw);
+    const byId=new Map(current.map(item=>[item.id,item] as const));
+    return ordered.map(id=>byId.get(id)).filter((item):item is NarrativeEntry=>!!item);
+   };
+   if(kind==='npcs')setNpcs(apply);else setMonsters(apply);
+  }
+  const dnd=useFolderDragDrop({
+   canEdit:true,entityType:'session-entity',folderIds:[],
+   onReorderFolders:()=>{},onMoveCard:()=>{},onNestFolder:()=>{},
+   onReorderCards:(itemId,beforeItemId)=>{
+    if(itemId.startsWith('pg:'))reorderCharacterCards(itemId,beforeItemId);
+    else if(itemId.startsWith('png:'))reorderNarrativeFallback('npcs',itemId,beforeItemId);
+    else if(itemId.startsWith('mostro:'))reorderNarrativeFallback('monsters',itemId,beforeItemId);
+   },
+   onDropOutside:(item,clientX,clientY,grabOffset)=>{
+    const separator=item.id.indexOf(':');
+    if(separator===-1)return;
+    const listRect=listColumnRef.current?.getBoundingClientRect();
+    if(listRect&&clientX>=listRect.left&&clientX<=listRect.right&&
+     clientY>=listRect.top&&clientY<=listRect.bottom)return;
+    const kind=item.id.slice(0,separator),id=item.id.slice(separator+1);
+    let visual:SessionMapTokenVisual|null=null;
+    if(kind==='pg'){const row=characters.find(c=>c.id===id);if(row)visual=pgVisual(row);}
+    else if(kind==='png'){const row=npcs.find(n=>n.id===id);if(row)visual=narrativeVisual('npcs',row);}
+    else if(kind==='mostro'){const row=monsters.find(m=>m.id===id);if(row)visual=narrativeVisual('monsters',row);}
+    if(visual)dropSessionMapToken(visual,clientX,clientY,grabOffset);
+   },
+  });
+  const isPointerOverList=useIsPointerOverRect(listColumnRef,dnd.pointerPosition);
+  const draggedEntityInfo=(()=>{
+   if(!dnd.draggedItem)return null;
+   const separator=dnd.draggedItem.id.indexOf(':');
+   if(separator===-1)return null;
+   const kind=dnd.draggedItem.id.slice(0,separator),id=dnd.draggedItem.id.slice(separator+1);
+   if(kind==='pg'){const row=characters.find(c=>c.id===id);return row?pgGhostEntity(row):null;}
+   if(kind==='png'){const row=npcs.find(n=>n.id===id);return row?narrativeGhostEntity(row):null;}
+   if(kind==='mostro'){const row=monsters.find(m=>m.id===id);return row?narrativeGhostEntity(row):null;}
+   return null;
+  })();
     useEffect(()=>{
      const handle=()=>setPanelWidth(width=>clampSheetsPanel(width,window.innerWidth));
      window.addEventListener('resize',handle);return()=>window.removeEventListener('resize',handle);
@@ -329,8 +400,8 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
   const npcSection=useArubaOriginalFolderSection<NarrativeEntry>({
    entityType:'npc',campaignId,sessionKey:ownerId,sessionReady:true,canEdit:true,
    enabled:entityFoldersReady,items:npcs,
-   renderCard:entry=>renderNarrativeRow('npcs',entry),
-   renderGhostCard:entry=><div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-3 py-2 text-sm">{entry.name||entry.title||'Senza nome'}</div>,
+   renderCard:entry=>renderNarrativeRow('npcs',entry,false),
+   renderGhostCard:entry=>renderNarrativeGhostCard('npcs',entry),
    itemLabel:'PNG',
    onMoveCard:(itemId,folderId)=>moveNarrativeFolder('npcs',itemId,folderId),
    onReorderCards:(itemId,beforeItemId)=>reorderNarrativeCards('npcs',itemId,beforeItemId),
@@ -338,12 +409,20 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    containerRef:foldersContainerRef,
    maxVisibleDescendantShortcuts:4,
    menuColors:{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'},
+   listColumnRef,ghostFallbackIcon:brandFallbackIcon,toGhostShapeEntity:narrativeGhostEntity,
+   onDropOutside:(item,clientX,clientY,grabOffset)=>{
+    const listRect=listColumnRef.current?.getBoundingClientRect();
+    if(listRect&&clientX>=listRect.left&&clientX<=listRect.right&&
+     clientY>=listRect.top&&clientY<=listRect.bottom)return;
+    const row=npcs.find(n=>n.id===item.id);
+    if(row)dropSessionMapToken(narrativeVisual('npcs',row),clientX,clientY,grabOffset);
+   },
   });
   const monsterSection=useArubaOriginalFolderSection<NarrativeEntry>({
    entityType:'monster',campaignId,sessionKey:ownerId,sessionReady:true,canEdit:true,
    enabled:entityFoldersReady,items:monsters,
-   renderCard:entry=>renderNarrativeRow('monsters',entry),
-   renderGhostCard:entry=><div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-surface)] px-3 py-2 text-sm">{entry.name||entry.title||'Senza nome'}</div>,
+   renderCard:entry=>renderNarrativeRow('monsters',entry,false),
+   renderGhostCard:entry=>renderNarrativeGhostCard('monsters',entry),
    itemLabel:'Mostri',
    onMoveCard:(itemId,folderId)=>moveNarrativeFolder('monsters',itemId,folderId),
    onReorderCards:(itemId,beforeItemId)=>reorderNarrativeCards('monsters',itemId,beforeItemId),
@@ -351,6 +430,14 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    containerRef:foldersContainerRef,
    maxVisibleDescendantShortcuts:4,
    menuColors:{panel:'var(--dash-panel)',border:'var(--dash-border)',text:'var(--dash-text)'},
+   listColumnRef,ghostFallbackIcon:brandFallbackIcon,toGhostShapeEntity:narrativeGhostEntity,
+   onDropOutside:(item,clientX,clientY,grabOffset)=>{
+    const listRect=listColumnRef.current?.getBoundingClientRect();
+    if(listRect&&clientX>=listRect.left&&clientX<=listRect.right&&
+     clientY>=listRect.top&&clientY<=listRect.bottom)return;
+    const row=monsters.find(m=>m.id===item.id);
+    if(row)dropSessionMapToken(narrativeVisual('monsters',row),clientX,clientY,grabOffset);
+   },
   });
   const npcCurrentViewEmpty=entityFoldersReady&&
    npcSection.folders.filter(folder=>folder.parentFolderId===npcSection.currentFolderId).length===0&&
@@ -376,22 +463,36 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    {key:'delete',icon:<Trash2 className="h-4 w-4"/>,label:kind==='npcs'?'Elimina il PNG':'Elimina il mostro',
     danger:true,onClick:()=>{setActionError(null);setConfirmDelete({kind,id:entry.id,name:narrativeName(entry)});}},
   ];
-  function renderNarrativeRow(kind:'npcs'|'monsters',entry:NarrativeEntry){
+  function renderNarrativeRow(kind:'npcs'|'monsters',entry:NarrativeEntry,ownDrag=true){
    const name=narrativeName(entry);
+   const entityKind=narrativeKind(kind);
+   const dragId=`${entityKind}:${entry.id}`;
    return <ArubaSessionSheetRow key={entry.id} disabled={switching} name={name}
-    onTokenPointerDown={beginTokenDrag({entityKind:kind==='npcs'?'png':'mostro',
-     entityId:entry.id,name,
-     portraitImageUrl:entry.portraitImageUrl,
-     portraitSourceImageUrl:entry.portraitSourceImageUrl,
-     portraitCropArea:entry.portraitCropArea,
-     hiddenFromPlayers:!entry.visibleToPlayers,ownerProfileId:ownerId})}
+    onRowPointerDown={ownDrag?event=>dnd.handlePointerDown(event,{kind:'card',id:dragId,group:entityKind}):undefined}
+    dragCardId={ownDrag?dragId:undefined} dragEntityType={ownDrag?'session-entity:'+entityKind:undefined}
+    dropLineAbove={ownDrag&&dnd.dropTarget?.type==='reorder-card'&&dnd.dropTarget.beforeCardId===dragId}
     subtitle={kind==='npcs'?entry.role||'PNG':'Mostro'}
     hiddenFromPlayers={!entry.visibleToPlayers}
     selected={selected?.kind===kind&&selected.id===entry.id}
     onOpen={()=>void transition({kind,id:entry.id})}
     label={'Apri scheda '+(kind==='npcs'?'PNG':'Mostro')+' di '+name}
     menuItems={narrativeMenuItems(kind,entry)}
-    portrait={<ArubaSessionSheetPortrait {...entry} campaignId={campaignId} name={name}/>}/>;
+    portrait={<ArubaSessionSheetPortrait {...entry} campaignId={campaignId} name={name}
+     dragEnabled/>}/>;
+  }
+  function renderNarrativeGhostCard(kind:'npcs'|'monsters',entry:NarrativeEntry){
+   const name=narrativeName(entry);
+   return <div className="flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2">
+    <div className="relative h-9 w-9 shrink-0 overflow-visible rounded-md bg-[var(--dash-input)]">
+     <DraggablePortrait size={36} chrome="flush" name={name} url={entry.portraitImageUrl}
+      sourceImageUrl={entry.portraitSourceImageUrl} cropArea={entry.portraitCropArea}
+      fallbackIcon={brandFallbackIcon}/>
+    </div>
+    <div className="min-w-0">
+     <div className="truncate text-sm font-medium text-[var(--dash-text-strong)]">{name}</div>
+     <div className="truncate text-xs text-[var(--dash-muted)]">{kind==='npcs'?entry.role||'PNG':'Mostro'}</div>
+    </div>
+   </div>;
   }
   const handleConfirmUnassign=async()=>{
    if(!confirmUnassign||entityBusy)return;
@@ -489,13 +590,23 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     {actionError&&<p className="px-3 pt-1 text-xs text-red-300">{actionError}</p>}
    </>}
   />:undefined;
+  function beginDetailPortraitDrag(event:React.PointerEvent){
+   if(!selected)return;
+   if(selected.kind==='pg'){
+    const group=split.active.some(c=>c.id===selected.id)?'pg-active':'pg-available';
+    dnd.handlePointerDown(event,{kind:'card',id:`pg:${selected.id}`,group});
+   }else{
+    const entityKind=narrativeKind(selected.kind);
+    dnd.handlePointerDown(event,{kind:'card',id:`${entityKind}:${selected.id}`,group:entityKind});
+   }
+  }
   return <section className="aruba-session-characters-host" aria-label="Schede della sessione">
     <SlideOverPanel isOpen onClose={()=>{if(copyDialogOpen)closeCopyDialog();else void transition(null,true);}} widthClassName="max-w-none"
     rightOffset="5rem" panelWidth={panelWidth}
     leftResizeHandle={<div className="aruba-session-panel-resize" {...resizeHandle('panel')}/>}>
-     <div className="aruba-session-sheets-split" data-session-sheets-split data-campaign-id={campaignId}
+     <div ref={dnd.containerRef} className="aruba-session-sheets-split" data-session-sheets-split data-campaign-id={campaignId}
       style={{gridTemplateColumns:`${sidebarWidth}px minmax(0,1fr)`}}>
-    <aside className="aruba-session-character-list" aria-label="Lista schede della campagna">
+    <aside ref={listColumnRef} className="aruba-session-character-list" aria-label="Lista schede della campagna">
       <SectionHeader title="Personaggi" count={split.active.length} isOpen={groups.pg}
       onToggle={()=>setGroups(g=>({...g,pg:!g.pg}))}/>
     {(busy||loadedKey!==requestKey&&!error)&&<p role="status">Caricamento schede…</p>}
@@ -503,27 +614,39 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
      {!busy&&!error&&loadedKey===requestKey&&!characters.length&&<p>Nessun personaggio nella campagna.</p>}
       {groups.pg&&!busy&&!error&&loadedKey===requestKey&&<div className="space-y-1 px-2 pb-2">{split.active.map(c=>
        <ArubaSessionSheetRow key={c.id} disabled={switching} name={c.name}
-        onTokenPointerDown={beginTokenDrag({entityKind:'pg',entityId:c.id,name:c.name,
-         ownerProfileId:c.personalOwnerId??c.ownerId})}
+        onRowPointerDown={event=>dnd.handlePointerDown(event,{kind:'card',id:`pg:${c.id}`,group:'pg-active'})}
+        dragCardId={`pg:${c.id}`} dragEntityType="session-entity:pg-active"
+        dropLineAbove={dnd.draggedItem?.group==='pg-active'&&dnd.dropTarget?.type==='reorder-card'&&dnd.dropTarget.beforeCardId===`pg:${c.id}`}
        subtitle={c.personalOwnerDisplayName||ownerDisplayName||(typeof c.sheetData.player==='string'?c.sheetData.player:'')||(typeof c.sheetData.style==='string'?c.sheetData.style:'')}
        selected={selected?.kind==='pg'&&selected.id===c.id}
         onOpen={()=>void transition({kind:'pg',id:c.id})} label={'Apri scheda di '+c.name}
         menuItems={characterMenuItems(c)}
-       portrait={<ArubaSessionSheetPortrait campaignId={campaignId} characterId={c.id} name={c.name} enabled={portraitsEnabled}/>}/>
-       )}</div>}
+       portrait={<ArubaSessionSheetPortrait campaignId={campaignId} characterId={c.id} name={c.name} enabled={portraitsEnabled}
+        {...pgTokenFields(c)} dragEnabled
+        onLoaded={url=>{if(url)portraitsRef.current.set(c.id,url);else portraitsRef.current.delete(c.id);}}/>}/>
+       )}
+       {dnd.draggedItem?.group==='pg-active'&&dnd.dropTarget?.type==='reorder-card'&&dnd.dropTarget.beforeCardId===null&&
+        <div data-card-drop-line className="mx-3 h-0.5 bg-[var(--dash-accent)]"/>}
+       </div>}
       {!busy&&!error&&loadedKey===requestKey&&<div data-session-sheets-available>
        <SectionHeader title="PRECOMPILATI" count={split.available.length} isOpen={groups.available}
         onToggle={()=>setGroups(g=>({...g,available:!g.available}))}/>
        {groups.available&&<div className="space-y-1 px-2 pb-2">{split.available.map(c=>
          <ArubaSessionSheetRow key={c.id} disabled={switching} name={c.name}
-          onTokenPointerDown={beginTokenDrag({entityKind:'pg',entityId:c.id,name:c.name,
-           ownerProfileId:c.personalOwnerId??c.ownerId})}
+          onRowPointerDown={event=>dnd.handlePointerDown(event,{kind:'card',id:`pg:${c.id}`,group:'pg-available'})}
+          dragCardId={`pg:${c.id}`} dragEntityType="session-entity:pg-available"
+          dropLineAbove={dnd.draggedItem?.group==='pg-available'&&dnd.dropTarget?.type==='reorder-card'&&dnd.dropTarget.beforeCardId===`pg:${c.id}`}
          subtitle={typeof c.sheetData.style==='string'?c.sheetData.style:''}
          selected={selected?.kind==='pg'&&selected.id===c.id}
          onOpen={()=>void transition({kind:'pg',id:c.id})} label={'Apri scheda di '+c.name}
          menuItems={characterMenuItems(c)}
-         portrait={<ArubaSessionSheetPortrait campaignId={campaignId} characterId={c.id} name={c.name} enabled={portraitsEnabled}/>}/>
-       )}</div>}
+         portrait={<ArubaSessionSheetPortrait campaignId={campaignId} characterId={c.id} name={c.name} enabled={portraitsEnabled}
+          {...pgTokenFields(c)} dragEnabled
+          onLoaded={url=>{if(url)portraitsRef.current.set(c.id,url);else portraitsRef.current.delete(c.id);}}/>}/>
+       )}
+       {dnd.draggedItem?.group==='pg-available'&&dnd.dropTarget?.type==='reorder-card'&&dnd.dropTarget.beforeCardId===null&&
+        <div data-card-drop-line className="mx-3 h-0.5 bg-[var(--dash-accent)]"/>}
+       </div>}
       </div>}
      {narrativeEnabled&&<>
       <div ref={foldersContainerRef}>
@@ -553,7 +676,11 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
            dropTarget={section.dnd.dropTarget} onNavigate={section.setCurrentFolderId} compact/>}
           {section.renderRows()}
           {viewEmpty&&<p className="muted">Nessun {label} nella campagna.</p>}
-         </>:entries.map(entry=>renderNarrativeRow(kind,entry))}
+         </>:<>
+          {entries.map(entry=>renderNarrativeRow(kind,entry))}
+          {dnd.draggedItem?.group===narrativeKind(kind)&&dnd.dropTarget?.type==='reorder-card'&&dnd.dropTarget.beforeCardId===null&&
+           <div data-card-drop-line className="mx-3 h-0.5 bg-[var(--dash-accent)]"/>}
+         </>}
         </div>}
         {groups[kind]&&!entityFoldersReady&&!narrativeBusy&&!narrativeError&&entries.length===0&&<p className="muted">Nessun {label} nella campagna.</p>}
        </div>;
@@ -572,6 +699,8 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
         onActionConsumed={id=>setNarrativeAction(current=>current?.requestId===id?null:current)}
         headerAction={characterMenu}
        visualAssetsEnabled={visualAssetsEnabled} onClose={()=>{}}
+       onPortraitPointerDown={beginDetailPortraitDrag}
+       onPortraitLoaded={url=>{if(url)portraitsRef.current.set(selected.id,url);else portraitsRef.current.delete(selected.id);}}
        onChanged={saved=>{if(saved)setCharacters(rows=>rows.map(row=>row.id===saved.id?saved:row));onChanged();}}
        onArchived={()=>{setSelected(null);setRetry(n=>n+1);onChanged();}}
        registerLeaveGuard={registerLeaveGuard}/>:
@@ -580,6 +709,7 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
        isHSC={ruleset==='hsc'} ruleset={ruleset} notesEnabled={narrativeNotesEnabled}
         visualAssetsEnabled={visualAssetsEnabled} onClose={()=>{}} registerLeaveGuard={registerLeaveGuard}
         headerAction={narrativeDetailMenu}
+        onPortraitPointerDown={beginDetailPortraitDrag}
         requestedAction={narrativeAction?.kind===selected.kind&&narrativeAction.entityId===selected.id?narrativeAction:undefined}
         onActionConsumed={id=>setNarrativeAction(current=>current?.requestId===id?null:current)}
        onSaved={saved=>{
@@ -681,6 +811,8 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
        onCancel={()=>{if(!entityBusy)setConfirmDelete(null);}}/>}
       {npcSection.renderGhost()}
       {monsterSection.renderGhost()}
+      <TokenDragGhost entity={draggedEntityInfo} pointerPosition={dnd.pointerPosition}
+       grabOffset={dnd.grabOffset} insideList={isPointerOverList} fallbackIcon={brandFallbackIcon}/>
     </section>
     </div>
   </SlideOverPanel>

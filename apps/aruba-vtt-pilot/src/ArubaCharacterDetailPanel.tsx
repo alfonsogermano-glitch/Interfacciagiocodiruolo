@@ -15,12 +15,14 @@ import {withoutCharacterPortraitPresentation} from './character-portrait-present
 type HscCharacter=Character & {player:string;notes:string};
 type Draft={id:string;campaignId:string;ownerId:string;name:string;status:'draft'|'active';sheetData:Record<string,unknown>;personalOwnerId?:string;personalOwnerDisplayName?:string;personalCoverUrl?:string};
 
-export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerDisplayName,notesEnabled,portraitsEnabled,visualAssetsEnabled,onClose,onChanged,onArchived,embedded=false,registerLeaveGuard,requestedAction,onActionConsumed,headerAction}:{
+export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerDisplayName,notesEnabled,portraitsEnabled,visualAssetsEnabled,onClose,onChanged,onArchived,embedded=false,registerLeaveGuard,requestedAction,onActionConsumed,headerAction,onPortraitPointerDown,onPortraitLoaded}:{
  characterId:string;campaignId:string;ownerId:string;ownerDisplayName?:string;notesEnabled:boolean;portraitsEnabled:boolean;visualAssetsEnabled:boolean;
   onClose:()=>void;onChanged:(saved?:Draft)=>void;onArchived:()=>void;
   embedded?:boolean;registerLeaveGuard?:(guard:(()=>Promise<void>)|null)=>void;
   requestedAction?:{action:'rename'|'visibility';requestId:number};onActionConsumed?:(id:number)=>void;
   headerAction?:ReactNode;
+  onPortraitPointerDown?:(event:React.PointerEvent)=>void;
+  onPortraitLoaded?:(url:string|null)=>void;
 }){
  const [draft,setDraft]=useState<Draft|null>(null);
  const [error,setError]=useState<string|null>(null);
@@ -77,7 +79,7 @@ export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerD
      draft?<ArubaPersistedSheet key={draft.id} draft={draft} ownerId={ownerId} ownerDisplayName={ownerDisplayName}
       onChanged={onChanged} onArchived={onArchived} registerCloseGuard={registerCloseGuard}
        section="scheda" sessionDetail portraitsEnabled={portraitsEnabled} visualAssetsEnabled={visualAssetsEnabled}
-       headerAction={headerAction}/>:null}
+       headerAction={headerAction} onPortraitPointerDown={onPortraitPointerDown} onPortraitLoaded={onPortraitLoaded}/>:null}
    </div>
   </ArubaNotesProvider>;
    return <ArubaNotesProvider enabled={notesEnabled&&!draft?.personalOwnerId} campaignId={campaignId} characterId={characterId}><div className="aruba-entity-overlay" data-entity-context="characters-detail">
@@ -94,7 +96,8 @@ export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerD
        error?<p role="alert" className="error">{error}</p>:
        draft?<ArubaPersistedSheet draft={draft} ownerId={ownerId} ownerDisplayName={ownerDisplayName} onChanged={onChanged} onArchived={onArchived}
         registerCloseGuard={registerCloseGuard} section={section} onSectionChange={setSection} portraitsEnabled={portraitsEnabled}
-        visualAssetsEnabled={visualAssetsEnabled} headerAction={headerAction}/>:null}
+        visualAssetsEnabled={visualAssetsEnabled} headerAction={headerAction}
+        onPortraitPointerDown={onPortraitPointerDown} onPortraitLoaded={onPortraitLoaded}/>:null}
      </div>
     </div>
   </SlideOverPanel>
@@ -106,10 +109,12 @@ export function ArubaCharacterDetailPanel({characterId,campaignId,ownerId,ownerD
 /* Staging: ORIGINAL EntityDetailView base HSC tabs (summary, conditions,
  * equipment, origins, storia). Backend-dependent custom notes are disabled
  * until the Aruba notes API and permissions are ready. */
-function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchived,registerCloseGuard,section,onSectionChange,sessionDetail=false,portraitsEnabled,visualAssetsEnabled,headerAction}:{
+function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchived,registerCloseGuard,section,onSectionChange,sessionDetail=false,portraitsEnabled,visualAssetsEnabled,headerAction,onPortraitPointerDown,onPortraitLoaded}:{
  draft:Draft;ownerId:string;ownerDisplayName?:string;onChanged:(saved?:Draft)=>void;onArchived:()=>void;
   registerCloseGuard:(guard:()=>Promise<void>)=>void;section:EntityDetailRailSection;onSectionChange?:(section:EntityDetailRailSection)=>void;portraitsEnabled:boolean;visualAssetsEnabled:boolean;
   sessionDetail?:boolean;headerAction?:ReactNode;
+  onPortraitPointerDown?:(event:React.PointerEvent)=>void;
+  onPortraitLoaded?:(url:string|null)=>void;
 }){
  const campaignId=draft.campaignId;
  const [working,setWorking]=useState<HscCharacter>(()=>({
@@ -119,12 +124,13 @@ function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchive
  } as HscCharacter));
  // The portrait is deliberately kept out of persistent character JSON.
  const [portrait,setPortrait]=useState<string|null>(null);
+ const onPortraitLoadedRef=useRef(onPortraitLoaded);onPortraitLoadedRef.current=onPortraitLoaded;
  useEffect(()=>{
   let active=true;setPortrait(null);
   if(!portraitsEnabled)return;
   void readCharacterPortrait(fetch,campaignId,draft.id)
-   .then(url=>{if(active)setPortrait(url);})
-   .catch(()=>{if(active)setPortrait(null);});
+   .then(url=>{if(active){setPortrait(url);onPortraitLoadedRef.current?.(url);}})
+   .catch(()=>{if(active){setPortrait(null);onPortraitLoadedRef.current?.(null);}});
   return()=>{active=false;};
  },[campaignId,draft.id,portraitsEnabled]);
  const [saving,setSaving]=useState(false);
@@ -175,13 +181,15 @@ function ArubaPersistedSheet({draft,ownerId,ownerDisplayName,onChanged,onArchive
     onUpdate={update} canEdit={!draft.personalOwnerId} arubaReadOnlyMedia={!!draft.personalOwnerId}
     campaignId={campaignId} accessToken={null} isHSC={true}
      showOwnerRow={true} showRail={!sessionDetail} headerAction={headerAction}
+     onPointerDown={onPortraitPointerDown}
      activeSection={section} onActiveSectionChange={onSectionChange}
     arubaPortraitEditor={draft.personalOwnerId?
      <p role="status">PG personale di {draft.personalOwnerDisplayName}. Foto e scheda sono gestite dal proprietario in Personaggi.</p>:visualAssetsEnabled?
      <ArubaCharacterImageEditor entity={{...working,
        portraitImageUrl:portrait??undefined,portraitSourceImageUrl:undefined,portraitCropArea:null}}
       campaignId={campaignId} characterId={draft.id} name={working.name}
-      portraitsEnabled={portraitsEnabled} onUpdate={update} onPortraitSaved={setPortrait}/>:
+      portraitsEnabled={portraitsEnabled} onUpdate={update}
+      onPortraitSaved={url=>{setPortrait(url);onPortraitLoadedRef.current?.(url??null);}}/>:
      portraitsEnabled?
        <p className="muted" role="status">Asset grafici non abilitati: cornici e copertine non sono modificabili.</p>:
        <p className="muted" role="status">Archivio ritratti non abilitato. Nessuna modifica alle immagini è consentita.</p>}

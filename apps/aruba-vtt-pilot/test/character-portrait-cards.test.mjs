@@ -27,7 +27,7 @@ test('GM sheet image and token use only in-memory Aruba portrait and original de
  const imageEditor=read('ArubaCharacterImageEditor.tsx');
  assert.match(sheet,/readCharacterPortrait\(fetch,campaignId,draft\.id\)/);
  assert.match(sheet,/portraitImageUrl:portrait\?\?undefined,portraitSourceImageUrl:undefined,portraitCropArea:null/);
- assert.match(sheet,/onPortraitSaved=\{setPortrait\}/);
+ assert.match(sheet,/onPortraitSaved=\{url=>\{setPortrait\(url\)/);
  assert.match(imageEditor,/onSaved=\{onPortraitSaved\}/);
  assert.match(editor,/onUploaded=\{\(url,extra\)=>\{setPreview\(url\)/);
  assert.match(editor,/if\(extra\?\.sourceUrl\)setSource\(extra.sourceUrl\)/);

@@ -14,13 +14,14 @@ import {ArubaSheetBoundary} from './ArubaSheetBoundary';
 type Kind='npcs'|'monsters';
 type Item={id:string;campaignId:string;name:string;[key:string]:unknown};
 
-export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,isHSC,ruleset,notesEnabled,visualAssetsEnabled,onClose,embedded=false,showRail=false,registerLeaveGuard,onSaved,requestedAction,onActionConsumed,headerAction}:{
+export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,isHSC,ruleset,notesEnabled,visualAssetsEnabled,onClose,embedded=false,showRail=false,registerLeaveGuard,onSaved,requestedAction,onActionConsumed,headerAction,onPortraitPointerDown}:{
   campaignId:string;kind:Kind;entityId:string;requestId:number;isHSC:boolean;ruleset:string;notesEnabled:boolean;visualAssetsEnabled:boolean;onClose:()=>void;
   embedded?:boolean;showRail?:boolean;registerLeaveGuard?:(guard:(()=>Promise<void>)|null)=>void;
   onSaved?:(item:Item)=>void;
   requestedAction?:{action:'rename'|'visibility';requestId:number};
   onActionConsumed?:(id:number)=>void;
   headerAction?:ReactNode;
+  onPortraitPointerDown?:(event:React.PointerEvent)=>void;
 }){
  const [item,setItem]=useState<Item|null>(null),[loading,setLoading]=useState(true);
   const [chapters,setChapters]=useState<any[]>([]);
@@ -123,6 +124,7 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
       onUpdate={updateItem} canEdit campaignId={campaignId} accessToken={null}
       isHSC={isHSC} showRail={showRail} activeSection={showRail?section:'scheda'}
       onActiveSectionChange={showRail?setSection:undefined} headerAction={headerAction}
+      onPointerDown={onPortraitPointerDown}
       arubaReadOnlyMedia arubaIsolatedNarrative arubaNarrativeChapters={chapters}
       arubaNarrativeEnvironments={locationsAvailable?locations:undefined}
       arubaNarrativePlacementUnavailable={!placementAvailable}
@@ -148,6 +150,7 @@ export function ArubaNarrativeDetailPanel({campaignId,kind,entityId,requestId,is
        {locationWarning&&<p role="status" className="muted">{locationWarning}</p>}
        <ArubaSheetBoundary><EntityDetailView entityType={kind==='npcs'?'npc':'monster'} entity={item} onUpdate={updateItem} canEdit
        campaignId={campaignId} accessToken={null} isHSC={isHSC} showRail={showRail} activeSection={section} headerAction={headerAction}
+       onPointerDown={onPortraitPointerDown}
        arubaReadOnlyMedia arubaIsolatedNarrative
         arubaNarrativeChapters={chapters}
         arubaNarrativeEnvironments={locationsAvailable?locations:undefined}
