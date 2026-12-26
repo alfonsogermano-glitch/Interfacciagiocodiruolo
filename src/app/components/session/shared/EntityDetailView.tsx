@@ -115,9 +115,8 @@ function StarRating({ value, max, onChange, disabled }: { value: number; max: nu
             >
               <Star
                 className="h-5 w-5"
-                fill={filled ? '#eab308' : 'none'}
+                weight={filled ? 'fill' : 'regular'}
                 color={filled ? '#eab308' : 'var(--dash-border-soft)'}
-                strokeWidth={filled ? 1 : 1.5}
               />
             </button>
           );
