@@ -626,6 +626,15 @@ function App(){
         setNarrativeOpenRequest({kind:'npcs',id,requestId:++requestSequence.current});
         setSessionPanel('characters');
        }}
+       onOpenCampaignMonster={(campaignId,id)=>{
+        if(!campaigns.some(campaign=>campaign.id===campaignId&&campaign.ownerId===user.id))return;
+        setActiveCampaignId(campaignId);
+        setSection('session');
+        setEntityDetail(null);
+        setSessionCharacterRequest(null);
+        setNarrativeOpenRequest({kind:'monsters',id,requestId:++requestSequence.current});
+        setSessionPanel('characters');
+       }}
      campaigns={campaigns.map(c=>({...c,ruleset:c.ruleset as OriginalCampaign['ruleset'],updatedAt:c.updatedAt??c.createdAt}))}
      joinedCampaigns={joinedCampaigns.map(c=>({...c,ruleset:c.ruleset as OriginalCampaign['ruleset'],updatedAt:c.updatedAt??c.createdAt}))}
      refreshCampaigns={refreshCatalogCampaigns} refreshJoinedCampaigns={refreshCatalogCampaigns}/>}

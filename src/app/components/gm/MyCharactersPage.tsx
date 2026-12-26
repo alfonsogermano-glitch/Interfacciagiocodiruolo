@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import {
   PlusIcon as Plus, CircleNotchIcon as Loader2, PencilIcon as Pencil, TrashIcon as Trash2,
   UserPlusIcon as UserPlus, UserMinusIcon as UserMinus, UserGearIcon as UserCog,
@@ -297,7 +297,9 @@ function searchEntries(items: CatalogEntry[], query: string): CatalogEntry[] {
 type DetailContext = { entityType: 'character' | 'npc' | 'monster'; id: string };
 export type CampaignCatalogNpc = {
   id: string; campaignId: string; campaignName: string; ruleset: string;
+  kind?: 'npcs' | 'monsters';
   name: string; description?: string; chapterId?: string | null;
+  visibleToPlayers?: boolean; createdAt?: string;
   portraitImageUrl?: string | null; portraitSourceImageUrl?: string | null;
   portraitCropArea?: CropAreaPercent | null;
 };
@@ -321,10 +323,13 @@ interface MyCharactersPageProps {
    pgInfoBackgroundUrl?: string;
   npcPaperDecorationUrl?: string;
   campaignNpcs?: CampaignCatalogNpc[];
+  campaignMonsters?: CampaignCatalogNpc[];
   onOpenCampaignNpc?: (campaignId: string, npcId: string) => void;
+  onOpenCampaignMonster?: (campaignId: string, monsterId: string) => void;
+  campaignItemMenu?: (item: CampaignCatalogNpc) => ReactNode;
 }
 
-export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, onJoinInvite, catalogRevision = 0, onReclaimCharacter, polaroidFrameUrl, polaroidTexturedFrameUrl, polaroidInfoBackgroundUrl, pgInfoBackgroundUrl, pgPaperDecorationUrl, pgCoffeeRingUrl, npcPaperDecorationUrl, campaignNpcs = [], onOpenCampaignNpc }: MyCharactersPageProps) {
+export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, onJoinInvite, catalogRevision = 0, onReclaimCharacter, polaroidFrameUrl, polaroidTexturedFrameUrl, polaroidInfoBackgroundUrl, pgInfoBackgroundUrl, pgPaperDecorationUrl, pgCoffeeRingUrl, npcPaperDecorationUrl, campaignNpcs = [], campaignMonsters = [], onOpenCampaignNpc, onOpenCampaignMonster, campaignItemMenu }: MyCharactersPageProps) {
   const { user, session } = useAuth();
   const { campaigns, joinedCampaigns, refreshCampaigns, refreshJoinedCampaigns } = useCampaign();
   const { isHSC } = useRuleset();
@@ -739,7 +744,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
               ...(char.campaignId && campaigns.some(c => c.id === char.campaignId) ? [{
                 key: 'available-for-players',
                 icon: <UserCog className="h-4 w-4" />,
-                label: 'Precompilato per i giocatori',
+                label: 'Disponibile per i giocatori',
                 onClick: () => handleToggleCharacterAvailable(char),
                 // Il menu resta aperto dopo il click: e' un toggle, non
                 // un'azione one-shot come Modifica/Duplica - l'utente si
@@ -1440,7 +1445,10 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
                    paperDecorationUrl={npcPaperDecorationUrl} paperDecorationKind="key"
                    paperStainUrl={npcInkStain}
                    badge={<CatalogRulesetTag ruleset={item.campaignItem.ruleset as RulesetId|null} onPaper={!!polaroidInfoBackgroundUrl}/>}
-                  onClick={() => onOpenCampaignNpc?.(item.campaignItem!.campaignId, item.campaignItem!.id)}>
+                  cornerAction={campaignItemMenu?.(item.campaignItem)}
+                  onClick={() => item.campaignItem!.kind === 'monsters'
+                    ? onOpenCampaignMonster?.(item.campaignItem!.campaignId, item.campaignItem!.id)
+                    : onOpenCampaignNpc?.(item.campaignItem!.campaignId, item.campaignItem!.id)}>
                    <span className="text-[11px] font-semibold text-[var(--dash-bg)]">{item.campaignItem.campaignName}</span>
                 </EntityCard>:null}
           />
@@ -1594,6 +1602,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
 
       {activeTab === 'monsters' && renderEntityTab({
          entries: monsterEntries,
+         campaignItems: campaignMonsters,
         sort: monsterSort,
         setSort: setMonsterSort,
         search: monsterSearch,

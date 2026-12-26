@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as Pencil,EyeIcon as Eye,EyeSlashIcon as EyeOff,UserMinusIcon as UserMinus,UserCircleMinusIcon as UserX,TrashIcon as Trash2} from '@phosphor-icons/react';
+import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as Pencil,EyeIcon as Eye,EyeSlashIcon as EyeOff,UserMinusIcon as UserMinus,UserCircleMinusIcon as UserX,TrashIcon as Trash2,MagnifyingGlassIcon as Search} from '@phosphor-icons/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {EntityKebabMenu} from '../../../src/app/components/session/shared/EntityKebabMenu';
@@ -469,7 +469,19 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    selected?.kind==='monsters'?monsters.find(row=>row.id===selected.id)??null:null;
   const narrativeDetailMenu=!busy&&!switching&&selected&&selected.kind!=='pg'&&selectedNarrative?<EntityKebabMenu
    colors={characterMenuColors}
-   items={narrativeMenuItems(selected.kind,selectedNarrative).filter(item=>item.key!=='rename')}
+   items={[
+    {key:'copy',icon:<Copy className="h-4 w-4"/>,label:"Copia in un'altra campagna",
+     disabled:!narrativeEnabled,tooltip:narrativeEnabled?undefined:'Servizio copia non disponibile',
+     onClick:()=>openCopyDialog(selectedNarrative,selected.kind)},
+    {key:'unassign',icon:<UserMinus className="h-4 w-4"/>,label:'Rimuovi dalla campagna',
+     onClick:()=>{setActionError(null);setConfirmUnassign({kind:selected.kind,id:selectedNarrative.id,name:narrativeName(selectedNarrative)});}},
+    {key:'requestable',icon:<Search className="h-4 w-4"/>,label:'Richiedibile',onClick:()=>{}},
+    {key:'visibility',icon:selectedNarrative.visibleToPlayers?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>,
+     label:selectedNarrative.visibleToPlayers?'Rendi invisibile ai giocatori':'Rendi visibile ai giocatori',
+     onClick:()=>void runNarrativeAction(selected.kind,selectedNarrative.id,'visibility')},
+    {key:'delete',icon:<Trash2 className="h-4 w-4"/>,label:selected.kind==='npcs'?'Elimina il PNG':'Elimina il mostro',
+     danger:true,onClick:()=>{setActionError(null);setConfirmDelete({kind:selected.kind,id:selectedNarrative.id,name:narrativeName(selectedNarrative)});}},
+   ]}
    footer={<>
     {selectedNarrative.createdAt&&<>
      <div style={{borderTop:`1px solid ${characterMenuColors.border}`}} className="my-1"/>
@@ -656,14 +668,14 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
        </div>)}
       {confirmDetach&&<ConfirmDialog
        title="Rimuovere il personaggio dalla campagna?"
-       message="Il personaggio non verr&agrave; eliminato: rester&agrave; nel database del giocatore, semplicemente non far&agrave; pi&ugrave; parte di questa campagna."
+       message="Il personaggio non verrà eliminato: resterà nel database del giocatore, semplicemente non farà più parte di questa campagna."
        confirmLabel="Rimuovi"
        extraContent={actionError?<p role="alert" className="text-xs text-red-300">{actionError}</p>:undefined}
        onConfirm={()=>void handleDetachCharacter()}
        onCancel={()=>{if(!characterActionBusy)setConfirmDetach(false);}}/>}
       {confirmRemovePlayer&&<ConfirmDialog
        title="Rimuovere il giocatore dalla campagna?"
-       message="Il giocatore e tutti i suoi personaggi verranno rimossi da questa campagna. L'account e i personaggi restano intatti, semplicemente non parteciperanno pi&ugrave; qui."
+       message="Il giocatore e tutti i suoi personaggi verranno rimossi da questa campagna. L'account e i personaggi restano intatti, semplicemente non parteciperanno più qui."
        confirmLabel="Rimuovi"
        extraContent={actionError?<p role="alert" className="text-xs text-red-300">{actionError}</p>:undefined}
        onConfirm={()=>void handleRemovePlayer()}
