@@ -1,4 +1,4 @@
-import { Plus, X, Activity } from 'lucide-react';
+import { PlusIcon as Plus, XIcon as X, PulseIcon as Activity } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { Condition, ConditionType } from '../../types/character';
 

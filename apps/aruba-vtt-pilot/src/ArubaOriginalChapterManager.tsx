@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { Boxes, Clapperboard, GitBranch, LayoutDashboard, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Plus, Edit2, Save, Star, Trash2, Upload, Waypoints, X } from 'lucide-react';
+import { StackIcon as Boxes, FilmSlateIcon as Clapperboard, GitBranchIcon as GitBranch, SquaresFourIcon as LayoutDashboard, MapTrifoldIcon as MapIcon, SidebarSimpleIcon as PanelLeftClose, SidebarSimpleIcon as PanelLeftOpen, PlusIcon as Plus, PencilSimpleIcon as Edit2, FloppyDiskIcon as Save, StarIcon as Star, TrashIcon as Trash2, UploadSimpleIcon as Upload, PathIcon as Waypoints, XIcon as X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { CAMPAIGN_STORAGE_KEYS } from '../../../src/services/campaign/campaignStorageKeys';
 import type { Chapter, ChapterKind } from '../../../src/types/chapter';

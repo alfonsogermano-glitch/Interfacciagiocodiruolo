@@ -1,4 +1,4 @@
-import { Plus, X, Skull } from 'lucide-react';
+import { PlusIcon as Plus, XIcon as X, SkullIcon as Skull } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { Turba, TurbaLevel } from '../../types/character';
 

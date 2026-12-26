@@ -1,4 +1,4 @@
-import { Skull } from 'lucide-react';
+import { SkullIcon as Skull } from '@phosphor-icons/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 interface FoliaSpiralProps {

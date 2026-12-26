@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Boxes, Edit2, FileText, Map as MapIcon, Plus, Save, Trash2, Waypoints, X } from 'lucide-react';
+import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, StackIcon as Boxes, PencilSimpleIcon as Edit2, FileTextIcon as FileText, MapTrifoldIcon as MapIcon, PlusIcon as Plus, FloppyDiskIcon as Save, TrashIcon as Trash2, PathIcon as Waypoints, XIcon as X } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import type { Chapter } from '../../../src/types/chapter';
 import type { Scene } from '../../../src/types/scene';

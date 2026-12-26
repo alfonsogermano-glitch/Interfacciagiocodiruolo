@@ -7,18 +7,18 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  ChevronDown,
-  ChevronRight,
-  Loader2,
-  Lock,
-  Map,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Pause,
-  Play,
-  Square,
-  Unlock,
-} from "lucide-react";
+  CaretDownIcon as ChevronDown,
+  CaretRightIcon as ChevronRight,
+  CircleNotchIcon as Loader2,
+  LockIcon as Lock,
+  MapTrifoldIcon as Map,
+  SidebarSimpleIcon as PanelLeftClose,
+  SidebarSimpleIcon as PanelLeftOpen,
+  PauseIcon as Pause,
+  PlayIcon as Play,
+  SquareIcon as Square,
+  LockOpenIcon as Unlock,
+} from "@phosphor-icons/react";
 import { buildActiveScenePublication } from "../../../services/campaign/activeScene";
 import {
   buildSceneEncounter,

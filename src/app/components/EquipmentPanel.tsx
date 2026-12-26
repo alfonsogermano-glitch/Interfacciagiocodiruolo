@@ -1,13 +1,13 @@
 import {
-  Backpack,
-  Plus,
-  X,
-  Home,
-  Shield,
-  Link2,
-  Car,
-  Circle
-} from 'lucide-react';
+  BackpackIcon as Backpack,
+  PlusIcon as Plus,
+  XIcon as X,
+  HouseIcon as Home,
+  ShieldIcon as Shield,
+  LinkIcon as Link2,
+  CarIcon as Car,
+  CircleIcon as Circle
+} from '@phosphor-icons/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Equipment } from '../../types/character';
 import {
