@@ -3,6 +3,7 @@ import {CopyIcon as Copy,XIcon as X,FolderPlusIcon as FolderPlus,PencilIcon as P
 import * as Dialog from '@radix-ui/react-dialog';
 import {SlideOverPanel} from '../../../src/app/components/session/SlideOverPanel';
 import {EntityKebabMenu} from '../../../src/app/components/session/shared/EntityKebabMenu';
+import {Switch} from '../../../src/app/components/ui/switch';
 import {listCharacterDrafts,listCharacterAssignments,listArubaNarrativeContent,deleteArubaNarrativeContent,listOwnedCampaigns,copyCharacterToCampaign,detachCharacterFromCampaign,removePlayerFromCampaign} from './client.mjs';
 import {assignArubaNarrativeFolder,copyArubaNarrativeContent,unassignArubaNarrativeContent} from './campaign-entity-folders-client.mjs';
 import {sheetGroupKey,readSheetGroups,writeSheetGroups,splitGmSheets} from './session-sheet-groups.mjs';
@@ -364,7 +365,11 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     onClick:()=>openCopyDialog(entry,kind)},
    {key:'unassign',icon:<UserMinus className="h-4 w-4"/>,label:'Rimuovi dalla campagna',
     onClick:()=>{setActionError(null);setConfirmUnassign({kind,id:entry.id,name:narrativeName(entry)});}},
-   {key:'requestable',icon:<Search className="h-4 w-4"/>,label:'Richiedibile',onClick:()=>{}},
+   ...(kind==='npcs'?[{
+    key:'requestable',icon:<Search className="h-4 w-4"/>,label:'Richiedibile',
+    disabled:true,tooltip:'Non disponibile per questo set di regole',onClick:()=>{},
+    trailing:<Switch checked={false} disabled className="pointer-events-none"/>,
+   }]:[]),
    {key:'visibility',icon:entry.visibleToPlayers?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>,
     label:entry.visibleToPlayers?'Rendi invisibile ai giocatori':'Rendi visibile ai giocatori',
     onClick:()=>void runNarrativeAction(kind,entry.id,'visibility')},
@@ -473,19 +478,7 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
    selected?.kind==='monsters'?monsters.find(row=>row.id===selected.id)??null:null;
   const narrativeDetailMenu=!busy&&!switching&&selected&&selected.kind!=='pg'&&selectedNarrative?<EntityKebabMenu
    colors={characterMenuColors}
-   items={[
-    {key:'copy',icon:<Copy className="h-4 w-4"/>,label:"Copia in un'altra campagna",
-     disabled:!narrativeEnabled,tooltip:narrativeEnabled?undefined:'Servizio copia non disponibile',
-     onClick:()=>openCopyDialog(selectedNarrative,selected.kind)},
-    {key:'unassign',icon:<UserMinus className="h-4 w-4"/>,label:'Rimuovi dalla campagna',
-     onClick:()=>{setActionError(null);setConfirmUnassign({kind:selected.kind,id:selectedNarrative.id,name:narrativeName(selectedNarrative)});}},
-    {key:'requestable',icon:<Search className="h-4 w-4"/>,label:'Richiedibile',onClick:()=>{}},
-    {key:'visibility',icon:selectedNarrative.visibleToPlayers?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>,
-     label:selectedNarrative.visibleToPlayers?'Rendi invisibile ai giocatori':'Rendi visibile ai giocatori',
-     onClick:()=>void runNarrativeAction(selected.kind,selectedNarrative.id,'visibility')},
-    {key:'delete',icon:<Trash2 className="h-4 w-4"/>,label:selected.kind==='npcs'?'Elimina il PNG':'Elimina il mostro',
-     danger:true,onClick:()=>{setActionError(null);setConfirmDelete({kind:selected.kind,id:selectedNarrative.id,name:narrativeName(selectedNarrative)});}},
-   ]}
+   items={narrativeMenuItems(selected.kind,selectedNarrative)}
    footer={<>
     {selectedNarrative.createdAt&&<>
      <div style={{borderTop:`1px solid ${characterMenuColors.border}`}} className="my-1"/>

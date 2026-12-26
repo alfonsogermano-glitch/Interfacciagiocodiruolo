@@ -11,12 +11,13 @@ test('Schede PG list rows always show the same menu as the detail sheet',()=>{
  assert.doesNotMatch(panel,/menuItems=\{c\.personalOwnerId\?undefined:/);
 });
 
-test('Schede PNG/monster list and detail menus share the same complete voices',()=>{
+test('Schede PNG/monster list and detail menus share the same voices; Richiedibile is PNG-only and disabled',()=>{
  const panel=read('../src/ArubaSessionCharactersPanel.tsx');
  assert.match(panel,/const narrativeMenuItems=\(kind:'npcs'\|'monsters',entry:NarrativeEntry\)=>\[/);
- assert.match(panel,/key:'requestable'[\s\S]*?label:'Richiedibile'/);
+ assert.match(panel,/\.\.\.\(kind==='npcs'\?\[\{[\s\S]*?label:'Richiedibile'[\s\S]*?disabled:true,tooltip:'Non disponibile per questo set di regole'/);
  assert.match(panel,/menuItems=\{narrativeMenuItems\(kind,entry\)\}/);
- assert.match(panel,/items=\{\[[\s\S]*?label:'Richiedibile'[\s\S]*?Elimina il PNG/);
+ assert.match(panel,/items=\{narrativeMenuItems\(selected\.kind,selectedNarrative\)\}/);
+ assert.doesNotMatch(panel,/key:'requestable',icon:<Search className="h-4 w-4"\/>,label:'Richiedibile',onClick:\(\)=>\{\}/);
  assert.doesNotMatch(panel,/key:'rename',icon:<Pencil/);
 });
 

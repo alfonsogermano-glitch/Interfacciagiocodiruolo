@@ -18,7 +18,8 @@ test('Personaggi campaign PNG/monster cards expose the complete original menu',(
  assert.match(page,/campaignItems: campaignMonsters/);
 });
 
-test('Schede PNG and monster detail menus include Richiedibile',()=>{
+test('Schede PNG only includes disabled Richiedibile with tooltip; monsters never include it',()=>{
  const panel=read('../src/ArubaSessionCharactersPanel.tsx');
- assert.match(panel,/items=\{\[[\s\S]*?label:'Rimuovi dalla campagna'[\s\S]*?label:'Richiedibile'[\s\S]*?Elimina il PNG/);
+ assert.match(panel,/\.\.\.\(kind==='npcs'\?\[\{[\s\S]*?label:'Richiedibile'[\s\S]*?disabled:true,tooltip:'Non disponibile per questo set di regole'/);
+ assert.match(panel,/items=\{narrativeMenuItems\(selected\.kind,selectedNarrative\)\}/);
 });
