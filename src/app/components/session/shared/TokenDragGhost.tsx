@@ -86,7 +86,7 @@ export function TokenDragGhost({
   }
 
   return createPortal(
-    <div style={ghostStyle} className="pointer-events-none opacity-90 shadow-2xl">
+    <div style={ghostStyle} className="pointer-events-none shadow-2xl">
       <TokenGhostShape entity={entity} fallbackIcon={fallbackIcon} />
     </div>,
     portalContainer ?? document.body

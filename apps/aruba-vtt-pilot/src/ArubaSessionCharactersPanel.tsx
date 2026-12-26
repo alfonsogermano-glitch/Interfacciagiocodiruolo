@@ -439,6 +439,12 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
     if(row)dropSessionMapToken(narrativeVisual('monsters',row),clientX,clientY,grabOffset);
    },
   });
+  const sheetDragActive=!!(dnd.draggedItem||npcSection.dnd.draggedItem||monsterSection.dnd.draggedItem);
+  useEffect(()=>{
+   const root=document.documentElement;
+   root.classList.toggle('aruba-sheet-dragging',sheetDragActive);
+   return ()=>{root.classList.remove('aruba-sheet-dragging');};
+  },[sheetDragActive]);
   const npcCurrentViewEmpty=entityFoldersReady&&
    npcSection.folders.filter(folder=>folder.parentFolderId===npcSection.currentFolderId).length===0&&
    npcs.filter(row=>(row.folderId??null)===npcSection.currentFolderId).length===0;

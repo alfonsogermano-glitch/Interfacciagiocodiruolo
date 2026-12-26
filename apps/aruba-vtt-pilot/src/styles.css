@@ -642,3 +642,14 @@ button,input,textarea,select{font:revert-layer}
 [data-dice-history-drawer]:has([data-dice-history-scrollbar-track]) [data-dice-history-scroll]{padding-right:14px}
 [data-dice-history-scrollbar-track]{top:6px;bottom:6px;right:3px}
 [data-dice-history-scrollbar-thumb]{top:2px;border-radius:9999px}
+
+/* While dragging a sheet or token, only the pointer-tracking ghost reacts:
+   rows, portraits and resize handles under the pointer must not highlight or
+   get selected, and text elsewhere on the page must not be selected. The
+   slide-over shell itself stays pointer-interactive so a release over the
+   panel is not mistaken for a map drop. */
+html.aruba-sheet-dragging,html.aruba-sheet-dragging *{
+ user-select:none!important;-webkit-user-select:none!important;
+}
+html.aruba-sheet-dragging,html.aruba-sheet-dragging *{cursor:grabbing!important}
+html.aruba-sheet-dragging [data-session-slide-over="true"]>*{pointer-events:none!important}
