@@ -598,13 +598,11 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
   />:undefined;
   function beginDetailPortraitDrag(event:React.PointerEvent){
    if(!selected)return;
-   if(selected.kind==='pg'){
-    const group=split.active.some(c=>c.id===selected.id)?'pg-active':'pg-available';
-    dnd.handlePointerDown(event,{kind:'card',id:`pg:${selected.id}`,group});
-   }else{
-    const entityKind=narrativeKind(selected.kind);
-    dnd.handlePointerDown(event,{kind:'card',id:`${entityKind}:${selected.id}`,group:entityKind});
-   }
+   const id=selected.kind==='pg'?`pg:${selected.id}`:`${narrativeKind(selected.kind)}:${selected.id}`;
+   // Detail-sheet drags are token-only: group 'detail' has no matching
+   // list cards, so the pointer never resolves reorder/drop targets in the
+   // list and the ghost always stays the round token shape.
+   dnd.handlePointerDown(event,{kind:'card',id,group:'detail'});
   }
   return <section className="aruba-session-characters-host" aria-label="Schede della sessione">
     <SlideOverPanel isOpen onClose={()=>{if(copyDialogOpen)closeCopyDialog();else void transition(null,true);}} widthClassName="max-w-none"
@@ -818,7 +816,9 @@ export function ArubaSessionCharactersPanel({campaignId,ownerId,ownerDisplayName
       {npcSection.renderGhost()}
       {monsterSection.renderGhost()}
       <TokenDragGhost entity={draggedEntityInfo} pointerPosition={dnd.pointerPosition}
-       grabOffset={dnd.grabOffset} insideList={isPointerOverList} fallbackIcon={brandFallbackIcon}/>
+       grabOffset={dnd.grabOffset}
+       insideList={dnd.draggedItem?.group==='detail'?false:isPointerOverList}
+       fallbackIcon={brandFallbackIcon}/>
     </section>
     </div>
   </SlideOverPanel>
