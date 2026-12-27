@@ -458,7 +458,9 @@ button,input,textarea,select{font:revert-layer}
 .aruba-session-panel-resize,.aruba-session-sidebar-resize{cursor:col-resize;touch-action:none;user-select:none}
 .aruba-session-panel-resize{position:absolute;left:-4px;top:0;bottom:0;width:8px;z-index:2}
 .aruba-session-sidebar-resize{position:absolute;top:0;bottom:0;width:8px;z-index:2}
-.aruba-session-panel-resize:hover,.aruba-session-panel-resize:focus-visible,.aruba-session-sidebar-resize:hover,.aruba-session-sidebar-resize:focus-visible{background:var(--dash-accent);outline:none}
+.aruba-session-panel-resize::after,.aruba-session-sidebar-resize::after{content:'';position:absolute;top:0;bottom:0;left:50%;width:1px;transform:translateX(-50%);pointer-events:none;transition:background-color .15s}
+.aruba-session-panel-resize:hover,.aruba-session-panel-resize:focus-visible,.aruba-session-sidebar-resize:hover,.aruba-session-sidebar-resize:focus-visible{background:transparent;outline:none}
+.aruba-session-panel-resize:hover::after,.aruba-session-panel-resize:focus-visible::after,.aruba-session-sidebar-resize:hover::after,.aruba-session-sidebar-resize:focus-visible::after{background:var(--dash-accent)}
 
 /* Original CampaignHome two-card grid. Protect long labels and narrow viewports. */
 .aruba-campaign-character-section{margin-top:24px;min-width:0}
