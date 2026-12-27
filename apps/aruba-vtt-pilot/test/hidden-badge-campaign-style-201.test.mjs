@@ -44,7 +44,7 @@ test('sheet portrait hidden badge uses the round CLASSIFIED stamp top-left inste
 
 test('Personaggi and Campagna PNG/monster cards use round top-left hiddenStamp, key bottom-right and 3D claws',()=>{
  const page=read('../../../src/app/components/gm/MyCharactersPage.tsx');
- assert.match(page,/import monsterClaws from '.*monster-claw-slashes\.svg'/);
+ assert.match(page,/import monsterClaws from '.*monster-claw-slashes\.png'/);
  assert.match(page,/paperDecorationUrl=\{kind === 'npc' \? npcPaperDecorationUrl : monsterClaws\}/);
  assert.match(page,/paperDecorationKind=\{kind === 'npc' \? 'key' : 'claws'\}/);
  assert.match(page,/hiddenStamp=\{!entity\.visibleToPlayers\}/);
@@ -52,7 +52,7 @@ test('Personaggi and Campagna PNG/monster cards use round top-left hiddenStamp, 
  assert.match(campaignBlock,/hiddenStamp=\{item\.campaignItem\.visibleToPlayers === false\}/);
  assert.match(campaignBlock,/paperDecorationKind=\{item\.campaignItem\.kind === 'monsters' \? 'claws' : 'key'\}/);
  const home=read('../src/ArubaCampaignHome.tsx');
- assert.match(home,/import monsterClaws from '\.\/assets\/monster-claw-slashes\.svg'/);
+ assert.match(home,/import monsterClaws from '\.\/assets\/monster-claw-slashes\.png'/);
  assert.match(home,/paperDecorationKind=\{kind==='npc'\?'key':'claws'\}/);
  assert.match(home,/hiddenStamp=\{item\.visibleToPlayers===false\}/);
  const card=read('../../../src/app/components/session/shared/EntityCard.tsx');

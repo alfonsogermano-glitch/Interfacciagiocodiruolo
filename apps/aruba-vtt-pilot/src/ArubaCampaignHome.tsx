@@ -20,7 +20,7 @@ import pgCoffeeRing from './assets/pg-coffee-ring.png';
 import pgNotepad from './assets/pg-notepad-soft-lines.png';
 import npcKey from './assets/npc-vintage-key.png';
 import npcInkStain from './assets/npc-ink-stain.png';
-import monsterClaws from './assets/monster-claw-slashes.svg';
+import monsterClaws from './assets/monster-claw-slashes.png';
 import monsterBloodStain from './assets/monster-blood-stain.png';
 import type {CropAreaPercent} from '../../../src/app/components/shared/SourceCroppedImage';
 import {

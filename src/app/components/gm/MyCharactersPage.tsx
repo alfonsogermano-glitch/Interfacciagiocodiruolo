@@ -22,7 +22,7 @@ import { Switch } from '../ui/switch';
 import {ClaimantAvatar} from '../shared/ClaimantAvatar';
 import { EntityCard } from '../session/shared/EntityCard';
 import softLineNotepad from '../../../../apps/aruba-vtt-pilot/src/assets/polaroid-notepad-soft-lines.jpg';
-import monsterClaws from '../../../../apps/aruba-vtt-pilot/src/assets/monster-claw-slashes.svg';
+import monsterClaws from '../../../../apps/aruba-vtt-pilot/src/assets/monster-claw-slashes.png';
 import monsterBloodStain from '../../../../apps/aruba-vtt-pilot/src/assets/monster-blood-stain.png';
 import npcInkStain from '../../../../apps/aruba-vtt-pilot/src/assets/npc-ink-stain.png';
 import type { CropAreaPercent } from '../shared/SourceCroppedImage';

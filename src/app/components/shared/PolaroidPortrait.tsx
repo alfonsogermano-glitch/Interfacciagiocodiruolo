@@ -56,7 +56,7 @@ export function PolaroidPortrait({name,url,sourceImageUrl,cropArea,frameUrl,text
       aria-hidden="true" draggable={false}
        style={decorationKind==='key'?{filter:'drop-shadow(-1px -1px 1px rgba(255, 227, 169, .85)) drop-shadow(1px 2px 2px rgba(17, 8, 5, .95)) drop-shadow(0 2px 3px rgba(17, 8, 5, .6))'}:
         decorationKind==='stamp'?{filter:'drop-shadow(1px 2px 1px var(--dash-card-shadow))'}:
-        decorationKind==='claws'?{filter:'drop-shadow(1px 2px 1.5px rgba(12, 5, 3, .7))'}:
+        decorationKind==='claws'?{filter:'drop-shadow(0 0 0.7px rgba(255, 240, 225, .7)) drop-shadow(1px 2px 1.5px rgba(12, 5, 3, .78))'}:
         {transformOrigin:'28% 38%'}}
        className={`pointer-events-none absolute z-[2] h-auto ${
            decorationKind==='key'?'right-[-1px] bottom-[32px] w-[30%] -rotate-[28deg]':
