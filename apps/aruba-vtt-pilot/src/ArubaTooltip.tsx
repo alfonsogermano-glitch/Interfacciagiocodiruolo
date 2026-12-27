@@ -1,9 +1,11 @@
-import {Children,cloneElement,createContext,isValidElement,useContext,useState,type ReactNode,type ReactElement} from 'react';
-type TooltipState={visible:boolean;setVisible:(v:boolean)=>void};
+import {Children,cloneElement,createContext,isValidElement,useContext,useRef,useState,type CSSProperties,type ReactElement,type ReactNode,type RefObject} from 'react';
+import {createPortal} from 'react-dom';
+type TooltipState={visible:boolean;setVisible:(v:boolean)=>void;rootRef:RefObject<HTMLSpanElement|null>};
 const Context=createContext<TooltipState|null>(null);
 export function Tooltip({children}:{children:ReactNode}){
  const [visible,setVisible]=useState(false);
- return <span className="aruba-tooltip-root"><Context.Provider value={{visible,setVisible}}>{children}</Context.Provider></span>;
+ const rootRef=useRef<HTMLSpanElement|null>(null);
+ return <span ref={rootRef} className="aruba-tooltip-root"><Context.Provider value={{visible,setVisible,rootRef}}>{children}</Context.Provider></span>;
 }
 export function TooltipTrigger({children,asChild}:{children:ReactNode;asChild?:boolean}){
  const context=useContext(Context);
@@ -16,5 +18,12 @@ export function TooltipTrigger({children,asChild}:{children:ReactNode;asChild?:b
 }
 export function TooltipContent({children,side='top'}:{children:ReactNode;side?:'top'|'bottom'|'left'|'right'}){
  const context=useContext(Context);
- return context?.visible?<span className="aruba-tooltip-bubble" data-side={side} role="tooltip">{children}</span>:null;
+ if(!context?.visible)return null;
+ const rect=context.rootRef.current?.getBoundingClientRect()??{left:0,right:0,top:0,bottom:0,width:0,height:0};
+ const style:CSSProperties={position:'fixed',right:'auto',bottom:'auto',zIndex:1300};
+ if(side==='right'){style.left=rect.right+8;style.top=rect.top+rect.height/2;style.transform='translateY(-50%)';}
+ else if(side==='left'){style.left=rect.left-8;style.top=rect.top+rect.height/2;style.transform='translate(-100%,-50%)';}
+ else if(side==='bottom'){style.left=rect.left+rect.width/2;style.top=rect.bottom+8;style.transform='translateX(-50%)';}
+ else {style.left=rect.left+rect.width/2;style.top=rect.top-8;style.transform='translate(-50%,-100%)';}
+ return createPortal(<span className="aruba-tooltip-bubble aruba-tooltip-portal" data-side={side} role="tooltip" style={style}>{children}</span>,document.body);
 }

@@ -133,7 +133,8 @@ export function DraggablePortrait({
       )}
       {hiddenFromPlayers && (
         <HiddenClassifiedStamp
-          className={`absolute z-[4] w-[54%] ${
+          opacity={0.68}
+          className={`absolute z-[4] w-[46%] ${
             hiddenBadgePosition === 'center' ? 'inset-0 m-auto' : 'left-[2%] top-[2%]'
           }`}
         />

@@ -245,7 +245,7 @@ export function EntityCard({
           </div>
         )}
         {hiddenStamp && (
-          <HiddenClassifiedStamp className="absolute left-[1px] top-[2px] z-[4] w-[58%]" />
+          <HiddenClassifiedStamp className="absolute left-[1px] top-[2px] z-[4] w-[48%]" opacity={0.68} />
         )}
       </div>
 
