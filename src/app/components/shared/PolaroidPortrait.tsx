@@ -56,11 +56,11 @@ export function PolaroidPortrait({name,url,sourceImageUrl,cropArea,frameUrl,text
       aria-hidden="true" draggable={false}
        style={decorationKind==='key'?{filter:'drop-shadow(-1px -1px 1px rgba(255, 227, 169, .85)) drop-shadow(1px 2px 2px rgba(17, 8, 5, .95)) drop-shadow(0 2px 3px rgba(17, 8, 5, .6))'}:
         decorationKind==='stamp'?{filter:'drop-shadow(1px 2px 1px var(--dash-card-shadow))'}:
-        decorationKind==='claws'?{filter:'drop-shadow(0 0 0.7px rgba(255, 240, 225, .7)) drop-shadow(1px 2px 1.5px rgba(12, 5, 3, .78))'}:
+        decorationKind==='claws'?{filter:'drop-shadow(0 1px 1.2px rgba(0, 0, 0, .6))'}:
         {transformOrigin:'28% 38%'}}
        className={`pointer-events-none absolute z-[2] h-auto ${
            decorationKind==='key'?'right-[-1px] bottom-[32px] w-[30%] -rotate-[28deg]':
-           decorationKind==='claws'?'right-[3px] top-[8px] w-[40%]':
+           decorationKind==='claws'?'right-[10px] bottom-[31px] w-[40%]':
            decorationKind==='stamp'?'left-[2px] top-[7px] w-[62%]':'bottom-0 left-0 w-[92%] -rotate-[12deg]'
        }`}/>}
  </div>;
