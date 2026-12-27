@@ -1437,6 +1437,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
             renderCard={(item,variant)=>item.entry?renderEntityCard(item.entry,variant):
               item.campaignItem?<EntityCard
                   variant={variant} name={item.campaignItem.name} subtitle={item.campaignItem.description}
+                  hiddenBadge={item.campaignItem.visibleToPlayers === false}
                   photoUrl={item.campaignItem.portraitImageUrl} photoSourceUrl={item.campaignItem.portraitSourceImageUrl}
                   photoCropArea={item.campaignItem.portraitCropArea} polaroidFrameUrl={polaroidFrameUrl}
                   polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
