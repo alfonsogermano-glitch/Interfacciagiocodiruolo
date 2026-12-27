@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 
-test('Schede list hidden PNG/monster thumbnail shows the 3D C seal with red ring',()=>{
+test('Schede list hidden PNG/monster thumbnail shows the round CLASSIFIED stamp bottom-right without red ring',()=>{
  const row=read('../src/ArubaSessionSheetRow.tsx');
- assert.match(row,/import hiddenSealC from '\.\/assets\/hidden-seal-c\.svg'/);
- assert.match(row,/aruba-hidden-thumb/);
- assert.match(row,/<img data-hidden-seal src=\{hiddenSealC\} alt="Nascosto ai giocatori"/);
+ assert.match(row,/import classifiedStampRound from '\.\/assets\/classified-stamp-round\.png'/);
+ assert.doesNotMatch(row,/aruba-hidden-thumb|hiddenSealC/);
+ assert.match(row,/<img data-hidden-stamp src=\{classifiedStampRound\} alt="Nascosto ai giocatori"/);
+ assert.match(row,/-bottom-\[5px\] -right-\[5px\]/);
  const css=read('../src/styles.css');
- assert.match(css,/\.aruba-hidden-thumb::after\{[\s\S]*border:1\.5px solid #d4473b/);
+ assert.doesNotMatch(css,/aruba-hidden-thumb/);
 });
 
 test('sheet portrait hidden badge uses the CLASSIFIED stamp instead of the eye',()=>{
