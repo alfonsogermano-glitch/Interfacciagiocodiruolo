@@ -653,3 +653,9 @@ html.aruba-sheet-dragging,html.aruba-sheet-dragging *{
 }
 html.aruba-sheet-dragging,html.aruba-sheet-dragging *{cursor:grabbing!important}
 html.aruba-sheet-dragging [data-session-slide-over="true"]>*{pointer-events:none!important}
+
+/* Round CLASSIFIED stamp on hidden PNG/Mostri 36px thumbnails: larger than the
+   portrait, overhanging bottom-right, with pale contour + drop shadow. */
+.aruba-hidden-stamp{
+ filter:drop-shadow(0 0 1px #f7ecd8) drop-shadow(0 0 1px #f7ecd8) drop-shadow(0 0 1px #f7ecd8) drop-shadow(0 2px 4px rgba(0,0,0,.9));
+}

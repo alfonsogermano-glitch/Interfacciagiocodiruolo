@@ -23,7 +23,7 @@ export function ArubaSessionSheetRow({name,subtitle,portrait,selected,disabled,o
   <div className="relative h-9 w-9 shrink-0 overflow-visible rounded-md bg-[var(--dash-input)]">
     {portrait}
    {hiddenFromPlayers&&<img data-hidden-stamp src={classifiedStampRound} alt="Nascosto ai giocatori" title="Nascosto ai giocatori" draggable={false}
-    className="pointer-events-none absolute -bottom-[5px] -right-[5px] z-[4] h-[26px] w-[26px] object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"/>}
+    className="aruba-hidden-stamp pointer-events-none absolute -bottom-[9px] -right-[9px] z-[4] h-[46px] w-[46px] object-contain"/>}
   </div>
   <div className="min-w-0">
    <div className="truncate text-sm font-medium text-[var(--dash-text-strong)]">{name}</div>
