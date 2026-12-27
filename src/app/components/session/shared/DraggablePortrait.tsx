@@ -133,11 +133,11 @@ export function DraggablePortrait({
       )}
       {hiddenFromPlayers && (
         <div
-          className={`pointer-events-none absolute flex items-center justify-center rounded-full bg-black/70 ${
-            hiddenBadgePosition === 'center' ? 'inset-0 m-auto h-5 w-5' : 'right-0.5 top-0.5 h-5 w-5'
+          className={`pointer-events-none absolute flex items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-text-strong)] shadow-sm ${
+            hiddenBadgePosition === 'center' ? 'inset-0 m-auto h-6 w-6' : 'right-0.5 top-0.5 h-6 w-6'
           }`}
         >
-          <EyeOff className="h-3 w-3 text-white" />
+          <EyeOff weight="bold" className="h-[18px] w-[18px]" />
         </div>
       )}
     </div>

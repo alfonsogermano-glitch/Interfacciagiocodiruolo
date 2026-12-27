@@ -22,8 +22,8 @@ export function ArubaSessionSheetRow({name,subtitle,portrait,selected,disabled,o
   {dropLineAbove&&<div data-card-drop-line className="pointer-events-none absolute -top-px left-3 right-3 z-[4] h-0.5 bg-[var(--dash-accent)]"/>}
   <div className="relative h-9 w-9 shrink-0 overflow-visible rounded-md bg-[var(--dash-input)]">
     {portrait}
-   {hiddenFromPlayers&&<div className="pointer-events-none absolute -bottom-1 -right-1 z-[3] flex h-4 w-4 items-center justify-center rounded-full border border-white/20 bg-black/75">
-    <EyeOff className="h-2.5 w-2.5 text-white"/>
+   {hiddenFromPlayers&&<div className="pointer-events-none absolute -bottom-1 -right-1 z-[3] flex h-5 w-5 items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-text-strong)] shadow-sm">
+    <EyeOff weight="bold" className="h-3.5 w-3.5"/>
    </div>}
   </div>
   <div className="min-w-0">
