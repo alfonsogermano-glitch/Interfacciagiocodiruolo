@@ -8,10 +8,11 @@ test('Schede list hidden PNG/monster thumbnail shows the round CLASSIFIED stamp 
  assert.match(row,/import classifiedStampRound from '\.\/assets\/classified-stamp-round\.png'/);
  assert.doesNotMatch(row,/aruba-hidden-thumb|hiddenSealC/);
  assert.match(row,/<img data-hidden-stamp src=\{classifiedStampRound\} alt="Nascosto ai giocatori"/);
- assert.match(row,/aruba-hidden-stamp pointer-events-none absolute -bottom-\[9px\] -right-\[9px\] z-\[4\] h-\[46px\] w-\[46px\] object-contain/);
+ assert.match(row,/aruba-hidden-stamp pointer-events-none absolute right-\[38px\] top-1\/2 z-\[1\] h-\[46px\] w-\[46px\] -translate-y-1\/2 object-contain/);
+ assert.match(row,/relative z-\[2\] min-w-0/);
  const css=read('../src/styles.css');
  assert.doesNotMatch(css,/aruba-hidden-thumb/);
- assert.match(css,/\.aruba-hidden-stamp\{[\s\S]*drop-shadow\(0 0 1px #f7ecd8\)[\s\S]*drop-shadow\(0 2px 4px rgba\(0,0,0,\.9\)\)/);
+ assert.match(css,/\.aruba-hidden-stamp\{[\s\S]*opacity:\.82;[\s\S]*drop-shadow\(0 0 1px #f7ecd8\)[\s\S]*drop-shadow\(0 2px 4px rgba\(0,0,0,\.9\)\)/);
 });
 
 test('sheet portrait hidden badge uses the CLASSIFIED stamp instead of the eye',()=>{
