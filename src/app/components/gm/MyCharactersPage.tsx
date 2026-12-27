@@ -22,7 +22,7 @@ import { Switch } from '../ui/switch';
 import {ClaimantAvatar} from '../shared/ClaimantAvatar';
 import { EntityCard } from '../session/shared/EntityCard';
 import softLineNotepad from '../../../../apps/aruba-vtt-pilot/src/assets/polaroid-notepad-soft-lines.jpg';
-import monsterStamp from '../../../../apps/aruba-vtt-pilot/src/assets/monster-classified-stamp.png';
+import monsterClaws from '../../../../apps/aruba-vtt-pilot/src/assets/monster-claw-slashes.svg';
 import monsterBloodStain from '../../../../apps/aruba-vtt-pilot/src/assets/monster-blood-stain.png';
 import npcInkStain from '../../../../apps/aruba-vtt-pilot/src/assets/npc-ink-stain.png';
 import type { CropAreaPercent } from '../shared/SourceCroppedImage';
@@ -1270,10 +1270,10 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
          polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
           polaroidInfoBackgroundUrl={polaroidInfoBackgroundUrl}
           polaroidListBackgroundUrl={softLineNotepad}
-         paperDecorationUrl={kind === 'npc' ? npcPaperDecorationUrl : monsterStamp}
-         paperDecorationKind={kind === 'npc' ? 'key' : 'stamp'}
+         paperDecorationUrl={kind === 'npc' ? npcPaperDecorationUrl : monsterClaws}
+         paperDecorationKind={kind === 'npc' ? 'key' : 'claws'}
          paperStainUrl={kind === 'monster' ? monsterBloodStain : npcInkStain}
-         hiddenBadge={!entity.visibleToPlayers}
+         hiddenStamp={!entity.visibleToPlayers}
         tokenColor={entity.tokenColor}
         tokenBackgroundColor={entity.tokenBackgroundColor}
         tokenBorderStyle={entity.tokenBorderStyle}
@@ -1437,14 +1437,15 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
             renderCard={(item,variant)=>item.entry?renderEntityCard(item.entry,variant):
               item.campaignItem?<EntityCard
                   variant={variant} name={item.campaignItem.name} subtitle={item.campaignItem.description}
-                  hiddenBadge={item.campaignItem.visibleToPlayers === false}
+                  hiddenStamp={item.campaignItem.visibleToPlayers === false}
                   photoUrl={item.campaignItem.portraitImageUrl} photoSourceUrl={item.campaignItem.portraitSourceImageUrl}
                   photoCropArea={item.campaignItem.portraitCropArea} polaroidFrameUrl={polaroidFrameUrl}
                   polaroidTexturedFrameUrl={polaroidTexturedFrameUrl}
                    polaroidInfoBackgroundUrl={polaroidInfoBackgroundUrl}
                    polaroidListBackgroundUrl={softLineNotepad}
-                   paperDecorationUrl={npcPaperDecorationUrl} paperDecorationKind="key"
-                   paperStainUrl={npcInkStain}
+                   paperDecorationUrl={item.campaignItem.kind === 'monsters' ? monsterClaws : npcPaperDecorationUrl}
+                   paperDecorationKind={item.campaignItem.kind === 'monsters' ? 'claws' : 'key'}
+                   paperStainUrl={item.campaignItem.kind === 'monsters' ? monsterBloodStain : npcInkStain}
                    badge={<CatalogRulesetTag ruleset={item.campaignItem.ruleset as RulesetId|null} onPaper={!!polaroidInfoBackgroundUrl}/>}
                   cornerAction={campaignItemMenu?.(item.campaignItem)}
                   onClick={() => item.campaignItem!.kind === 'monsters'

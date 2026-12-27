@@ -3,23 +3,36 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 
-test('Schede list hidden badge is compact and defined (bold Phosphor eye, palette badge)',()=>{
+test('Schede list hidden PNG/monster thumbnail shows the 3D C seal with red ring',()=>{
  const row=read('../src/ArubaSessionSheetRow.tsx');
- assert.match(row,/h-\[18px\] w-\[18px\] items-center justify-center rounded-full border border-\[var\(--dash-border-soft\)\] bg-\[var\(--dash-panel\)\] text-\[var\(--dash-text-strong\)\] shadow-sm/);
- assert.match(row,/<EyeOff weight="bold" className="h-3 w-3"\/>/);
- assert.doesNotMatch(row,/bg-black\/75/);
+ assert.match(row,/import hiddenSealC from '\.\/assets\/hidden-seal-c\.svg'/);
+ assert.match(row,/aruba-hidden-thumb/);
+ assert.match(row,/<img data-hidden-seal src=\{hiddenSealC\} alt="Nascosto ai giocatori"/);
+ const css=read('../src/styles.css');
+ assert.match(css,/\.aruba-hidden-thumb::after\{[\s\S]*border:1\.5px solid #d4473b/);
 });
 
-test('sheet portrait hidden badge matches the Campaign detail badge',()=>{
+test('sheet portrait hidden badge uses the CLASSIFIED stamp instead of the eye',()=>{
  const portrait=read('../../../src/app/components/session/shared/DraggablePortrait.tsx');
- assert.match(portrait,/border-\[var\(--dash-border-soft\)\] bg-\[var\(--dash-panel\)\] text-\[var\(--dash-text-strong\)\] shadow-sm/);
- assert.match(portrait,/<EyeOff weight="bold" className="h-\[18px\] w-\[18px\]" \/>/);
+ assert.match(portrait,/import classifiedStamp from/);
+ assert.match(portrait,/data-hidden-stamp src=\{classifiedStamp\}/);
+ assert.doesNotMatch(portrait,/EyeSlashIcon/);
 });
 
-test('Personaggi campaign PNG/monster cards expose the hidden badge',()=>{
+test('Personaggi and Campagna PNG/monster cards use hiddenStamp, key bottom-right and 3D claws',()=>{
  const page=read('../../../src/app/components/gm/MyCharactersPage.tsx');
- const start=page.indexOf('item.campaignItem?<EntityCard');
- assert.ok(start>0);
- const block=page.slice(start,page.indexOf('</EntityCard>:null',start));
- assert.match(block,/hiddenBadge=\{item\.campaignItem\.visibleToPlayers === false\}/);
+ assert.match(page,/import monsterClaws from '.*monster-claw-slashes\.svg'/);
+ assert.match(page,/paperDecorationUrl=\{kind === 'npc' \? npcPaperDecorationUrl : monsterClaws\}/);
+ assert.match(page,/paperDecorationKind=\{kind === 'npc' \? 'key' : 'claws'\}/);
+ assert.match(page,/hiddenStamp=\{!entity\.visibleToPlayers\}/);
+ const campaignBlock=page.slice(page.indexOf('item.campaignItem?<EntityCard'),page.indexOf('</EntityCard>:null'));
+ assert.match(campaignBlock,/hiddenStamp=\{item\.campaignItem\.visibleToPlayers === false\}/);
+ assert.match(campaignBlock,/paperDecorationKind=\{item\.campaignItem\.kind === 'monsters' \? 'claws' : 'key'\}/);
+ const home=read('../src/ArubaCampaignHome.tsx');
+ assert.match(home,/import monsterClaws from '\.\/assets\/monster-claw-slashes\.svg'/);
+ assert.match(home,/paperDecorationKind=\{kind==='npc'\?'key':'claws'\}/);
+ assert.match(home,/hiddenStamp=\{item\.visibleToPlayers===false\}/);
+ const card=read('../../../src/app/components/session/shared/EntityCard.tsx');
+ assert.match(card,/hiddenStamp\?: boolean/);
+ assert.equal((card.match(/data-hidden-stamp src=\{classifiedStamp\}/g)??[]).length,2);
 });

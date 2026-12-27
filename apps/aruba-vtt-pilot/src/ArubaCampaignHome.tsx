@@ -20,7 +20,7 @@ import pgCoffeeRing from './assets/pg-coffee-ring.png';
 import pgNotepad from './assets/pg-notepad-soft-lines.png';
 import npcKey from './assets/npc-vintage-key.png';
 import npcInkStain from './assets/npc-ink-stain.png';
-import monsterStamp from './assets/monster-classified-stamp.png';
+import monsterClaws from './assets/monster-claw-slashes.svg';
 import monsterBloodStain from './assets/monster-blood-stain.png';
 import type {CropAreaPercent} from '../../../src/app/components/shared/SourceCroppedImage';
 import {
@@ -205,10 +205,10 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
    return <div key={item.id} className="min-w-0"><EntityCard variant="grid" polaroidFrameUrl={polaroidFrame}
     polaroidTexturedFrameUrl={polaroidTexture}
             polaroidInfoBackgroundUrl={pgNotepad}
-             paperDecorationUrl={kind==='npc'?npcKey:monsterStamp}
-             paperDecorationKind={kind==='npc'?'key':'stamp'}
+             paperDecorationUrl={kind==='npc'?npcKey:monsterClaws}
+             paperDecorationKind={kind==='npc'?'key':'claws'}
              paperStainUrl={kind==='npc'?npcInkStain:monsterBloodStain}
-             hiddenBadge={item.visibleToPlayers===false}
+             hiddenStamp={item.visibleToPlayers===false}
    name={item.name??item.title??'Senza nome'}
    photoUrl={item.portraitImageUrl}
    photoSourceUrl={item.portraitSourceImageUrl}

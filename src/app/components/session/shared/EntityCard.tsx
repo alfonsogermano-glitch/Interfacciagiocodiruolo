@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { EyeSlashIcon as EyeOff } from '@phosphor-icons/react';
 import { DraggablePortrait } from './DraggablePortrait';
 import {PolaroidPortrait} from '../../shared/PolaroidPortrait';
+import classifiedStamp from '../../../../../apps/aruba-vtt-pilot/src/assets/monster-classified-stamp.png';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../ui/tooltip';
 import type { CropAreaPercent } from '../../shared/SourceCroppedImage';
 import type { TokenBorderStyle, TokenBorderThickness } from '../../../../types/tokenStyle';
@@ -23,11 +24,13 @@ interface EntityCardProps {
   polaroidListBackgroundUrl?: string;
   /** Fixed decoration over the PG polaroid, never over the notebook text. */
   paperDecorationUrl?: string;
-   paperDecorationKind?: 'magnifier' | 'key' | 'stamp';
+   paperDecorationKind?: 'magnifier' | 'key' | 'stamp' | 'claws';
   pgCoffeeRingUrl?: string;
   paperStainUrl?: string;
   onClick?: () => void;
   hiddenBadge?: boolean;
+  /** PNG/Mostri: timbro CLASSIFIED in alto a sinistra al posto dell'occhio. */
+  hiddenStamp?: boolean;
   /** Badge extra dopo la descrizione, accanto alla campagna (es. RulesetTag). */
   badge?: ReactNode;
   /** Indicatore compatto mostrato accanto al nome (es. stato online). */
@@ -71,6 +74,7 @@ export function EntityCard({
   paperStainUrl,
   onClick,
   hiddenBadge,
+  hiddenStamp,
   badge,
   nameIndicator,
   cornerAction,
@@ -140,6 +144,11 @@ export function EntityCard({
                 <TooltipContent side="right">Nascosto</TooltipContent>
               </Tooltip>
             </div>
+          )}
+          {hiddenStamp && (
+            <img data-hidden-stamp src={classifiedStamp} alt="Nascosto ai giocatori" title="Nascosto ai giocatori"
+              draggable={false}
+              className="pointer-events-none absolute left-[1px] top-[3px] z-[4] w-[62%] -rotate-2 drop-shadow-[1px_2px_1px_rgba(0,0,0,0.5)]" />
           )}
         </div>
 
@@ -236,6 +245,11 @@ export function EntityCard({
               <TooltipContent side="right">Nascosto</TooltipContent>
             </Tooltip>
           </div>
+        )}
+        {hiddenStamp && (
+          <img data-hidden-stamp src={classifiedStamp} alt="Nascosto ai giocatori" title="Nascosto ai giocatori"
+            draggable={false}
+            className="pointer-events-none absolute left-[2px] top-[7px] z-[4] w-[62%] -rotate-2 drop-shadow-[1px_2px_1px_rgba(0,0,0,0.5)]" />
         )}
       </div>
 

@@ -653,3 +653,11 @@ html.aruba-sheet-dragging,html.aruba-sheet-dragging *{
 }
 html.aruba-sheet-dragging,html.aruba-sheet-dragging *{cursor:grabbing!important}
 html.aruba-sheet-dragging [data-session-slide-over="true"]>*{pointer-events:none!important}
+
+/* Hidden PNG/Monster thumbnail in Schede: red ring around the portrait and a
+   raised 3D red wax seal with "C" over the bottom-right corner. */
+.aruba-hidden-thumb::after{
+ content:'';position:absolute;inset:-3px;z-index:3;border-radius:8px;
+ border:1.5px solid #d4473b;pointer-events:none;
+ box-shadow:0 0 8px rgba(212,71,59,.55),inset 0 0 6px rgba(0,0,0,.45);
+}

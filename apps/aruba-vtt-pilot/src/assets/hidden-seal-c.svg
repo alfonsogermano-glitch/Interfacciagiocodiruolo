@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="waxBody" cx="34%" cy="26%" r="82%">
+      <stop offset="0" stop-color="#ff9a7c"/>
+      <stop offset="0.28" stop-color="#e14a36"/>
+      <stop offset="0.62" stop-color="#a51e16"/>
+      <stop offset="1" stop-color="#4b0a0a"/>
+    </radialGradient>
+    <radialGradient id="waxInner" cx="36%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#e65640"/>
+      <stop offset="0.42" stop-color="#a11d16"/>
+      <stop offset="1" stop-color="#3f0707"/>
+    </radialGradient>
+    <linearGradient id="letter" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#fff7e8"/>
+      <stop offset="0.5" stop-color="#edd0a4"/>
+      <stop offset="1" stop-color="#b27a4d"/>
+    </linearGradient>
+    <filter id="sealShadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="1.7" flood-color="#000000" flood-opacity="0.68"/>
+    </filter>
+    <filter id="letterShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0.5" dy="0.8" stdDeviation="0.35" flood-color="#1a0303" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+
+  <!-- scalloped wax edge -->
+  <path filter="url(#sealShadow)" fill="url(#waxBody)" stroke="#3a0707" stroke-width="0.9"
+    d="M32 4.2 C33.85 4.2 35.55 7.17 37.56 7.63 C39.57 8.09 42.39 6.15 44.06 6.95 C45.73 7.76 45.98 11.17 47.59 12.45 C49.2 13.74 52.58 13.22 53.73 14.67 C54.89 16.12 53.63 19.3 54.52 21.15 C55.42 23.01 58.69 24.01 59.1 25.81 C59.52 27.62 57 29.94 57 32 C57 34.06 59.52 36.38 59.1 38.19 C58.69 39.99 55.42 40.99 54.52 42.85 C53.63 44.7 54.89 47.88 53.73 49.33 C52.58 50.78 49.2 50.26 47.59 51.55 C45.98 52.83 45.73 56.24 44.06 57.05 C42.39 57.85 39.57 55.91 37.56 56.37 C35.55 56.83 33.85 59.8 32 59.8 C30.15 59.8 28.45 56.83 26.44 56.37 C24.43 55.91 21.61 57.85 19.94 57.05 C18.27 56.24 18.02 52.83 16.41 51.55 C14.8 50.26 11.42 50.78 10.27 49.33 C9.11 47.88 10.37 44.7 9.48 42.85 C8.58 40.99 5.31 39.99 4.9 38.19 C4.48 36.38 7 34.06 7 32 C7 29.94 4.48 27.62 4.9 25.81 C5.31 24.01 8.58 23.01 9.48 21.15 C10.37 19.3 9.11 16.12 10.27 14.67 C11.42 13.22 14.8 13.74 16.41 12.45 C18.02 11.17 18.27 7.76 19.94 6.95 C21.61 6.15 24.43 8.09 26.44 7.63 C28.45 7.17 30.15 4.2 32 4.2 Z"/>
+
+  <!-- raised inner rim -->
+  <circle cx="32" cy="32" r="19.4" fill="none" stroke="#ffb196" stroke-width="1.5" opacity="0.34"/>
+  <circle cx="32" cy="32.6" r="19.4" fill="none" stroke="#2b0404" stroke-width="1.5" opacity="0.45"/>
+  <!-- inner field -->
+  <circle cx="32" cy="32" r="17.7" fill="url(#waxInner)"/>
+  <circle cx="32" cy="32" r="17.7" fill="none" stroke="#300505" stroke-width="0.9" opacity="0.65"/>
+  <!-- inner shadow at bottom + top gloss -->
+  <path d="M17.2 39.6 C20.4 45.4 26 47.6 32 47.6 C38 47.6 43.6 45.4 46.8 39.6" fill="none" stroke="#2a0404" stroke-width="2.4" opacity="0.5" stroke-linecap="round"/>
+  <path d="M17 26 C19.2 18.4 25.2 14.8 32 14.8" fill="none" stroke="#ffc2a8" stroke-width="1.8" opacity="0.55" stroke-linecap="round"/>
+
+  <!-- 3D letter C: shadow, bevel highlight, main fill -->
+  <g font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="29" text-anchor="middle">
+    <text x="32.9" y="44.5" fill="#2a0404" opacity="0.85">C</text>
+    <text x="31" y="42.5" fill="#ffd6b8" opacity="0.55">C</text>
+    <text x="32" y="43.5" fill="url(#letter)" filter="url(#letterShadow)">C</text>
+  </g>
+
+  <!-- specular highlight on wax rim -->
+  <ellipse cx="23" cy="17.5" rx="10" ry="3.6" fill="#ffffff" opacity="0.36" transform="rotate(-28 23 17.5)"/>
+  <ellipse cx="21" cy="16" rx="4" ry="1.5" fill="#ffffff" opacity="0.55" transform="rotate(-28 21 16)"/>
+  <path d="M48.6 44.4 C45.2 49.8 39.4 52.4 33.6 52.6" fill="none" stroke="#ff8f73" stroke-width="1.1" opacity="0.3" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import { EyeSlashIcon as EyeOff } from '@phosphor-icons/react';
 import { TokenShapePreview } from '../../shared/TokenShapePreview';
+import classifiedStamp from '../../../../../apps/aruba-vtt-pilot/src/assets/monster-classified-stamp.png';
 import { EntityPortraitImage } from '../../shared/EntityPortraitImage';
 import type { CropAreaPercent } from '../../shared/SourceCroppedImage';
 import { TOKEN_SHAPE_SPECS, getTokenStrokeWidth } from '../../shared/tokenShapes';
@@ -132,13 +132,12 @@ export function DraggablePortrait({
         </div>
       )}
       {hiddenFromPlayers && (
-        <div
-          className={`pointer-events-none absolute flex items-center justify-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] text-[var(--dash-text-strong)] shadow-sm ${
-            hiddenBadgePosition === 'center' ? 'inset-0 m-auto h-6 w-6' : 'right-0.5 top-0.5 h-6 w-6'
+        <img data-hidden-stamp src={classifiedStamp} alt="Nascosto ai giocatori" title="Nascosto ai giocatori"
+          draggable={false}
+          className={`pointer-events-none absolute z-[4] h-auto w-[62%] drop-shadow-[1px_2px_1px_rgba(0,0,0,0.5)] ${
+            hiddenBadgePosition === 'center' ? 'inset-0 m-auto' : 'left-[3%] top-[3%]'
           }`}
-        >
-          <EyeOff weight="bold" className="h-[18px] w-[18px]" />
-        </div>
+        />
       )}
     </div>
   );
