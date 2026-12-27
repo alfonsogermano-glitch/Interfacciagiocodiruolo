@@ -653,10 +653,3 @@ html.aruba-sheet-dragging,html.aruba-sheet-dragging *{
 }
 html.aruba-sheet-dragging,html.aruba-sheet-dragging *{cursor:grabbing!important}
 html.aruba-sheet-dragging [data-session-slide-over="true"]>*{pointer-events:none!important}
-
-/* Round CLASSIFIED stamp on hidden PNG/Mostri rows: sits to the right of the
-   36px portrait, behind name/description text and before the kebab menu. */
-.aruba-hidden-stamp{
- opacity:.82;
- filter:drop-shadow(0 0 1px #f7ecd8) drop-shadow(0 0 1px #f7ecd8) drop-shadow(0 0 1px #f7ecd8) drop-shadow(0 2px 4px rgba(0,0,0,.9));
-}

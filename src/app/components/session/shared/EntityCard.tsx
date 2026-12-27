@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { EyeSlashIcon as EyeOff } from '@phosphor-icons/react';
 import { DraggablePortrait } from './DraggablePortrait';
 import {PolaroidPortrait} from '../../shared/PolaroidPortrait';
-import classifiedStamp from '../../../../../apps/aruba-vtt-pilot/src/assets/monster-classified-stamp.png';
+import {HiddenClassifiedStamp} from './HiddenClassifiedStamp';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../ui/tooltip';
 import type { CropAreaPercent } from '../../shared/SourceCroppedImage';
 import type { TokenBorderStyle, TokenBorderThickness } from '../../../../types/tokenStyle';
@@ -146,9 +146,7 @@ export function EntityCard({
             </div>
           )}
           {hiddenStamp && (
-            <img data-hidden-stamp src={classifiedStamp} alt="Nascosto ai giocatori" title="Nascosto ai giocatori"
-              draggable={false}
-              className="pointer-events-none absolute left-[1px] top-[3px] z-[4] w-[62%] -rotate-2 drop-shadow-[1px_2px_1px_rgba(0,0,0,0.5)]" />
+            <HiddenClassifiedStamp className="absolute left-[1px] top-[1px] z-[4] w-[64%]" />
           )}
         </div>
 
@@ -247,9 +245,7 @@ export function EntityCard({
           </div>
         )}
         {hiddenStamp && (
-          <img data-hidden-stamp src={classifiedStamp} alt="Nascosto ai giocatori" title="Nascosto ai giocatori"
-            draggable={false}
-            className="pointer-events-none absolute left-[2px] top-[7px] z-[4] w-[62%] -rotate-2 drop-shadow-[1px_2px_1px_rgba(0,0,0,0.5)]" />
+          <HiddenClassifiedStamp className="absolute left-[1px] top-[2px] z-[4] w-[58%]" />
         )}
       </div>
 

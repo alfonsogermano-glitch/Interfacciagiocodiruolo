@@ -1,6 +1,6 @@
 import type {PointerEvent,ReactNode} from 'react';
 import {EntityKebabMenu,type EntityKebabMenuItem} from '../../../src/app/components/session/shared/EntityKebabMenu';
-import classifiedStampRound from './assets/classified-stamp-round.png';
+import {HiddenClassifiedStamp} from '../../../src/app/components/session/shared/HiddenClassifiedStamp';
 
 /** Geometry copied from original SessionCharactersPanel.renderListItem. */
 export function ArubaSessionSheetRow({name,subtitle,portrait,selected,disabled,onOpen,label,hiddenFromPlayers=false,menuItems,menuOpensRow=true,onRowPointerDown,dragCardId,dragEntityType,dropLineAbove=false}:{
@@ -27,8 +27,8 @@ export function ArubaSessionSheetRow({name,subtitle,portrait,selected,disabled,o
    <div className="truncate text-sm font-medium text-[var(--dash-text-strong)]">{name}</div>
    <div className="truncate text-xs text-[var(--dash-muted)]">{subtitle}</div>
   </div>
-  {hiddenFromPlayers&&<img data-hidden-stamp src={classifiedStampRound} alt="Nascosto ai giocatori" title="Nascosto ai giocatori" draggable={false}
-   className="aruba-hidden-stamp pointer-events-none absolute right-[38px] top-1/2 z-[1] h-[46px] w-[46px] -translate-y-1/2 object-contain"/>}
+  {hiddenFromPlayers&&<HiddenClassifiedStamp
+   className="absolute right-[38px] top-1/2 z-[1] w-[46px] -translate-y-1/2"/>}
   </button>
    {!!menuItems?.length&&<div className="absolute right-1 z-[3]" aria-label={'Azioni di '+name}>
      <EntityKebabMenu items={menuItems} onOpen={menuOpensRow?onOpen:undefined} disabled={disabled}

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { TokenShapePreview } from '../../shared/TokenShapePreview';
-import classifiedStamp from '../../../../../apps/aruba-vtt-pilot/src/assets/monster-classified-stamp.png';
+import { HiddenClassifiedStamp } from './HiddenClassifiedStamp';
 import { EntityPortraitImage } from '../../shared/EntityPortraitImage';
 import type { CropAreaPercent } from '../../shared/SourceCroppedImage';
 import { TOKEN_SHAPE_SPECS, getTokenStrokeWidth } from '../../shared/tokenShapes';
@@ -132,10 +132,9 @@ export function DraggablePortrait({
         </div>
       )}
       {hiddenFromPlayers && (
-        <img data-hidden-stamp src={classifiedStamp} alt="Nascosto ai giocatori" title="Nascosto ai giocatori"
-          draggable={false}
-          className={`pointer-events-none absolute z-[4] h-auto w-[62%] drop-shadow-[1px_2px_1px_rgba(0,0,0,0.5)] ${
-            hiddenBadgePosition === 'center' ? 'inset-0 m-auto' : 'left-[3%] top-[3%]'
+        <HiddenClassifiedStamp
+          className={`absolute z-[4] w-[54%] ${
+            hiddenBadgePosition === 'center' ? 'inset-0 m-auto' : 'left-[2%] top-[2%]'
           }`}
         />
       )}
