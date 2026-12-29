@@ -1,5 +1,6 @@
 import {useRef,useState,type FormEvent} from 'react';
 import {CheckIcon as Check,CopyIcon as Copy,KeyIcon as KeyRound,CircleNotchIcon as Loader2,UserPlusIcon as UserPlus,XIcon as X} from '@phosphor-icons/react';
+import {EmbossedLabel} from '../../../src/app/components/shared/EmbossedLabel';
 import {joinCampaignInvite,listCampaignInvitees,previewCampaignInvite,respondCampaignAccountInvite,rotateCampaignInvite,sendCampaignAccountInvite} from './client.mjs';
 
 type Campaign={id:string;ownerId:string;name:string;description:string;ruleset:string;createdAt:string;logoUrl?:string|null;coverImageUrl?:string|null};
@@ -30,7 +31,7 @@ export function ArubaOwnerInviteDialog({campaign,userId,onClose,accountInviteEna
    {!invite?<p className="footnote">Genera un nuovo codice valido per sette giorni. Un codice precedente verrà revocato.</p>:
     <div className="rounded-xl border border-[var(--dash-border-soft)] bg-[var(--dash-input)] p-4">
      <div className="overline">CODICE MOSTRATO UNA SOLA VOLTA</div>
-     <div className="mt-2 flex items-center gap-2"><code className="min-w-0 flex-1 select-all break-all text-base tracking-[0.12em] text-[var(--dash-text-strong)]">{invite.code}</code>
+     <div className="mt-2 flex items-center gap-2"><div className="min-w-0 flex-1"><EmbossedLabel tone="yellow" size="sm" className="select-all" title={invite.code}>{invite.code}</EmbossedLabel></div>
       <button type="button" className="secondary" onClick={()=>void copy()} aria-label="Copia codice invito">{copied?<Check className="h-4 w-4"/>:<Copy className="h-4 w-4"/>}</button></div>
      <p className="footnote">Scade il {new Date(invite.expiresAt).toLocaleString('it-IT')}.</p>
     </div>}

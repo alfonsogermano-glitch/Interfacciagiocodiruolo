@@ -2,6 +2,7 @@
    platform-native Windows button/select defaults. Import BEFORE the Aruba
    chrome rules so its custom layout, sidebar widths and header win. */
 @import "tailwindcss";
+@import "../../../src/styles/embossed-label.css";
 /* Dedicated red for destructive menu actions, derived from the active palette. */
 [data-dashboard-palette]{--dash-danger-menu:#f87171}
 /* Compile the utility classes of the reused ORIGINAL Hollowgate components,

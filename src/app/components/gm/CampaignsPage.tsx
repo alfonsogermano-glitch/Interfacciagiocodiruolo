@@ -9,6 +9,7 @@ import { ImageCropUploadModal } from '../shared/ImageCropUploadModal';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { RulesetTag } from '../shared/RulesetTag';
+import { EmbossedLabel } from '../shared/EmbossedLabel';
 import { useCampaignChannel } from '../../../services/realtime/campaignChannel';
 
 const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;
@@ -360,9 +361,7 @@ export function CampaignsPage({ onNavigate, onEnterCampaign }: CampaignsPageProp
                   <div className="flex items-center gap-2 min-w-0">
                     <h3 className="truncate text-lg font-semibold text-[var(--dash-text-strong)]">{campaign.name}</h3>
                     {!campaign.isOwned && (
-                      <span className="shrink-0 rounded-full bg-[var(--dash-panel)] px-2 py-0.5 text-[10px] font-semibold text-[var(--dash-accent-2)]">
-                        Partecipi
-                      </span>
+                      <EmbossedLabel tone="black" size="sm">Partecipi</EmbossedLabel>
                     )}
                   </div>
                   <RulesetTag rulesetId={campaign.ruleset} />
@@ -411,10 +410,9 @@ export function CampaignsPage({ onNavigate, onEnterCampaign }: CampaignsPageProp
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); copyInviteCode(campaign); }}
-                        className="inline-flex w-fit items-center gap-2 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2.5 py-1 text-xs text-[var(--dash-muted)] transition-colors hover:border-[var(--dash-accent)] hover:text-[var(--dash-text)]"
+                        className="inline-flex w-fit items-center gap-2 rounded-lg text-xs text-[var(--dash-muted)] transition-opacity hover:opacity-90"
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        <span className="font-mono tracking-[0.2em]">{campaign.inviteCode}</span>
+                        <EmbossedLabel tone="yellow" size="sm" title={`Codice invito ${campaign.inviteCode}`}>{campaign.inviteCode}</EmbossedLabel>
                         {copiedId === campaign.id ? <Check className="h-3.5 w-3.5 text-[var(--dash-accent)]" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
                     ) : null}

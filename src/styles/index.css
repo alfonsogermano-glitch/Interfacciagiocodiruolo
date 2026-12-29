@@ -1,6 +1,7 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+@import './embossed-label.css';
 @keyframes locationArrowPulse {
   0%, 100% {
     transform: translateX(0);

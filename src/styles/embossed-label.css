@@ -1,0 +1,124 @@
+/* Dymo-style embossed tape labels. Font: Impact Label (c) 2011 Tension Type,
+   free for personal and commercial use, web embedding allowed; see
+   src/assets/fonts/Impact Label Licence.txt. */
+@font-face {
+  font-family: 'Impact Label Reversed';
+  src: url('../assets/fonts/Impact Label Reversed.ttf') format('truetype');
+  font-display: swap;
+}
+
+.embossed-label-wrap {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+  filter: drop-shadow(0 1.4px 1.3px rgba(0, 0, 0, 0.58)) drop-shadow(0 0.7px 0.7px rgba(0, 0, 0, 0.35));
+  transition: filter 0.15s ease;
+}
+.embossed-label-wrap:hover {
+  filter:
+    drop-shadow(0 0 4px var(--label-glow))
+    drop-shadow(0 0 9px var(--label-glow))
+    drop-shadow(0 1.4px 1.3px rgba(0, 0, 0, 0.5));
+}
+
+.embossed-label {
+  --tape-1: #090909;
+  --tape-2: #1f1f1f;
+  --tape-3: #323232;
+  --tape-4: #0b0b0b;
+  --label-glow: rgba(236, 226, 208, 0.6);
+  --cut-lt: 0em;
+  --cut-lb: 0.08em;
+  --cut-rt: 0.05em;
+  --cut-rb: 0em;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.46em 0.95em 0.4em 1.02em;
+  clip-path: polygon(
+    var(--cut-lt) 0,
+    calc(100% - var(--cut-rt)) 0,
+    calc(100% - var(--cut-rb)) 100%,
+    var(--cut-lb) 100%
+  );
+  background:
+    linear-gradient(112deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,.16) 41%, rgba(255,255,255,.03) 48%, rgba(255,255,255,0) 56%, rgba(255,255,255,.08) 80%, rgba(255,255,255,0) 90%),
+    linear-gradient(180deg, rgba(0,0,0,.24) 0%, rgba(255,255,255,.20) 9%, rgba(255,255,255,.04) 26%, rgba(0,0,0,.02) 54%, rgba(0,0,0,.15) 82%, rgba(0,0,0,.34) 100%),
+    linear-gradient(180deg, var(--tape-1) 0%, var(--tape-2) 16%, var(--tape-3) 40%, var(--tape-3) 56%, var(--tape-2) 78%, var(--tape-4) 100%);
+  overflow: hidden;
+  isolation: isolate;
+  white-space: nowrap;
+}
+.embossed-label::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.55'/></svg>");
+  background-size: 140px 140px;
+  mix-blend-mode: soft-light;
+  opacity: 0.22;
+}
+
+.embossed-label-text {
+  position: relative;
+  z-index: 2;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Impact Label Reversed', 'Arial Rounded MT Bold', 'Trebuchet MS', ui-rounded, sans-serif;
+  font-weight: 400;
+  line-height: 1;
+  font-size: 1em;
+  letter-spacing: 0.10em;
+  padding-right: 0.10em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(20, 4, 3, 0.55), 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.embossed-label--sm { font-size: 11px; }
+.embossed-label--md { font-size: 13px; }
+.embossed-label--lg { font-size: 16px; }
+
+.embossed-label--red {
+  --tape-1: #8f1c18;
+  --tape-2: #c42f28;
+  --tape-3: #e03e35;
+  --tape-4: #9c1d19;
+  --label-glow: rgba(224, 62, 53, 0.85);
+}
+.embossed-label--blue {
+  --tape-1: #0c2a74;
+  --tape-2: #1845b1;
+  --tape-3: #275ed6;
+  --tape-4: #0e3187;
+  --label-glow: rgba(39, 94, 214, 0.85);
+}
+.embossed-label--yellow {
+  --tape-1: #b87a08;
+  --tape-2: #dea218;
+  --tape-3: #f2ba32;
+  --tape-4: #c58a10;
+  --label-glow: rgba(242, 186, 50, 0.85);
+}
+.embossed-label--green {
+  --tape-1: #054a2c;
+  --tape-2: #0c7446;
+  --tape-3: #109258;
+  --tape-4: #064e30;
+  --label-glow: rgba(16, 146, 88, 0.85);
+}
+.embossed-label--gold {
+  --tape-1: #6e5229;
+  --tape-2: #a37d45;
+  --tape-3: #c39a5b;
+  --tape-4: #5e4521;
+  --label-glow: rgba(195, 154, 91, 0.85);
+}

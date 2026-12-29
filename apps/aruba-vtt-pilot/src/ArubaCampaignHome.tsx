@@ -9,6 +9,7 @@ import {useArubaOriginalFolderSection} from './ArubaOriginalFolderBoundary';
 import {assignArubaNarrativeFolder} from './campaign-entity-folders-client.mjs';
 import {EntityCard} from '../../../src/app/components/session/shared/EntityCard';
 import {RulesetTag} from '../../../src/app/components/shared/RulesetTag';
+import {EmbossedLabel} from '../../../src/app/components/shared/EmbossedLabel';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../../src/app/components/ui/tooltip';
 import type {RulesetId} from '../../../src/app/campaigns/campaignTypes';
 import {ArubaPortraitEntityCard} from './ArubaPortraitEntityCard';
@@ -60,7 +61,7 @@ function pillClass(active:boolean){
 function campaignRulesetBadge(ruleset:RulesetId|null|undefined){
  return ruleset&&ruleset!=='custom'
   ? <RulesetTag rulesetId={ruleset} onPaper/>
-  : <span className="inline-flex items-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2.5 py-1 text-xs font-medium text-[var(--dash-text-strong)]">Custom</span>;
+  : <EmbossedLabel tone="red" size="md">Custom</EmbossedLabel>;
 }
 
 export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOpenNarrative,onGoToManagement,onEditCampaign,brandingEnabled,onBrandingOpen,inviteEnabled,onInvite,sessionEnabled,sessionActive,onToggleSession}:{
@@ -347,9 +348,7 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
         </span>}
        <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
         <span className="break-words text-sm font-medium text-[var(--dash-text-strong)]">{gmDisplayName}</span>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--dash-accent)] bg-[var(--dash-accent)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--dash-accent-2)]">
-         GM
-        </span>
+        <EmbossedLabel tone="black" size="sm">GM</EmbossedLabel>
        </div>
       </div>
      </div>
@@ -366,9 +365,7 @@ export function ArubaCampaignHome({campaign,viewer,revision,onOpenCharacter,onOp
           row.characters.map(character=>characterCard(character,row.userId)):
           <EntityCard key={row.userId} variant="grid" name={row.displayName}
            nameIndicator={viewer.campaignChatEnabled?<CampaignOnlineIndicator online={onlineIds.has(row.userId)}/>:undefined}
-          badge={<span className="inline-flex items-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-surface-2)] px-2 py-0.5 text-[10px] font-medium text-[var(--dash-muted)]">
-           Nessun personaggio
-          </span>}/>)}
+          badge={<EmbossedLabel tone="black" size="sm">Nessun personaggio</EmbossedLabel>}/>)}
        </>}
 
        {activeQuickFilter==='premades'&&<>

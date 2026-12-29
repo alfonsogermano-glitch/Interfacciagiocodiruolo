@@ -15,6 +15,7 @@ import { useRuleset } from '../../campaigns/RulesetContext';
 import { isRulesetCompatible, RULESETS, VISIBLE_RULESETS, type RulesetId, type Campaign } from '../../campaigns/campaignTypes';
 import { RulesetPickerDialog } from '../../campaigns/RulesetPickerDialog';
 import { RulesetTag } from '../shared/RulesetTag';
+import { EmbossedLabel } from '../shared/EmbossedLabel';
 import { CharacterCreationWizard } from './CharacterCreationWizard';
 import { formatCampaignChapterLabel } from '../../../services/campaign/campaignChapterLabel';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -83,7 +84,7 @@ const catalogRuleset = (ruleset: RulesetId | null | undefined): RulesetId => rul
 function CatalogRulesetTag({ruleset,onPaper}:{ruleset:RulesetId|null|undefined;onPaper:boolean}){
   const resolved=catalogRuleset(ruleset);
   return resolved==='custom'
-    ? <span className="inline-flex items-center rounded-full border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2.5 py-1 text-xs font-medium text-[var(--dash-text-strong)]">Custom</span>
+    ? <EmbossedLabel tone="red" size="md">Custom</EmbossedLabel>
     : <RulesetTag rulesetId={resolved} onPaper={onPaper}/>;
 }
 
@@ -809,12 +810,15 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
           </div>
         }
       >
-         <div className={`flex items-center gap-1.5 truncate text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
-          <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">
-            {campaignInfo?.name ?? 'Nessuna campagna'}
-            {char.campaignId ? ` · GM ${gmOnlineFor[char.campaignId] ? 'online' : 'offline'}` : ''}
-          </span>
+         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {campaignInfo?.name
+            ? <EmbossedLabel tone="blue" size="sm" title={campaignInfo.name}>{campaignInfo.name}</EmbossedLabel>
+            : <EmbossedLabel tone="black" size="sm">Nessuna campagna</EmbossedLabel>}
+          {char.campaignId && (
+            <span className={`text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
+              GM {gmOnlineFor[char.campaignId] ? 'online' : 'offline'}
+            </span>
+          )}
         </div>
       </EntityCard>
     );
@@ -865,12 +869,15 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
           </button>
         }
       >
-         <div className={`flex items-center gap-1.5 truncate text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
-          <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">
+         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <EmbossedLabel tone="blue" size="sm" title={campaignInfoFor(char.campaignId)?.name ?? 'Campagna sconosciuta'}>
             {campaignInfoFor(char.campaignId)?.name ?? 'Campagna sconosciuta'}
-            {char.campaignId ? ` · GM ${gmOnlineFor[char.campaignId] ? 'online' : 'offline'}` : ''}
-          </span>
+          </EmbossedLabel>
+          {char.campaignId && (
+            <span className={`text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
+              GM {gmOnlineFor[char.campaignId] ? 'online' : 'offline'}
+            </span>
+          )}
         </div>
       </EntityCard>
     );
@@ -1363,13 +1370,13 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
           />
         }
       >
-         <div className={`flex items-center gap-1.5 truncate text-[11px] ${polaroidInfoBackgroundUrl ? 'font-semibold text-[var(--dash-bg)]' : 'text-[var(--dash-accent-2)]'}`}>
-          <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">
-            {isUnassigned
-              ? 'Nessuna campagna'
-              : formatCampaignChapterLabel(campaignName, entity.chapterId ? chapterTitlesById.get(entity.chapterId) : null)}
-          </span>
+         <div className="flex min-w-0">
+          {isUnassigned
+            ? <EmbossedLabel tone="black" size="sm">Nessuna campagna</EmbossedLabel>
+            : (() => {
+                const label = formatCampaignChapterLabel(campaignName, entity.chapterId ? chapterTitlesById.get(entity.chapterId) : null);
+                return <EmbossedLabel tone="blue" size="sm" title={label}>{label}</EmbossedLabel>;
+              })()}
         </div>
       </EntityCard>
     );
@@ -1451,7 +1458,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
                   onClick={() => item.campaignItem!.kind === 'monsters'
                     ? onOpenCampaignMonster?.(item.campaignItem!.campaignId, item.campaignItem!.id)
                     : onOpenCampaignNpc?.(item.campaignItem!.campaignId, item.campaignItem!.id)}>
-                   <span className="text-[11px] font-semibold text-[var(--dash-bg)]">{item.campaignItem.campaignName}</span>
+                   <EmbossedLabel tone="blue" size="sm" title={item.campaignItem.campaignName}>{item.campaignItem.campaignName}</EmbossedLabel>
                 </EntityCard>:null}
           />
         )}

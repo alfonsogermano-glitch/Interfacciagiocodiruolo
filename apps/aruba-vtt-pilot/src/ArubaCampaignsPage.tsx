@@ -7,6 +7,7 @@ import {CampaignOnlineIndicator} from './ArubaCampaignOnline';
 import {subscribeCampaignPresence} from './campaign-presence-stream.mjs';
 import {ArubaCampaignMenu} from './ArubaCampaignMenu';
 import {RulesetTag} from '../../../src/app/components/shared/RulesetTag';
+import {EmbossedLabel} from '../../../src/app/components/shared/EmbossedLabel';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../../src/app/components/ui/tooltip';
 import {RULESETS,VISIBLE_RULESETS,type RulesetId} from '../../../src/app/campaigns/campaignTypes';
 
@@ -232,7 +233,7 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
       <div className="flex min-w-0 flex-1 flex-col px-5 py-4">
       <div className="flex min-w-0 items-center gap-2">
           <h3 className="truncate text-lg font-semibold text-[var(--dash-text-strong)]" title={campaign.name}>{campaign.name}</h3>
-         {campaign.ownerId!==ownerId&&<span className="shrink-0 rounded-full bg-[var(--dash-panel)] px-2 py-0.5 text-[10px] text-[var(--dash-accent-2)]">Partecipi</span>}
+         {campaign.ownerId!==ownerId&&<EmbossedLabel tone="black" size="sm">Partecipi</EmbossedLabel>}
          <div className="ml-auto flex shrink-0 items-center gap-2">
           <RulesetTag rulesetId={campaign.ruleset as RulesetId}/>
           {campaign.ownerId===ownerId&&<ArubaCampaignMenu campaignId={campaign.id} name={campaign.name} createdAt={campaign.createdAt}
@@ -266,8 +267,8 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
           {campaign.ownerId===ownerId&&<button type="button" disabled={!inviteEnabled}
           aria-label={'Invita giocatori a '+campaign.name}
           onClick={event=>{event.stopPropagation();onInviteCampaign(campaign.id);}}
-          className="inline-flex items-center gap-2 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-panel)] px-2 py-1 text-xs text-[var(--dash-muted)]">
-          <KeyRound className="h-3.5 w-3.5"/> Codice invito
+          className="inline-flex items-center rounded-lg text-xs disabled:opacity-50">
+          <EmbossedLabel tone="yellow" size="sm">Codice invito</EmbossedLabel>
           </button>}
           {campaign.ownerId!==ownerId&&leaveEnabled&&<button type="button"
            aria-label={'Lascia la campagna '+campaign.name}
