@@ -2,6 +2,7 @@
 @import './tailwind.css';
 @import './theme.css';
 @import './embossed-label.css';
+@import './tape-heading.css';
 @keyframes locationArrowPulse {
   0%, 100% {
     transform: translateX(0);

@@ -50,6 +50,7 @@ import {LeftSidebar} from '../../../src/app/layout/LeftSidebar';
 import {TopBar} from '../../../src/app/layout/TopBar';
 import {AppShell} from '../../../src/app/layout/AppShell';
 import {CampaignBannerDisplay} from '../../../src/app/components/shared/CampaignBannerDisplay';
+import {TapeHeading} from '../../../src/app/components/shared/TapeHeading';
 import {DiceAppearanceProvider} from './ArubaDiceAppearanceContext';
 import {ArubaTopBarQaIdentity,setArubaTopBarInviteState,setArubaTopBarCampaignRefresh} from './ArubaOriginalTopBarAdapter';
 import {AccountNoticeDialog,type AccountNoticeKind} from './AccountNoticeDialog';
@@ -60,7 +61,7 @@ import {listCampaignAccountInvites,respondCampaignAccountInvite,listCampaignInvi
 import {ArubaNewsPage} from './ArubaNewsPage';
 import {ArubaBugReportDialog} from './ArubaBugReportDialog';
 import type {Campaign as OriginalCampaign} from '../../../src/app/campaigns/campaignTypes';
-import {HouseIcon,UsersThreeIcon,ScrollIcon,GitBranchIcon,PlayIcon,FileTextIcon,IdentificationBadgeIcon,GhostIcon,LightbulbIcon,BookmarkSimpleIcon,MapTrifoldIcon,ImageIcon,SwordIcon,LightningIcon,UserCircleIcon,DoorOpenIcon} from '@phosphor-icons/react';
+import {HouseIcon,UsersThreeIcon,ScrollIcon,GitBranchIcon,PlayIcon,FileTextIcon,IdentificationBadgeIcon,GhostIcon,LightbulbIcon,BookmarkSimpleIcon,MapTrifoldIcon,ImageIcon,SwordIcon,UserCircleIcon,DoorOpenIcon} from '@phosphor-icons/react';
 
 type PilotUser={id:string;email:string;displayName:string;avatarUrl?:string;role:'admin'|'standard';characterAvailabilityEnabled:boolean;characterAssignmentsEnabled:boolean;playerCharactersEnabled:boolean;characterClaimsEnabled:boolean;characterPortraitsEnabled:boolean;logicalCharactersEnabled:boolean;campaignsEnabled:boolean;campaignInvitesEnabled:boolean;charactersEnabled:boolean;chaptersEnabled:boolean;scenesEnabled:boolean;narrativeContentEnabled:boolean;narrativeEntityNotesEnabled:boolean;equipmentCatalogEnabled:boolean;visualAssetsEnabled:boolean;campaignDocumentsEnabled:boolean;campaignChatEnabled:boolean;diceFormulasEnabled:boolean;diceLibraryCoreEnabled:boolean;diceFaceImagesEnabled:boolean;entityNotesEnabled:boolean;campaignNotesEnabled:boolean;campaignNoteFoldersEnabled:boolean;originalNotesPanelEnabled:boolean;diceStandardStylesEnabled?:boolean;campaignTrashPurgeEnabled?:boolean;campaignEntityFoldersEnabled?:boolean;campaignRosterEnabled:boolean;gameSessionEnabled:boolean;campaignMemberships:{userId:string;campaignId:string;role:'gm'|'player'}[]};
 type Campaign={id:string;ownerId:string;name:string;description:string;ruleset:string;createdAt:string;updatedAt?:string;lastOpenedAt?:string;logoUrl?:string|null;coverImageUrl?:string|null};
@@ -453,8 +454,7 @@ function App(){
        <div className="home-eyebrow">HOLLOW GATE DASHBOARD</div>
        <h1>Bentornato, {user.displayName}</h1>
       </div></div>
-      <section className="home-section" aria-labelledby="home-quick-title">
-       <div className="home-section-heading"><LightningIcon size={20} weight="duotone" aria-hidden="true"/><h2 id="home-quick-title">Azioni rapide</h2></div>
+      <section className="home-section" aria-label="Azioni rapide">
        <div className="quick-grid">
         <button type="button" className="quick-card" onClick={()=>{setSection('campaigns');if(user.campaignsEnabled)setShowCreate(true);}}>
           <div className="quick-card-heading"><ScrollIcon className="quick-card-icon" size={28} weight="duotone" aria-hidden="true"/>
@@ -468,7 +468,7 @@ function App(){
        </div>
       </section>
       <section className="home-section" aria-labelledby="home-recent-title">
-       <div className="home-section-heading"><ScrollIcon size={20} weight="duotone" aria-hidden="true"/><h2 id="home-recent-title">Campagne recenti</h2></div>
+       <TapeHeading as="h2" id="home-recent-title" className="tape-heading--home" icon={<ScrollIcon size={20} weight="duotone" aria-hidden="true"/>}>Campagne recenti</TapeHeading>
        <HomeRecentCampaign campaign={recentCampaign} loading={campaignLoading} enabled={user.campaignsEnabled||user.playerCharactersEnabled} onOpen={openCampaign}/>
        {campaignError&&<p className="error" role="alert">{campaignError}</p>}
       </section>

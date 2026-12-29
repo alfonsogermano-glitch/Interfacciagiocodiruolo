@@ -1,0 +1,52 @@
+/* Masking-tape section headings. The component picks the tape strip that
+   best matches the rendered title aspect ratio; these rules stretch that
+   strip to the exact title size while keeping the current typography. */
+.tape-heading {
+  --tape-heading-image: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0.46em 1.18em 0.38em 1.22em;
+  background-image: var(--tape-heading-image);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  color: #2b2116;
+  vertical-align: middle;
+  white-space: nowrap;
+  isolation: isolate;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28);
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.55)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.28));
+}
+.tape-heading--block {
+  display: flex;
+  width: fit-content;
+}
+.tape-heading--home {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 12px;
+  padding: 0.34em 1.12em 0.26em 1.16em;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: 0.025em;
+}
+.tape-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: #4a3720;
+  opacity: 0.9;
+}
+.tape-heading-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

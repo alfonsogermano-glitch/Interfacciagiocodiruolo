@@ -9,7 +9,6 @@ import {
   Skull,
   UserCircle2,
   X,
-  Zap,
 } from 'lucide-react';
 import { Copy } from '@/app/components/IconeCopia';
 import { useAuth } from '../auth/AuthContext';
@@ -19,6 +18,7 @@ import { type Campaign, type CampaignCreateInput, type RulesetId } from '../camp
 import { RulesetPickerDialog } from '../campaigns/RulesetPickerDialog';
 import { LazyFeatureFallback } from '../components/LazyFeatureFallback';
 import { CampaignBannerDisplay } from '../components/shared/CampaignBannerDisplay';
+import { TapeHeading } from '../components/shared/TapeHeading';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { JoinCampaignCharacterDialog } from '../components/session/shared/JoinCampaignCharacterDialog';
 import {
@@ -174,13 +174,8 @@ export function HomeScreen({ onEnterCampaign, scrollTarget, onScrollHandled, pal
           </div>
         </section>
 
-        {/* ─── Azioni rapide ──────────────────────────────────────────────── */}
-        <section>
-          <div className="mb-5 flex items-center gap-2.5">
-            <Zap className="h-5 w-5 text-[var(--dash-accent)]" />
-            <h2 className="text-xl font-semibold tracking-wide text-[var(--dash-text-strong)]">Azioni rapide</h2>
-          </div>
-
+        {/* ─── Azioni rapide (senza intestazione, solo le card) ───────────── */}
+        <section aria-label="Azioni rapide">
           <div className="grid gap-4 sm:grid-cols-3">
             <button
               type="button"
@@ -217,10 +212,9 @@ export function HomeScreen({ onEnterCampaign, scrollTarget, onScrollHandled, pal
         {/* ─── Sezione 2: Campagne recenti ─────────────────────────────── */}
         <section ref={campaignsSectionRef}>
           <div className="mb-5">
-            <div className="flex items-center gap-2.5">
-              <Scroll className="h-5 w-5 text-[var(--dash-accent)]" />
-              <h2 className="text-xl font-semibold tracking-wide text-[var(--dash-text-strong)]">Campagne recenti</h2>
-            </div>
+            <TapeHeading as="h2" className="tape-heading--block text-xl font-semibold tracking-wide" icon={<Scroll className="h-5 w-5" />}>
+              Campagne recenti
+            </TapeHeading>
           </div>
 
           {campaignsLoading ? (

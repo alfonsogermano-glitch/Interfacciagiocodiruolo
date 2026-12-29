@@ -1,6 +1,7 @@
 import { FolderPlusIcon as FolderPlus } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { TapeHeading } from './TapeHeading';
 
 // Riga in cima a ciascuna delle 4 sezioni della griglia: icona+etichetta
 // (era gia' presente per PNG/Mostri come <h2 col-span-2>, ma solo quando
@@ -31,9 +32,9 @@ export function FolderSectionHeader({
     // in CampaignHome.tsx) elimina il salto invece di ammorbidirlo con una
     // transizione.
     <div className="col-span-2 flex min-h-8 items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">
-        <Icon className="h-4 w-4" /> {label}
-      </h2>
+      <TapeHeading as="h2" icon={<Icon className="h-4 w-4" />} className="text-sm font-semibold uppercase tracking-wide">
+        {label}
+      </TapeHeading>
       {isOwner && onCreateFolder && (
         <Tooltip>
           <TooltipTrigger asChild>

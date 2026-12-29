@@ -16,6 +16,7 @@ import { isRulesetCompatible, RULESETS, VISIBLE_RULESETS, type RulesetId, type C
 import { RulesetPickerDialog } from '../../campaigns/RulesetPickerDialog';
 import { RulesetTag } from '../shared/RulesetTag';
 import { EmbossedLabel } from '../shared/EmbossedLabel';
+import { TapeHeading } from '../shared/TapeHeading';
 import { CharacterCreationWizard } from './CharacterCreationWizard';
 import { formatCampaignChapterLabel } from '../../../services/campaign/campaignChapterLabel';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -110,7 +111,7 @@ function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, l
   const gridClass=viewMode==='list'?'space-y-2':polaroid?POLAROID_GRID_CLASS:GRID_CLASS;
   return <div className="space-y-8">
     <section aria-label="In Campagna" className="space-y-3">
-      <div className="text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">In Campagna</div>
+      <TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">In Campagna</TapeHeading>
       {campaignIds.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} in Campagna.</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {campaignIds.map(id=>{
@@ -161,7 +162,7 @@ function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, l
       </div>)}
     </section>
     <section aria-label="Non in Campagna" className="space-y-3">
-      <div className="text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">Non in Campagna</div>
+      <TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">Non in Campagna</TapeHeading>
       {outside.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} fuori Campagna.</p>}
       <div role="tablist" aria-label="Set di regole" className="flex flex-wrap gap-2">
         {outside.length>0&&<button type="button" role="tab" aria-selected={activeRuleset==='all'}
@@ -1583,9 +1584,11 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
 
           {availableCharacters.length > 0 && (
             <div className={GRID_CONTAINER_CLASS}>
-              <h2 className="mb-2 flex items-center gap-2 border-t border-[var(--dash-border-soft)] pt-4 text-sm font-semibold uppercase tracking-wide text-[var(--dash-muted)]">
-                <UserCog className="h-4 w-4" /> Precompilati da richiedere
-              </h2>
+              <div className="mb-2 border-t border-[var(--dash-border-soft)] pt-4">
+                <TapeHeading as="h2" className="tape-heading--block text-sm font-semibold uppercase tracking-wide" icon={<UserCog className="h-4 w-4" />}>
+                  Precompilati da richiedere
+                </TapeHeading>
+              </div>
                <div className={polaroidFrameUrl ? POLAROID_GRID_CLASS : GRID_CLASS}>
                 {availableCharacters.map(char => renderAvailableCharacterCard(char))}
               </div>

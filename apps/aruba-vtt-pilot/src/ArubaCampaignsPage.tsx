@@ -8,6 +8,7 @@ import {subscribeCampaignPresence} from './campaign-presence-stream.mjs';
 import {ArubaCampaignMenu} from './ArubaCampaignMenu';
 import {RulesetTag} from '../../../src/app/components/shared/RulesetTag';
 import {EmbossedLabel} from '../../../src/app/components/shared/EmbossedLabel';
+import {TapeHeading} from '../../../src/app/components/shared/TapeHeading';
 import {Tooltip,TooltipContent,TooltipTrigger} from '../../../src/app/components/ui/tooltip';
 import {RULESETS,VISIBLE_RULESETS,type RulesetId} from '../../../src/app/campaigns/campaignTypes';
 
@@ -179,7 +180,7 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
 
  return <div className="aruba-campaigns-page space-y-6 select-none">
   <div className="flex flex-wrap items-center justify-between gap-3">
-   <h2 className="text-xl font-semibold tracking-wide text-[var(--dash-text-strong)]">Campagne</h2>
+   <TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne</TapeHeading>
    <button type="button" onClick={onCreate} disabled={!createEnabled}
     className="group inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--dash-border-soft)] bg-[var(--dash-bg)] px-5 py-2.5 text-sm font-semibold text-[var(--dash-text-strong)] shadow-lg shadow-black/20 transition-colors hover:bg-[var(--dash-panel)] disabled:cursor-not-allowed disabled:opacity-60">
     <Plus className="h-4 w-4 group-hover:animate-[plusPulse_0.75s_ease-in-out_infinite]"/>

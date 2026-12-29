@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
+
+test('All ten masking-tape strips are bundled as transparent RGBA PNGs',()=>{
+ const dir=new URL('../src/assets/tape-strips/',import.meta.url);
+ const ratios=[];
+ for(let i=1;i<=10;i++){
+  const name='tape-'+String(i).padStart(2,'0')+'.png';
+  const buf=readFileSync(new URL(name,dir));
+  assert.equal(buf.subarray(0,8).toString('hex'),'89504e470d0a1a0a',name+' is not a PNG');
+  const width=buf.readUInt32BE(16),height=buf.readUInt32BE(20),colorType=buf[25];
+  assert.equal(colorType,6,name+' must be RGBA');
+  assert.ok(width>150&&height>90&&height<120,name+' unexpected size');
+  ratios.push(width/height);
+ }
+ assert.equal(ratios.length,10);
+ const src=read('../../../src/app/components/shared/TapeHeading.tsx');
+ for(let i=1;i<=10;i++)assert.match(src,new RegExp(`tape-${String(i).padStart(2,'0')}\\.png`));
+ assert.match(src,/export function pickTapeForRatio/);
+ assert.match(src,/Math\.abs\(Math\.log\(tape\.ratio \/ ratio\)\)/);
+ assert.match(src,/ResizeObserver/);
+ assert.match(src,/--tape-heading-image/);
+ assert.match(src,/data-tape-strip=/);
+});
+
+test('Tape heading CSS stretches the chosen strip and keeps the current typography',()=>{
+ const css=read('../../../src/styles/tape-heading.css');
+ assert.match(css,/\.tape-heading \{[\s\S]*background-image: var\(--tape-heading-image\)/);
+ assert.match(css,/background-size: 100% 100%/);
+ assert.match(css,/color: #2b2116/);
+ assert.match(css,/\.tape-heading--block/);
+ assert.match(css,/\.tape-heading--home/);
+ assert.match(read('../src/styles.css'),/@import "\.\.\/\.\.\/\.\.\/src\/styles\/tape-heading\.css"/);
+ assert.match(read('../../../src/styles/index.css'),/@import '\.\/tape-heading\.css'/);
+});
+
+test('Home removes the Azioni rapide heading and icon, and uses a tape heading for Campagne recenti',()=>{
+ const main=read('../src/main.tsx');
+ assert.doesNotMatch(main,/<h2[^>]*>\s*Azioni rapide\s*<\/h2>/);
+ assert.doesNotMatch(main,/LightningIcon/);
+ assert.match(main,/<section className="home-section" aria-label="Azioni rapide">/);
+ assert.match(main,/<TapeHeading as="h2" id="home-recent-title" className="tape-heading--home" icon=\{<ScrollIcon[^>]*\/>\}>Campagne recenti<\/TapeHeading>/);
+ const home=read('../../../src/app/home/HomeScreen.tsx');
+ assert.doesNotMatch(home,/<h2[^>]*>\s*Azioni rapide\s*<\/h2>/);
+ assert.doesNotMatch(home,/\bZap\b/);
+ assert.match(home,/<TapeHeading as="h2" className="tape-heading--block text-xl font-semibold tracking-wide" icon=\{<Scroll className="h-5 w-5" \/>\}>[\s\S]*Campagne recenti/);
+});
+
+test('Catalog and campaign section titles use the shared tape heading',()=>{
+ const page=read('../../../src/app/components/gm/MyCharactersPage.tsx');
+ assert.match(page,/<TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">In Campagna<\/TapeHeading>/);
+ assert.match(page,/<TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">Non in Campagna<\/TapeHeading>/);
+ assert.match(page,/<TapeHeading as="h2" className="tape-heading--block text-sm font-semibold uppercase tracking-wide" icon=\{<UserCog className="h-4 w-4" \/>\}>[\s\S]*Precompilati da richiedere/);
+ const folder=read('../../../src/app/components/shared/FolderSectionHeader.tsx');
+ assert.match(folder,/<TapeHeading as="h2" icon=\{<Icon className="h-4 w-4" \/>\} className="text-sm font-semibold uppercase tracking-wide">/);
+ assert.doesNotMatch(folder,/<h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-\[var\(--dash-muted\)\]">/);
+ const arubaCampaigns=read('../src/ArubaCampaignsPage.tsx');
+ assert.match(arubaCampaigns,/<TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne<\/TapeHeading>/);
+ const campaigns=read('../../../src/app/components/gm/CampaignsPage.tsx');
+ assert.match(campaigns,/<TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne<\/TapeHeading>/);
+});

@@ -10,6 +10,7 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { RulesetTag } from '../shared/RulesetTag';
 import { EmbossedLabel } from '../shared/EmbossedLabel';
+import { TapeHeading } from '../shared/TapeHeading';
 import { useCampaignChannel } from '../../../services/realtime/campaignChannel';
 
 const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;
@@ -258,7 +259,7 @@ export function CampaignsPage({ onNavigate, onEnterCampaign }: CampaignsPageProp
         setCampaignOnlineProfileIds(previous => ({ ...previous, [campaign.id]: profileIds }));
       }} />)}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold tracking-wide text-[var(--dash-text-strong)]">Campagne</h2>
+        <TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne</TapeHeading>
         <button
           type="button"
           onClick={() => setShowCampaignForm(true)}
