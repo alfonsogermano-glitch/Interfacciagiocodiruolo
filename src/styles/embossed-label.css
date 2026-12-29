@@ -12,10 +12,12 @@
   max-width: 100%;
   min-width: 0;
   vertical-align: middle;
+  cursor: default;
   filter: drop-shadow(0 1.4px 1.3px rgba(0, 0, 0, 0.58)) drop-shadow(0 0.7px 0.7px rgba(0, 0, 0, 0.35));
   transition: filter 0.15s ease;
 }
-.embossed-label-wrap:hover {
+.embossed-label-wrap--interactive { cursor: pointer; }
+.embossed-label-wrap--interactive:hover {
   filter:
     drop-shadow(0 0 4px var(--label-glow))
     drop-shadow(0 0 9px var(--label-glow))

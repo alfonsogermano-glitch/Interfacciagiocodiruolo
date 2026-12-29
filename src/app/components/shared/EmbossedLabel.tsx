@@ -41,12 +41,15 @@ export function EmbossedLabel({
   size = 'md',
   className = '',
   title,
+  interactive = false,
 }: {
   children: ReactNode;
   tone?: EmbossedTone;
   size?: EmbossedSize;
   className?: string;
   title?: string;
+  /** Only labels that are themselves clickable get pointer cursor + glow. */
+  interactive?: boolean;
 }) {
   const seed = typeof children === 'string' || typeof children === 'number' ? String(children) : 'label';
   const wrapRef = useRef<HTMLSpanElement | null>(null);
@@ -113,9 +116,9 @@ export function EmbossedLabel({
       ref={wrapRef}
       data-embossed-label
       data-tone={tone}
-      className={`embossed-label-wrap embossed-label--${tone} ${className}`.trim()}
+      className={`embossed-label-wrap embossed-label--${tone}${interactive ? ' embossed-label-wrap--interactive' : ''} ${className}`.trim()}
       style={cutAngles(seed)}
-      title={title ?? seed}
+      title={title}
     >
       <span ref={labelRef} className={`embossed-label embossed-label--${tone} embossed-label--${size}`}>
         <span className="embossed-label-text">{children}</span>

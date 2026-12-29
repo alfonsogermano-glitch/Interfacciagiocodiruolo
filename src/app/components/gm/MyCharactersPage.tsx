@@ -1458,7 +1458,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
                   onClick={() => item.campaignItem!.kind === 'monsters'
                     ? onOpenCampaignMonster?.(item.campaignItem!.campaignId, item.campaignItem!.id)
                     : onOpenCampaignNpc?.(item.campaignItem!.campaignId, item.campaignItem!.id)}>
-                   <EmbossedLabel tone="blue" size="sm" title={item.campaignItem.campaignName}>{item.campaignItem.campaignName}</EmbossedLabel>
+                   <div className="flex min-w-0"><EmbossedLabel tone="blue" size="sm" title={item.campaignItem.campaignName}>{item.campaignItem.campaignName}</EmbossedLabel></div>
                 </EntityCard>:null}
           />
         )}

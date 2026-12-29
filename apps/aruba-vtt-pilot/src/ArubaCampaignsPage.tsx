@@ -268,7 +268,7 @@ export function ArubaCampaignsPage({campaigns,loading,enabled,createEnabled,owne
           aria-label={'Invita giocatori a '+campaign.name}
           onClick={event=>{event.stopPropagation();onInviteCampaign(campaign.id);}}
           className="inline-flex items-center rounded-lg text-xs disabled:opacity-50">
-          <EmbossedLabel tone="yellow" size="sm">Codice invito</EmbossedLabel>
+          <EmbossedLabel tone="yellow" size="sm" interactive>Codice invito</EmbossedLabel>
           </button>}
           {campaign.ownerId!==ownerId&&leaveEnabled&&<button type="button"
            aria-label={'Lascia la campagna '+campaign.name}

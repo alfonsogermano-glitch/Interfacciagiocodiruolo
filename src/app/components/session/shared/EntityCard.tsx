@@ -273,7 +273,7 @@ export function EntityCard({
            <div className="mt-auto flex flex-col gap-1.5 pt-2">
             {badge}
              {children && (
-               <div onClick={e => e.stopPropagation()}>
+               <div className="flex min-w-0 flex-col" onClick={e => e.stopPropagation()}>
                  {children}
                </div>
              )}

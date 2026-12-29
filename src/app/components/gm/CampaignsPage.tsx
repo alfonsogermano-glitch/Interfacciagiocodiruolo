@@ -412,7 +412,7 @@ export function CampaignsPage({ onNavigate, onEnterCampaign }: CampaignsPageProp
                         onClick={(e) => { e.stopPropagation(); copyInviteCode(campaign); }}
                         className="inline-flex w-fit items-center gap-2 rounded-lg text-xs text-[var(--dash-muted)] transition-opacity hover:opacity-90"
                       >
-                        <EmbossedLabel tone="yellow" size="sm" title={`Codice invito ${campaign.inviteCode}`}>{campaign.inviteCode}</EmbossedLabel>
+                        <EmbossedLabel tone="yellow" size="sm" interactive title={`Codice invito ${campaign.inviteCode}`}>{campaign.inviteCode}</EmbossedLabel>
                         {copiedId === campaign.id ? <Check className="h-3.5 w-3.5 text-[var(--dash-accent)]" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
                     ) : null}
