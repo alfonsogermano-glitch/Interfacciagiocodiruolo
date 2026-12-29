@@ -9,6 +9,10 @@ test('EmbossedLabel is a dynamic HTML-text Dymo label with deterministic scissor
  assert.match(src,/data-embossed-label/);
  assert.match(src,/function cutAngles\(seed: string\)/);
  assert.match(src,/embossed-label-text/);
+ assert.match(src,/sm: \{ base: 11, min: 9 \},\s*md: \{ base: 13, min: 10 \},\s*lg: \{ base: 16, min: 12 \}/);
+ assert.match(src,/natural > available \+ 0\.5/);
+ assert.match(src,/Math\.max\(min, Math\.min\(base, scaled\)\)/);
+ assert.match(src,/ResizeObserver/);
  const css=read('../../../src/styles/embossed-label.css');
  assert.match(css,/@font-face[\s\S]*Impact Label Reversed/);
  assert.match(css,/clip-path: polygon\(/);
