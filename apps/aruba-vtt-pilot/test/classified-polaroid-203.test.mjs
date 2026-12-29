@@ -9,7 +9,7 @@ test('polaroid key uses bottom-right variant and 3D claws stay fully inside the 
  const portrait=read('../../../src/app/components/shared/PolaroidPortrait.tsx');
  assert.match(portrait,/decorationKind\?:'magnifier'\|'key'\|'stamp'\|'claws'/);
  assert.match(portrait,/decorationKind==='key'\?'right-\[-1px\] bottom-\[32px\] w-\[30%\] -rotate-\[28deg\]'/);
- assert.match(portrait,/decorationKind==='claws'\?'right-\[10px\] bottom-\[22px\] w-\[40%\]'/);
+ assert.match(portrait,/decorationKind==='claws'\?'right-\[5px\] bottom-\[22px\] w-\[40%\]'/);
  assert.match(portrait,/decorationKind==='claws'\?\{filter:'drop-shadow\(0 1px 1\.2px rgba\(0, 0, 0, \.6\)\)'\}/);
 });
 

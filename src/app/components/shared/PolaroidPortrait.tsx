@@ -60,7 +60,7 @@ export function PolaroidPortrait({name,url,sourceImageUrl,cropArea,frameUrl,text
         {transformOrigin:'28% 38%'}}
        className={`pointer-events-none absolute z-[2] h-auto ${
            decorationKind==='key'?'right-[-1px] bottom-[32px] w-[30%] -rotate-[28deg]':
-           decorationKind==='claws'?'right-[10px] bottom-[22px] w-[40%]':
+           decorationKind==='claws'?'right-[5px] bottom-[22px] w-[40%]':
            decorationKind==='stamp'?'left-[2px] top-[7px] w-[62%]':'bottom-0 left-0 w-[92%] -rotate-[12deg]'
        }`}/>}
  </div>;
