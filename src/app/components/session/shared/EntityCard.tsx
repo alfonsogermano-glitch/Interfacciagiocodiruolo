@@ -256,17 +256,19 @@ export function EntityCard({
       )}
 
         <div data-polaroid-info={paperStyle ? '' : undefined} style={paperStyle}
-          className={`relative flex min-w-0 flex-1 flex-col p-2.5 ${paperStyle ? 'pl-[max(32px,10.5%)] max-[600px]:min-h-28 max-[600px]:w-full max-[600px]:pr-2' : ''} ${cornerActionWide ? 'pr-20' : 'pr-9'}`}>
+          className={`relative flex min-w-0 flex-1 flex-col p-2.5 ${paperStyle ? 'pl-[max(32px,10.5%)] max-[600px]:min-h-28 max-[600px]:w-full max-[600px]:pr-2' : ''}`}>
            {paperStyle && paperStainUrl && <img src={paperStainUrl} alt="" aria-hidden="true"
              className="pointer-events-none absolute bottom-0 right-0 h-36 w-36 object-contain opacity-35" />}
            {pgCoffeeRingUrl && <img aria-hidden="true" data-pg-coffee-ring src={pgCoffeeRingUrl} alt=""
            className="pointer-events-none absolute bottom-2 right-3 h-16 w-16 object-contain opacity-90" />}
           <div className="relative z-[1] flex min-w-0 flex-1 flex-col">
+          <div className={`min-w-0 ${cornerActionWide ? 'pr-20' : cornerAction ? 'pr-9' : ''}`}>
           <div className="flex min-w-0 items-center gap-1.5"><h3 className={`font-serif text-base font-semibold text-[var(--dash-text-strong)] ${paperStyle ? 'line-clamp-2 break-words max-[600px]:line-clamp-none' : 'truncate'}`}>{name || 'Senza nome'}</h3>{nameIndicator}</div>
          {subtitle && <p className="truncate text-sm text-[var(--dash-muted)]">{subtitle}</p>}
          {secondaryText && (
            <p className="mt-1 line-clamp-2 text-xs text-[var(--dash-muted)]">{secondaryText}</p>
          )}
+          </div>
           {(badge || children) && (
            <div className="mt-auto flex flex-col gap-1.5 pt-2">
             {badge}

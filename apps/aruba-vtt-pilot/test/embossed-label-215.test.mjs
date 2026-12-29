@@ -54,3 +54,10 @@ test('Impact Label font files and licence are bundled and stylesheets import the
  assert.match(read('../src/styles.css'),/@import "\.\.\/\.\.\/\.\.\/src\/styles\/embossed-label\.css"/);
  assert.match(read('../../../src/styles/index.css'),/@import '\.\/embossed-label\.css'/);
 });
+
+test('EntityCard gives tags the same available width on every card variant, even with wide corner actions',()=>{
+ const card=read('../../../src/app/components/session/shared/EntityCard.tsx');
+ assert.doesNotMatch(card,/max-\[600px\]:pr-2' : ''\} \$\{cornerActionWide \? 'pr-20' : 'pr-9'\}/);
+ assert.match(card,/min-w-0 \$\{cornerActionWide \? 'pr-20' : cornerAction \? 'pr-9' : ''\}/);
+ assert.match(card,/<div className="mt-auto flex flex-col gap-1\.5 pt-2">/);
+});
