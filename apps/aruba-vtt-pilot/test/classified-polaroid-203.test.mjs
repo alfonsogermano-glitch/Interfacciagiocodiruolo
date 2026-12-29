@@ -11,6 +11,8 @@ test('polaroid key uses bottom-right variant and 3D claws stay fully inside the 
  assert.match(portrait,/decorationKind==='key'\?'right-\[-1px\] bottom-\[32px\] w-\[30%\] -rotate-\[28deg\]'/);
  assert.match(portrait,/decorationKind==='claws'\?'right-\[5px\] bottom-\[22px\] w-\[40%\]'/);
  assert.match(portrait,/decorationKind==='claws'\?\{filter:'drop-shadow\(0 1px 1\.2px rgba\(0, 0, 0, \.6\)\)'\}/);
+ assert.match(portrait,/absolute left-\[11px\] right-\[10px\] top-\[82%\] bottom-\[1\.5%\] z-\[1\] flex items-center justify-center/);
+ assert.match(portrait,/line-clamp-2 w-full break-words text-center text-\[13px\] leading-\[13px\]/);
 });
 
 test('user-provided claws asset is a clean transparent RGBA PNG; list stamp is transparent RGBA',()=>{

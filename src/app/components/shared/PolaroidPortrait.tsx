@@ -34,12 +34,15 @@ export function PolaroidPortrait({name,url,sourceImageUrl,cropArea,frameUrl,text
   </div>
     <img data-polaroid-frame src={frameUrl} alt="" draggable={false}
      className="pointer-events-none absolute inset-0 h-full w-full"/>
-    {size===140&&<span data-polaroid-written-name aria-hidden="true"
-     className="pointer-events-none absolute bottom-[4px] left-[11px] right-[10px] z-[1] line-clamp-2 text-center text-[13px] leading-[13px] text-[#1c130d] break-words"
-      style={{fontFamily:'"Nervous Hand", monospace',letterSpacing:'-0.3px',transform:'rotate(-1.5deg)',
-      textShadow:'0.4px 0.2px 0.3px rgba(24, 15, 10, .5)'}}>
-     {name}
-    </span>}
+    {size===140&&<div className="pointer-events-none absolute left-[11px] right-[10px] top-[82%] bottom-[1.5%] z-[1] flex items-center justify-center"
+      style={{transform:'rotate(-1.5deg)'}}>
+     <span data-polaroid-written-name aria-hidden="true"
+      className="line-clamp-2 w-full break-words text-center text-[13px] leading-[13px] text-[#1c130d]"
+       style={{fontFamily:'"Nervous Hand", monospace',letterSpacing:'-0.3px',
+       textShadow:'0.4px 0.2px 0.3px rgba(24, 15, 10, .5)'}}>
+      {name}
+     </span>
+    </div>}
     {size===140&&decorationUrl&&decorationKind==='magnifier'&&
      <div data-polaroid-magnified aria-hidden="true"
       className="pointer-events-none absolute left-[10px] top-[89px] z-[1] h-[54px] w-[54px] overflow-hidden rounded-full bg-black"
