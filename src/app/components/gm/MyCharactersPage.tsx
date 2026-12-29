@@ -110,7 +110,7 @@ function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, l
   const activeRuleset=rulesetIds.includes(selectedRuleset)?selectedRuleset:'all';
   const gridClass=viewMode==='list'?'space-y-2':polaroid?POLAROID_GRID_CLASS:GRID_CLASS;
   return <div className="space-y-8">
-    <section aria-label="In Campagna" className="space-y-3">
+    <section aria-label="In Campagna" className="space-y-4">
       <TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">In Campagna</TapeHeading>
       {campaignIds.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} in Campagna.</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -161,7 +161,7 @@ function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, l
            <p className="text-sm text-[var(--dash-muted)]">Nessun precompilato in questa campagna.</p>}
       </div>)}
     </section>
-    <section aria-label="Non in Campagna" className="space-y-3">
+    <section aria-label="Non in Campagna" className="space-y-4">
       <TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">Non in Campagna</TapeHeading>
       {outside.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} fuori Campagna.</p>}
       <div role="tablist" aria-label="Set di regole" className="flex flex-wrap gap-2">
@@ -1584,7 +1584,7 @@ export function MyCharactersPage({ detailContext, onOpenDetail, onCloseDetail, o
 
           {availableCharacters.length > 0 && (
             <div className={GRID_CONTAINER_CLASS}>
-              <div className="mb-2 border-t border-[var(--dash-border-soft)] pt-4">
+              <div className="mb-4 border-t border-[var(--dash-border-soft)] pt-5">
                 <TapeHeading as="h2" className="tape-heading--block text-sm font-semibold uppercase tracking-wide" icon={<UserCog className="h-4 w-4" />}>
                   Precompilati da richiedere
                 </TapeHeading>

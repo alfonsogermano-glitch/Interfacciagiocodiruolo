@@ -259,7 +259,7 @@ export function CampaignsPage({ onNavigate, onEnterCampaign }: CampaignsPageProp
         setCampaignOnlineProfileIds(previous => ({ ...previous, [campaign.id]: profileIds }));
       }} />)}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne</TapeHeading>
+        <TapeHeading as="h2" className="tape-heading--title text-xl font-semibold tracking-wide">Campagne</TapeHeading>
         <button
           type="button"
           onClick={() => setShowCampaignForm(true)}

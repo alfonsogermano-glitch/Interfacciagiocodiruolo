@@ -26,10 +26,14 @@
   display: flex;
   width: fit-content;
 }
+/* 20px page/section titles use the same 40px tape height as the home title. */
+.tape-heading--title {
+  padding: 0.34em 1.12em 0.26em 1.16em;
+}
 .tape-heading--home {
   display: flex;
   width: fit-content;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
   padding: 0.34em 1.12em 0.26em 1.16em;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 20px;

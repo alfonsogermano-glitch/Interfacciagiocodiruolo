@@ -31,7 +31,9 @@ test('Tape heading CSS stretches the chosen strip and keeps the current typograp
  assert.match(css,/background-size: 100% 100%/);
  assert.match(css,/color: #2b2116/);
  assert.match(css,/\.tape-heading--block/);
- assert.match(css,/\.tape-heading--home/);
+ assert.match(css,/\.tape-heading--title/);
+ assert.match(css,/\.tape-heading--home \{[\s\S]*margin: 0 0 16px/);
+ assert.match(read('../src/styles.css'),/\.home-content>\.home-section--titled\{margin-top:28px\}/);
  assert.match(read('../src/styles.css'),/@import "\.\.\/\.\.\/\.\.\/src\/styles\/tape-heading\.css"/);
  assert.match(read('../../../src/styles/index.css'),/@import '\.\/tape-heading\.css'/);
 });
@@ -41,23 +43,27 @@ test('Home removes the Azioni rapide heading and icon, and uses a tape heading f
  assert.doesNotMatch(main,/<h2[^>]*>\s*Azioni rapide\s*<\/h2>/);
  assert.doesNotMatch(main,/LightningIcon/);
  assert.match(main,/<section className="home-section" aria-label="Azioni rapide">/);
+ assert.match(main,/<section className="home-section home-section--titled" aria-labelledby="home-recent-title">/);
  assert.match(main,/<TapeHeading as="h2" id="home-recent-title" className="tape-heading--home" icon=\{<ScrollIcon[^>]*\/>\}>Campagne recenti<\/TapeHeading>/);
  const home=read('../../../src/app/home/HomeScreen.tsx');
  assert.doesNotMatch(home,/<h2[^>]*>\s*Azioni rapide\s*<\/h2>/);
  assert.doesNotMatch(home,/\bZap\b/);
- assert.match(home,/<TapeHeading as="h2" className="tape-heading--block text-xl font-semibold tracking-wide" icon=\{<Scroll className="h-5 w-5" \/>\}>[\s\S]*Campagne recenti/);
+ assert.match(home,/<TapeHeading as="h2" className="tape-heading--block tape-heading--title text-xl font-semibold tracking-wide" icon=\{<Scroll className="h-5 w-5" \/>\}>[\s\S]*Campagne recenti/);
 });
 
 test('Catalog and campaign section titles use the shared tape heading',()=>{
  const page=read('../../../src/app/components/gm/MyCharactersPage.tsx');
+ assert.match(page,/<section aria-label="In Campagna" className="space-y-4">/);
+ assert.match(page,/<section aria-label="Non in Campagna" className="space-y-4">/);
  assert.match(page,/<TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">In Campagna<\/TapeHeading>/);
  assert.match(page,/<TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">Non in Campagna<\/TapeHeading>/);
+ assert.match(page,/<div className="mb-4 border-t border-\[var\(--dash-border-soft\)\] pt-5">/);
  assert.match(page,/<TapeHeading as="h2" className="tape-heading--block text-sm font-semibold uppercase tracking-wide" icon=\{<UserCog className="h-4 w-4" \/>\}>[\s\S]*Precompilati da richiedere/);
  const folder=read('../../../src/app/components/shared/FolderSectionHeader.tsx');
  assert.match(folder,/<TapeHeading as="h2" icon=\{<Icon className="h-4 w-4" \/>\} className="text-sm font-semibold uppercase tracking-wide">/);
  assert.doesNotMatch(folder,/<h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-\[var\(--dash-muted\)\]">/);
  const arubaCampaigns=read('../src/ArubaCampaignsPage.tsx');
- assert.match(arubaCampaigns,/<TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne<\/TapeHeading>/);
+ assert.match(arubaCampaigns,/<TapeHeading as="h2" className="tape-heading--title text-xl font-semibold tracking-wide">Campagne<\/TapeHeading>/);
  const campaigns=read('../../../src/app/components/gm/CampaignsPage.tsx');
- assert.match(campaigns,/<TapeHeading as="h2" className="text-xl font-semibold tracking-wide">Campagne<\/TapeHeading>/);
+ assert.match(campaigns,/<TapeHeading as="h2" className="tape-heading--title text-xl font-semibold tracking-wide">Campagne<\/TapeHeading>/);
 });

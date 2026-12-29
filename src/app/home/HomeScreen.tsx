@@ -212,7 +212,7 @@ export function HomeScreen({ onEnterCampaign, scrollTarget, onScrollHandled, pal
         {/* ─── Sezione 2: Campagne recenti ─────────────────────────────── */}
         <section ref={campaignsSectionRef}>
           <div className="mb-5">
-            <TapeHeading as="h2" className="tape-heading--block text-xl font-semibold tracking-wide" icon={<Scroll className="h-5 w-5" />}>
+            <TapeHeading as="h2" className="tape-heading--block tape-heading--title text-xl font-semibold tracking-wide" icon={<Scroll className="h-5 w-5" />}>
               Campagne recenti
             </TapeHeading>
           </div>

@@ -467,7 +467,7 @@ function App(){
           <h3>Unisciti a sessione</h3></div><p>Inserisci un codice invito per entrare in una campagna.</p></button>
        </div>
       </section>
-      <section className="home-section" aria-labelledby="home-recent-title">
+      <section className="home-section home-section--titled" aria-labelledby="home-recent-title">
        <TapeHeading as="h2" id="home-recent-title" className="tape-heading--home" icon={<ScrollIcon size={20} weight="duotone" aria-hidden="true"/>}>Campagne recenti</TapeHeading>
        <HomeRecentCampaign campaign={recentCampaign} loading={campaignLoading} enabled={user.campaignsEnabled||user.playerCharactersEnabled} onOpen={openCampaign}/>
        {campaignError&&<p className="error" role="alert">{campaignError}</p>}
