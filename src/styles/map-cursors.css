@@ -1,20 +1,20 @@
 /* Map cursors shared by the original shell and the Aruba VTT.
-   PNG 32x32 cursors (visible outline on light and dark maps): outward
-   four-arrows for move/hover, inward four-arrows while holding an object. */
+   Native Windows .cur files (with PNG data-URI fallback) for maximum
+   compatibility: outward four-arrows for move/hover, inward while dragging. */
 [data-map-viewport][data-map-tool-active='move'] {
-  cursor: url('../assets/cursors/map-cursor-move.png') 16 16, move;
+  cursor: url('../assets/cursors/map-cursor-move.cur') 16 16, url('../assets/cursors/map-cursor-move.png') 16 16, move;
 }
 
 [data-map-viewport][data-map-tool-active='move'][data-map-move-target='movable'] {
-  cursor: url('../assets/cursors/map-cursor-move.png') 16 16, move;
+  cursor: url('../assets/cursors/map-cursor-move.cur') 16 16, url('../assets/cursors/map-cursor-move.png') 16 16, move;
 }
 
 .map-cursor-move {
-  cursor: url('../assets/cursors/map-cursor-move.png') 16 16, move !important;
+  cursor: url('../assets/cursors/map-cursor-move.cur') 16 16, url('../assets/cursors/map-cursor-move.png') 16 16, move !important;
 }
 
 /* While holding/moving an object, arrows point inward instead of the closed hand. */
 [data-map-viewport][data-map-dragging='true'],
 [data-map-viewport][data-map-dragging='true'] * {
-  cursor: url('../assets/cursors/map-cursor-inward.png') 16 16, grabbing !important;
+  cursor: url('../assets/cursors/map-cursor-inward.cur') 16 16, url('../assets/cursors/map-cursor-inward.png') 16 16, grabbing !important;
 }

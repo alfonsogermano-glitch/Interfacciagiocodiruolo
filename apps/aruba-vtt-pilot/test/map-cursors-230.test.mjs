@@ -7,8 +7,17 @@ test('Map cursors are shared with Aruba: outward four-arrows and inward drag arr
  const css=read('../../../src/styles/map-cursors.css');
  assert.match(css,/\[data-map-viewport\]\[data-map-tool-active='move'\]/);
  assert.match(css,/\[data-map-viewport\]\[data-map-tool-active='move'\]\[data-map-move-target='movable'\]/);
- assert.match(css,/\.map-cursor-move \{[\s\S]*cursor: url\('\.\.\/assets\/cursors\/map-cursor-move\.png'\) 16 16, move !important/);
- assert.match(css,/\[data-map-viewport\]\[data-map-dragging='true'\][\s\S]*cursor: url\('\.\.\/assets\/cursors\/map-cursor-inward\.png'\) 16 16, grabbing !important/);
+ assert.match(css,/\.map-cursor-move \{[\s\S]*cursor: url\('\.\.\/assets\/cursors\/map-cursor-move\.cur'\) 16 16, url\('\.\.\/assets\/cursors\/map-cursor-move\.png'\) 16 16, move !important/);
+ assert.match(css,/\[data-map-viewport\]\[data-map-dragging='true'\][\s\S]*cursor: url\('\.\.\/assets\/cursors\/map-cursor-inward\.cur'\) 16 16, url\('\.\.\/assets\/cursors\/map-cursor-inward\.png'\) 16 16, grabbing !important/);
+ for(const name of ['map-cursor-move.cur','map-cursor-inward.cur']){
+  const cur=readFileSync(new URL('../../../src/assets/cursors/'+name,import.meta.url));
+  assert.equal(cur.readUInt16LE(0),0,'CUR reserved');
+  assert.equal(cur.readUInt16LE(2),2,'CUR type');
+  assert.equal(cur.readUInt16LE(4),1,'one image');
+  assert.equal(cur[6],32); assert.equal(cur[7],32);
+  assert.equal(cur.readUInt16LE(10),16,'hotspot x');
+  assert.equal(cur.readUInt16LE(12),16,'hotspot y');
+ }
  const movePng=readFileSync(new URL('../../../src/assets/cursors/map-cursor-move.png',import.meta.url));
  const inwardPng=readFileSync(new URL('../../../src/assets/cursors/map-cursor-inward.png',import.meta.url));
  for(const png of [movePng,inwardPng]){
