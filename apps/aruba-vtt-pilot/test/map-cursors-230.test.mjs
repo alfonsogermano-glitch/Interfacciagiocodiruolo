@@ -7,11 +7,16 @@ test('Map cursors are shared with Aruba: outward four-arrows and inward drag arr
  const css=read('../../../src/styles/map-cursors.css');
  assert.match(css,/\[data-map-viewport\]\[data-map-tool-active='move'\]/);
  assert.match(css,/\[data-map-viewport\]\[data-map-tool-active='move'\]\[data-map-move-target='movable'\]/);
- assert.match(css,/\.map-cursor-move \{[\s\S]*cursor: url\("data:image\/svg\+xml/);
- assert.match(css,/\.map-cursor-move \{[\s\S]*\b16 16, move !important/);
- // Inward arrows: stems from the outer edge end at an arrowhead pointing to the center.
- assert.match(css,/\[data-map-viewport\]\[data-map-dragging='true'\][\s\S]*M16 2V11M16 11l-4-4M16 11l4-4M16 30V21M16 21l-4 4M16 21l4 4M2 16H11M11 16l-4-4M11 16l-4 4M30 16H21M21 16l4-4M21 16l4 4/);
- assert.match(css,/\[data-map-viewport\]\[data-map-dragging='true'\][\s\S]*16 16, grabbing !important/);
+ assert.match(css,/\.map-cursor-move \{[\s\S]*cursor: url\('\.\.\/assets\/cursors\/map-cursor-move\.png'\) 16 16, move !important/);
+ assert.match(css,/\[data-map-viewport\]\[data-map-dragging='true'\][\s\S]*cursor: url\('\.\.\/assets\/cursors\/map-cursor-inward\.png'\) 16 16, grabbing !important/);
+ const movePng=readFileSync(new URL('../../../src/assets/cursors/map-cursor-move.png',import.meta.url));
+ const inwardPng=readFileSync(new URL('../../../src/assets/cursors/map-cursor-inward.png',import.meta.url));
+ for(const png of [movePng,inwardPng]){
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a','cursor is not a PNG');
+  assert.equal(png.readUInt32BE(16),32);
+  assert.equal(png.readUInt32BE(20),32);
+  assert.equal(png[25],6,'cursor PNG must be RGBA');
+ }
  assert.match(read('../src/styles.css'),/@import "\.\.\/\.\.\/\.\.\/src\/styles\/map-cursors\.css"/);
  assert.match(read('../../../src/styles/index.css'),/@import '\.\/map-cursors\.css'/);
 });

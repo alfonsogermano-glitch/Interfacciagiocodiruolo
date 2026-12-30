@@ -1,20 +1,20 @@
 /* Map cursors shared by the original shell and the Aruba VTT.
-   Custom four-arrow move cursor (outward) and drag cursor (inward), replacing
-   the open/closed hand on positionable map objects. */
+   PNG 32x32 cursors (visible outline on light and dark maps): outward
+   four-arrows for move/hover, inward four-arrows while holding an object. */
 [data-map-viewport][data-map-tool-active='move'] {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 11V2M16 2l-4 4M16 2l4 4M16 21v9M16 30l-4-4M16 30l4-4M11 16H2M2 16l4-4M2 16l4 4M21 16h9M30 16l-4-4M30 16l-4 4'/%3E%3C/svg%3E") 16 16, move;
+  cursor: url('../assets/cursors/map-cursor-move.png') 16 16, move;
 }
 
 [data-map-viewport][data-map-tool-active='move'][data-map-move-target='movable'] {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%23e0f2fe' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 11V2M16 2l-4 4M16 2l4 4M16 21v9M16 30l-4-4M16 30l4-4M11 16H2M2 16l4-4M2 16l4 4M21 16h9M30 16l-4-4M30 16l-4 4'/%3E%3C/svg%3E") 16 16, move;
+  cursor: url('../assets/cursors/map-cursor-move.png') 16 16, move;
 }
 
 .map-cursor-move {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%23e0f2fe' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 11V2M16 2l-4 4M16 2l4 4M16 21v9M16 30l-4-4M16 30l4-4M11 16H2M2 16l4-4M2 16l4 4M21 16h9M30 16l-4-4M30 16l-4 4'/%3E%3C/svg%3E") 16 16, move !important;
+  cursor: url('../assets/cursors/map-cursor-move.png') 16 16, move !important;
 }
 
 /* While holding/moving an object, arrows point inward instead of the closed hand. */
 [data-map-viewport][data-map-dragging='true'],
 [data-map-viewport][data-map-dragging='true'] * {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%23e0f2fe' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 2V11M16 11l-4-4M16 11l4-4M16 30V21M16 21l-4 4M16 21l4 4M2 16H11M11 16l-4-4M11 16l-4 4M30 16H21M21 16l4-4M21 16l4 4'/%3E%3C/svg%3E") 16 16, grabbing !important;
+  cursor: url('../assets/cursors/map-cursor-inward.png') 16 16, grabbing !important;
 }
