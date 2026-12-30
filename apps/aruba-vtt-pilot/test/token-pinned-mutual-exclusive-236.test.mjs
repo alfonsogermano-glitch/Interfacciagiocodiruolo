@@ -15,13 +15,13 @@ test('Token lock and pin are mutually exclusive in the menu',()=>{
  assert.match(workspace,/locked, \.\.\.\(locked \? \{ pinned: false \} : \{\}\), updatedAt: now/);
 });
 
-test('Tooltips: lock is Blocca per i Giocatori, pin is Fissa l\'elemento',()=>{
+test('Tooltips: lock is Blocca token, pin is Fissa token',()=>{
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
- assert.match(viewport,/token\.pinned \? 'Rimuovi fissaggio' : "Fissa l'elemento"/);
- assert.match(viewport,/token\.locked \? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori'/);
- assert.match(viewport,/aria-label=\{token\.locked \? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori'\}/);
- assert.doesNotMatch(viewport,/Fissa token/);
- assert.doesNotMatch(viewport,/Sblocca token/);
+ assert.match(viewport,/token\.pinned \? 'Rimuovi fissaggio' : 'Fissa token'/);
+ assert.match(viewport,/token\.locked \? 'Sblocca token' : 'Blocca token'/);
+ assert.match(viewport,/aria-label=\{token\.locked \? 'Sblocca token' : 'Blocca token'\}/);
+ assert.doesNotMatch(viewport,/Blocca per i Giocatori/);
+ assert.doesNotMatch(viewport,/Fissa l'elemento/);
 });
 
 test('Pinned token menu header shows the Pin indicator next to the drag handle',()=>{

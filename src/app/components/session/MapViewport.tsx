@@ -5118,6 +5118,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           const targetIds = selectedDrawingIds.has(drawing.id) ? [...selectedDrawingIds] : [drawing.id];
           const targetDrawings = mapDrawings.filter((item) => targetIds.includes(item.id));
           const drawingMenuTitle = targetIds.length === 1 ? (drawing.kind === 'text' ? 'Testo' : 'Figura') : targetDrawings.every((item) => item.kind === 'text') ? `Testi selezionati (${targetIds.length})` : targetDrawings.every((item) => item.kind !== 'text') ? `Figure selezionate (${targetIds.length})` : `Elementi selezionati (${targetIds.length})`;
+          const drawingTypeLabel = drawing.kind === 'text' ? 'testo' : 'figura';
+          const drawingTypePlural = targetDrawings.every((item) => item.kind === 'text') ? 'testi' : 'figure';
           const updateTargets = (update: Partial<SessionMapDrawing>) => (targetIds.length > 1 ? onDrawingsChange?.(targetIds, update) : onDrawingChange?.(drawing.id, update));
           const updateStyle = (update: Partial<SessionMapDrawing['style']>) => updateTargets({ style: { ...drawing.style, ...update } });
           const updateText = (update: Partial<NonNullable<SessionMapDrawing['text']>>) => {
@@ -5192,18 +5194,18 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                 </Tooltip>
                 <Tooltip open={drawingTooltip === 'lock'}>
                   <TooltipTrigger asChild>
-                    <button {...tooltipEvents('lock')} type="button" aria-label={drawing.locked ? 'Sblocca' : 'Blocca'} onClick={() => updateTargets({ locked: !drawing.locked })} className={`${drawingIconClass} ${drawing.locked ? 'bg-cyan-400/20 text-cyan-200' : ''}`}>
+                    <button {...tooltipEvents('lock')} type="button" aria-label={drawing.locked ? `Sblocca ${drawingTypeLabel}` : `Blocca ${drawingTypeLabel}`} onClick={() => updateTargets({ locked: !drawing.locked })} className={`${drawingIconClass} ${drawing.locked ? 'bg-cyan-400/20 text-cyan-200' : ''}`}>
                       {drawing.locked ? <Unlock data-static-icon className="h-5 w-5" /> : <Lock data-static-icon className="h-5 w-5" />}
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">{drawing.locked ? 'Sblocca' : 'Blocca'}</TooltipContent>
+                  <TooltipContent side="top">{drawing.locked ? `Sblocca ${drawingTypeLabel}` : `Blocca ${drawingTypeLabel}`}</TooltipContent>
                 </Tooltip>
                 <Tooltip open={drawingTooltip === 'pin'}>
                   <TooltipTrigger asChild>
                     <button
                       {...tooltipEvents('pin')}
                       type="button"
-                      aria-label="Fissa elemento"
+                      aria-label={`Fissa ${drawingTypeLabel}`}
                       onClick={() => {
                         updateTargets({ pinned: true });
                         setDrawingMenu(null);
@@ -5213,7 +5215,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                       <Pin data-static-icon className="h-5 w-5 -rotate-45" />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">Fissa elemento</TooltipContent>
+                  <TooltipContent side="top">{`Fissa ${drawingTypeLabel}`}</TooltipContent>
                 </Tooltip>
                 {!(activeTool === 'draw' && drawSettings.mode === 'grab') && (
                   <Tooltip>
@@ -5373,7 +5375,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      aria-label="Elimina"
+                      aria-label={targetIds.length > 1 ? `Elimina ${targetIds.length} ${drawingTypePlural}` : `Elimina ${drawingTypeLabel}`}
                       onClick={() => {
                         if (targetIds.length > 1) onDrawingsDelete?.(targetIds);
                         else onDrawingDelete?.(drawing.id);
@@ -5386,7 +5388,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                       <Trash2 data-static-icon className="h-5 w-5" />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">Elimina</TooltipContent>
+                  <TooltipContent side="top">{targetIds.length > 1 ? `Elimina ${targetIds.length} ${drawingTypePlural}` : `Elimina ${drawingTypeLabel}`}</TooltipContent>
                 </Tooltip>
               </div>
               {drawingLayerPanelOpen && (
@@ -5586,10 +5588,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   )}
                 {isOwner &&
                   menuIcon(
-                    token.locked ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori',
+                    token.locked ? 'Sblocca token' : 'Blocca token',
                     <button
                       type="button"
-                      aria-label={token.locked ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori'}
+                      aria-label={token.locked ? 'Sblocca token' : 'Blocca token'}
                       onClick={() =>
                         batch
                           ? onTokensChange?.(targetIds, {
@@ -5605,10 +5607,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   )}
                 {isOwner &&
                   menuIcon(
-                    token.pinned ? 'Rimuovi fissaggio' : "Fissa l'elemento",
+                    token.pinned ? 'Rimuovi fissaggio' : 'Fissa token',
                     <button
                       type="button"
-                      aria-label={token.pinned ? 'Rimuovi fissaggio' : "Fissa l'elemento"}
+                      aria-label={token.pinned ? 'Rimuovi fissaggio' : 'Fissa token'}
                       onClick={() => applyTokenUpdate({ pinned: !token.pinned, locked: false })}
                       className={`${iconClass} ${token.pinned ? 'bg-cyan-400/20 text-cyan-200' : ''}`}
                     >

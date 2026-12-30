@@ -8,9 +8,8 @@ test('Pinned token keeps the full GM menu and toggles the pin in place',()=>{
  assert.doesNotMatch(viewport,/if \(token\.pinned\)\s*return/);
  assert.doesNotMatch(viewport,/Token fissato/);
  assert.doesNotMatch(viewport,/Rimuovi fissaggio token/);
- assert.doesNotMatch(viewport,/Fissa token/);
- assert.match(viewport,/token\.pinned \? 'Rimuovi fissaggio' : "Fissa l'elemento"/);
- assert.match(viewport,/aria-label=\{token\.pinned \? 'Rimuovi fissaggio' : "Fissa l'elemento"\}/);
+ assert.match(viewport,/token\.pinned \? 'Rimuovi fissaggio' : 'Fissa token'/);
+ assert.match(viewport,/aria-label=\{token\.pinned \? 'Rimuovi fissaggio' : 'Fissa token'\}/);
  assert.match(viewport,/onClick=\{\(\) => applyTokenUpdate\(\{ pinned: !token\.pinned, locked: false \}\)\}/);
  // The pin toggle no longer closes the menu; other icons (visibility, lock, etc.) stay available.
  assert.doesNotMatch(viewport,/applyTokenUpdate\(\{ pinned: true \}\);\s*setTokenMenu\(null\);/);
