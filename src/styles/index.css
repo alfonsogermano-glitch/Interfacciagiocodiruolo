@@ -3,7 +3,6 @@
 @import './theme.css';
 @import './embossed-label.css';
 @import './tape-heading.css';
-@import './map-cursors.css';
 @keyframes locationArrowPulse {
   0%, 100% {
     transform: translateX(0);
@@ -1004,6 +1003,14 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
 [data-chapter-list-toggle]:hover .lucide-panel-left-open,
 [data-chapter-list-toggle]:focus-visible .lucide-panel-left-open {
   animation: chapterListToggleOpen 0.65s ease-in-out infinite;
+}
+
+[data-map-viewport][data-map-tool-active='move'] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 11V2M16 2l-4 4M16 2l4 4M16 21v9M16 30l-4-4M16 30l4-4M11 16H2M2 16l4-4M2 16l4 4M21 16h9M30 16l-4-4M30 16l-4 4'/%3E%3C/svg%3E") 16 16, move;
+}
+
+[data-map-viewport][data-map-tool-active='move'][data-map-move-target='movable'] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%23e0f2fe' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 11V2M16 2l-4 4M16 2l4 4M16 21v9M16 30l-4-4M16 30l4-4M11 16H2M2 16l4-4M2 16l4 4M21 16h9M30 16l-4-4M30 16l-4 4'/%3E%3C/svg%3E") 16 16, move;
 }
 
 @keyframes mapLockClose {

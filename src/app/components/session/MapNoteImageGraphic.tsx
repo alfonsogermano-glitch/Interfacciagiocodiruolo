@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import type {SessionMapDrawing} from '../../../types/sessionMapDrawing';
 /** The first optimistic frame may precede the authorized document commit.
  * Fetch only through the map endpoint; never fall back to the private Note. */
-export function MapNoteImageGraphic({drawing,interactive=false,highlighted=false,cursorClass=''}:{drawing:SessionMapDrawing;interactive?:boolean;highlighted?:boolean;cursorClass?:string}){
+export function MapNoteImageGraphic({drawing,interactive=false,highlighted=false}:{drawing:SessionMapDrawing;interactive?:boolean;highlighted?:boolean}){
  const [url,setUrl]=useState<string|null>(null);
  const [error,setError]=useState(false);
  useEffect(()=>{
@@ -30,8 +30,8 @@ export function MapNoteImageGraphic({drawing,interactive=false,highlighted=false
  },[drawing.imageSrc]);
  return <g data-map-note-image={drawing.id} data-map-note-image-error={error||undefined}>
   {url?<image href={url} width={drawing.width} height={drawing.height} preserveAspectRatio="none"
-   opacity={drawing.style.opacity} className={interactive?`pointer-events-auto ${cursorClass}`.trim():undefined}
-   style={{filter:highlighted?'drop-shadow(0 0 3px #22d3ee)':undefined}}/>:
+   opacity={drawing.style.opacity} className={interactive?'pointer-events-auto':undefined}
+   style={{cursor:interactive?'pointer':undefined,filter:highlighted?'drop-shadow(0 0 3px #22d3ee)':undefined}}/>:
    <><rect width={drawing.width} height={drawing.height} fill="#171613" stroke="#745b37"/>
     <text x="8" y="22" fill="#eadfc9" fontSize="12">{error?'Immagine non disponibile':'Caricamento immagine…'}</text></>}
  </g>;
