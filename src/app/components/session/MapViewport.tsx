@@ -5574,7 +5574,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             <div data-map-interactive role="menu" className="absolute z-50 w-[min(92vw,390px)] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-3 text-xs text-[var(--dash-text)] shadow-2xl backdrop-blur" style={{ left: tokenMenu.x, top: tokenMenu.y }} onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--dash-border-soft)] pb-2 font-semibold text-[var(--dash-text-strong)]">
                 <span>{batch ? `Token selezionati (${targetIds.length})` : 'Token'}</span>
-                <div className="flex items-center gap-2">{token.locked && <Lock data-static-icon className="h-4 w-4 text-amber-300" />}<button type="button" aria-label="Sposta menu token" onPointerDown={(event) => beginMenuDrag(event, 'token', tokenMenu)} onPointerMove={moveMenuDrag} onPointerUp={finishMenuDrag} onPointerCancel={finishMenuDrag} className="cursor-move touch-none rounded p-1 text-[var(--dash-muted)] hover:bg-white/10 hover:text-[var(--dash-text-strong)]"><GripHorizontal data-static-icon className="h-4 w-4" /></button></div>
+                <div className="flex items-center gap-2">{token.locked && <Lock data-static-icon className="h-4 w-4 text-amber-300" />}{token.pinned && <Pin data-static-icon className="h-4 w-4 text-amber-300" />}<button type="button" aria-label="Sposta menu token" onPointerDown={(event) => beginMenuDrag(event, 'token', tokenMenu)} onPointerMove={moveMenuDrag} onPointerUp={finishMenuDrag} onPointerCancel={finishMenuDrag} className="cursor-move touch-none rounded p-1 text-[var(--dash-muted)] hover:bg-white/10 hover:text-[var(--dash-text-strong)]"><GripHorizontal data-static-icon className="h-4 w-4" /></button></div>
               </div>
               <div className="mb-3 flex flex-wrap gap-1.5">
                 {isOwner &&
@@ -5586,10 +5586,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   )}
                 {isOwner &&
                   menuIcon(
-                    token.locked ? 'Sblocca token' : 'Blocca token',
+                    token.locked ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori',
                     <button
                       type="button"
-                      aria-label={token.locked ? 'Sblocca token' : 'Blocca token'}
+                      aria-label={token.locked ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori'}
                       onClick={() =>
                         batch
                           ? onTokensChange?.(targetIds, {
