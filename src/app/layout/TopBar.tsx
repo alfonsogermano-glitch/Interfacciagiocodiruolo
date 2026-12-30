@@ -422,7 +422,12 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                         }
                         const rect = event.currentTarget.getBoundingClientRect();
                         const position = { left: rect.left + rect.width / 2, top: rect.bottom + 8 };
-                        setSessionMapSelectionArmed(false);
+                        if (id === 'select') {
+                          setSessionMapSelectionMode('rectangle');
+                          setSessionMapSelectionArmed(true);
+                        } else {
+                          setSessionMapSelectionArmed(false);
+                        }
                         setSelectPanelOpen(id === 'select');
                         setGridPanelOpen(id === 'grid');
                         setMeasurePanelOpen(id === 'measure');
@@ -445,7 +450,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                     <Icon className="h-4.5 w-4.5" />
                   </button>
                 </TooltipTrigger>
-                {id !== 'select' && <TooltipContent side="bottom">{label}</TooltipContent>}
+                <TooltipContent side="bottom">{label}</TooltipContent>
               </Tooltip>
             ))}
             <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-[var(--dash-border-soft)]" />
