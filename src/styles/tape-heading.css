@@ -27,16 +27,19 @@
   width: fit-content;
 }
 /* 20px page/section titles use the same 40px tape height as the home title.
-   Inter's glyph box sits low in a 28px line box (descenders included), so the
-   optical vertical padding is asymmetric to keep mixed-case text centered. */
+   Without an icon, mixed-case text (descenders) needs optical padding slightly
+   lower than the geometric center; icon headings stay centered as a block. */
 .tape-heading--title {
-  padding: 0.10em 1.12em 0.50em 1.16em;
+  padding: 0.22em 1.12em 0.38em 1.16em;
+}
+.tape-heading--icon-title {
+  padding: 0.34em 1.12em 0.26em 1.16em;
 }
 .tape-heading--home {
   display: flex;
   width: fit-content;
   margin: 0 0 16px;
-  padding: 0.10em 1.12em 0.50em 1.16em;
+  padding: 0.34em 1.12em 0.26em 1.16em;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 20px;
   font-weight: 600;

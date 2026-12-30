@@ -4,7 +4,7 @@ import {
   UserPlusIcon as UserPlus, UserMinusIcon as UserMinus, UserGearIcon as UserCog,
   ArrowCounterClockwiseIcon as Undo2, MagnifyingGlassIcon as Search, EyeIcon as Eye,
   EyeSlashIcon as EyeOff, MapPinIcon as MapPin, ArrowLeftIcon as ArrowLeft,
-   DoorOpenIcon as DoorOpen, XIcon as X,
+   DoorOpenIcon as DoorOpen, XIcon as X, ScrollIcon as Scroll,
    CopyIcon as Copy, CaretDownIcon as CaretDown, CaretUpIcon as CaretUp,
 } from '@phosphor-icons/react';
 import { useJoinByCodeFlow } from '../../../hooks/useJoinByCodeFlow';
@@ -17,6 +17,7 @@ import { RulesetPickerDialog } from '../../campaigns/RulesetPickerDialog';
 import { RulesetTag } from '../shared/RulesetTag';
 import { EmbossedLabel } from '../shared/EmbossedLabel';
 import { TapeHeading } from '../shared/TapeHeading';
+import { BlankScrollIcon } from '../shared/BlankScrollIcon';
 import { CharacterCreationWizard } from './CharacterCreationWizard';
 import { formatCampaignChapterLabel } from '../../../services/campaign/campaignChapterLabel';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -111,7 +112,7 @@ function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, l
   const gridClass=viewMode==='list'?'space-y-2':polaroid?POLAROID_GRID_CLASS:GRID_CLASS;
   return <div className="space-y-8">
     <section aria-label="In Campagna" className="space-y-4">
-      <TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">In Campagna</TapeHeading>
+      <TapeHeading as="div" icon={<Scroll size={16} weight="duotone" aria-hidden="true" />} className="tape-heading--block text-sm font-semibold uppercase tracking-wide">In Campagna</TapeHeading>
       {campaignIds.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} in Campagna.</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {campaignIds.map(id=>{
@@ -162,7 +163,7 @@ function CatalogSections<T>({items, campaigns, viewMode, polaroid, renderCard, l
       </div>)}
     </section>
     <section aria-label="Non in Campagna" className="space-y-4">
-      <TapeHeading as="div" className="tape-heading--block text-sm font-semibold uppercase tracking-wide">Non in Campagna</TapeHeading>
+      <TapeHeading as="div" icon={<BlankScrollIcon size={16} />} className="tape-heading--block text-sm font-semibold uppercase tracking-wide">Non in Campagna</TapeHeading>
       {outside.length===0&&<p className="text-sm text-[var(--dash-muted)]">Nessun {labelSingular} fuori Campagna.</p>}
       <div role="tablist" aria-label="Set di regole" className="flex flex-wrap gap-2">
         {outside.length>0&&<button type="button" role="tab" aria-selected={activeRuleset==='all'}
