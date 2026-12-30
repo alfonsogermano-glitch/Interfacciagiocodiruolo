@@ -1493,7 +1493,7 @@ export function SessionWorkspace({
       tokens.map((token) =>
         token.id === tokenId ||
         (target?.magnetGroupId && token.magnetGroupId === target.magnetGroupId)
-          ? { ...token, locked, updatedAt: now }
+          ? { ...token, locked, ...(locked ? { pinned: false } : {}), updatedAt: now }
           : token,
       ),
     );

@@ -5594,6 +5594,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                         batch
                           ? onTokensChange?.(targetIds, {
                               locked: !token.locked,
+                              ...(!token.locked ? { pinned: false } : {}),
                             })
                           : onTokenLockChange?.(token.id, !token.locked)
                       }
@@ -5604,11 +5605,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   )}
                 {isOwner &&
                   menuIcon(
-                    token.pinned ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori',
+                    token.pinned ? 'Rimuovi fissaggio' : "Fissa l'elemento",
                     <button
                       type="button"
-                      aria-label={token.pinned ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori'}
-                      onClick={() => applyTokenUpdate({ pinned: !token.pinned })}
+                      aria-label={token.pinned ? 'Rimuovi fissaggio' : "Fissa l'elemento"}
+                      onClick={() => applyTokenUpdate({ pinned: !token.pinned, locked: false })}
                       className={`${iconClass} ${token.pinned ? 'bg-cyan-400/20 text-cyan-200' : ''}`}
                     >
                       <Pin data-static-icon className={`h-5 w-5 ${token.pinned ? '' : '-rotate-45'}`} />
