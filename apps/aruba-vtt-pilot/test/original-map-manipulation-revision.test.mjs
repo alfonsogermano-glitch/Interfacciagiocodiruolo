@@ -53,7 +53,7 @@ test('original SessionWorkspace retains owner authority and player ownership/pin
  assert.match(original,/!token\.locked &&\s*!token\.pinned &&\s*token\.createdByProfileId === payload\.actorProfileId/);
  assert.match(original,/!poi\.locked &&\s*!poi\.pinned/);
  assert.match(original,/!drawing\.locked && !drawing\.pinned/);
- assert.match(original,/Object\.keys\(update\)\.length === 1 && update\.pinned === false/);
+ assert.match(original,/update\.locked === true\s*\?\s*\{ \.\.\.update, pinned: false \}/);
  assert.match(original,/!\['forward', 'backward', 'front', 'back'\]\.includes\(payload\.move\)/);
 });
 test('original layer overlap functions reorder only requested selected object',()=>{

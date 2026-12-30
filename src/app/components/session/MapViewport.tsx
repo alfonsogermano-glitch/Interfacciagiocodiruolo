@@ -997,7 +997,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const canMoveToken = (token: SessionMapToken) => token.pinned !== true && (isOwner || token.locked !== true);
   const canControlToken = (token: SessionMapToken) => isOwner || (token.pinned !== true && token.locked !== true && !!mapUserId && token.createdByProfileId === mapUserId);
   const canMoveDrawing = (drawing: SessionMapDrawing) => drawing.pinned !== true && drawing.locked !== true;
-  const canEditDrawing = (drawing: SessionMapDrawing) => isOwner || (!!mapUserId && drawing.createdByProfileId === mapUserId);
+  const canEditDrawing = (drawing: SessionMapDrawing) => isOwner || (drawing.pinned !== true && drawing.locked !== true && !!mapUserId && drawing.createdByProfileId === mapUserId);
+  const canControlDrawing = (drawing: SessionMapDrawing) => isOwner || (drawing.pinned !== true && drawing.locked !== true && !!mapUserId && drawing.createdByProfileId === mapUserId);
   const measurementClientIdRef = useRef(crypto.randomUUID());
   const activeTool = useActiveSessionMapTool();
   const selectionMode = useSessionMapSelectionMode();
@@ -1684,11 +1685,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       const target = event.target;
       if (target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)) return;
       let tokenIds = [...selectedTokenIds].filter((id) => mapTokens.some((token) => token.id === id && canControlToken(token)));
-      let drawingIds = [...selectedDrawingIds].filter((id) => mapDrawings.some((drawing) => drawing.id === id && drawing.pinned !== true && (isOwner || (drawing.locked !== true && !!mapUserId && drawing.createdByProfileId === mapUserId))));
+      let drawingIds = [...selectedDrawingIds].filter((id) => mapDrawings.some((drawing) => drawing.id === id && canControlDrawing(drawing)));
       if (tokenIds.length === 0 && drawingIds.length === 0 && hoveredMapElementRef.current) {
         const hovered = hoveredMapElementRef.current;
         if (hovered.type === 'token' && mapTokens.some((token) => token.id === hovered.id && canControlToken(token))) tokenIds = [hovered.id];
-        if (hovered.type === 'drawing' && mapDrawings.some((drawing) => drawing.id === hovered.id && drawing.pinned !== true && (isOwner || (drawing.locked !== true && !!mapUserId && drawing.createdByProfileId === mapUserId)))) drawingIds = [hovered.id];
+        if (hovered.type === 'drawing' && mapDrawings.some((drawing) => drawing.id === hovered.id && canControlDrawing(drawing))) drawingIds = [hovered.id];
       }
       if (tokenIds.length === 0 && drawingIds.length === 0) return;
       event.preventDefault();
@@ -4344,7 +4345,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                 }}
               >
                 {drawingGraphic(rendered, interactive, hoveredDrawingId === drawing.id || selectedDrawingIds.has(drawing.id) || depthHoveredKeys.has(`drawing\u0000${drawing.id}`), drawingCursorClass)}
-                {pathEditDrawingId === drawing.id && !drawing.pinned && rendered.points && (
+                {pathEditDrawingId === drawing.id && rendered.points && (
                   <g aria-label="Modifica tracciato">
                     {rendered.points.map((point, index) => (
                       <circle key={`path-point-${index}`} role="slider" aria-label={`Nodo tracciato ${index + 1}`} tabIndex={0} className="pointer-events-auto cursor-move" cx={point.x} cy={point.y} r={6 / view.scale} fill="#1f2937" stroke="#fb923c" strokeWidth={2 / view.scale} onPointerDown={(event) => beginPathPointMove(event, rendered, index)} onPointerMove={movePathPoint} onPointerUp={finishPathPointMove} onPointerCancel={finishPathPointMove} />
@@ -4356,7 +4357,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     <rect x={drawing.kind === 'text' ? 0 : -4 / view.scale} y={drawing.kind === 'text' ? 0 : -4 / view.scale} width={drawing.kind === 'text' ? rendered.width : rendered.width + 8 / view.scale} height={drawing.kind === 'text' ? rendered.height : rendered.height + 8 / view.scale} fill="none" stroke="#0f172a" strokeWidth={5 / view.scale} />
                     <rect x={drawing.kind === 'text' ? 0 : -4 / view.scale} y={drawing.kind === 'text' ? 0 : -4 / view.scale} width={drawing.kind === 'text' ? rendered.width : rendered.width + 8 / view.scale} height={drawing.kind === 'text' ? rendered.height : rendered.height + 8 / view.scale} fill="none" stroke="#67e8f9" strokeWidth={3 / view.scale} strokeDasharray={`${7 / view.scale} ${4 / view.scale}`} />
                     {isOwner &&
-                      !drawing.pinned &&
                       (
                         [
                           ['nw', 0, 0],
@@ -4365,14 +4365,13 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                           ['se', rendered.width, rendered.height],
                         ] as const
                       ).map(([corner, x, y]) => <rect key={corner} data-map-drawing-resize={corner} className="pointer-events-auto cursor-nwse-resize" x={x - 7 / view.scale} y={y - 7 / view.scale} width={14 / view.scale} height={14 / view.scale} fill="white" stroke="#06b6d4" strokeWidth={3 / view.scale} onPointerDown={(event) => beginDrawingTransform(event, drawing, 'resize', corner)} onPointerMove={moveDrawingTransform} onPointerUp={finishDrawingTransform} onPointerCancel={finishDrawingTransform} />)}
-                    {isOwner && !drawing.pinned && (
+                    {isOwner && (
                       <>
                         <line x1={rendered.width / 2} y1={0} x2={rendered.width / 2} y2={-28 / view.scale} stroke="#67e8f9" strokeWidth={1.5 / view.scale} />
                         <circle className="pointer-events-auto cursor-grab" cx={rendered.width / 2} cy={-32 / view.scale} r={7 / view.scale} fill="#06b6d4" stroke="white" strokeWidth={2 / view.scale} onPointerDown={(event) => beginDrawingTransform(event, drawing, 'rotate')} onPointerMove={moveDrawingTransform} onPointerUp={finishDrawingTransform} onPointerCancel={finishDrawingTransform} />
                       </>
                     )}
                     {isOwner &&
-                      !drawing.pinned &&
                       drawing.kind === 'text' &&
                       rendered.text &&
                       normalizedTextCurveOffsets(rendered.text).map((offset, index, offsets) => {
@@ -5003,7 +5002,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                 {iconAction(poi.visibleToPlayers ? 'Nascondi ai giocatori' : 'Mostra ai giocatori', poi.visibleToPlayers ? <Eye data-static-icon className="h-5 w-5" /> : <EyeOff data-static-icon className="h-5 w-5" />, () => onPoiChange?.(poi.id, { visibleToPlayers: !poi.visibleToPlayers }), !isOwner)}
                 {iconAction(poi.locked ? 'Sblocca PDI' : 'Blocca PDI', poi.locked ? <Unlock data-static-icon className="h-5 w-5" /> : <Lock data-static-icon className="h-5 w-5" />, () => onPoiChange?.(poi.id, { locked: !poi.locked, ...(!poi.locked ? { pinned: false } : {}) }), !isOwner, false, false, poi.locked)}
                 {iconAction('Illuminazione e vista', <Flashlight data-static-icon className="h-5 w-5" />, () => setPoiMenu((current) => (current ? { ...current, panel: current.panel === 'lighting' ? null : 'lighting' } : null)), false, false, true)}
-                {iconAction('Ridimensiona PDI', <Maximize2 data-static-icon className="h-5 w-5" />, () => { setTransformPoiId(poi.id); setPoiMenu(null); })}
+                {iconAction('Dimensione e rotazione', <Maximize2 data-static-icon className="h-5 w-5" />, () => { setTransformPoiId(poi.id); setPoiMenu(null); })}
                 {iconAction('Duplica PDI', <Copy data-static-icon className="h-5 w-5" />, () => { onPoiDuplicate?.(poi.id); setPoiMenu(null); })}
                 {iconAction('Copia PDI', <ClipboardCopy data-static-icon className="h-5 w-5" />, () => { setDrawingClipboard(null); setFogClipboard(null); setPoiClipboard(structuredClone(poi)); setPoiMenu(null); }, false, false, true)}
                 {iconAction('Livelli', <Layers3 data-static-icon className="h-5 w-5" />, () => setPoiMenu((current) => (current ? { ...current, panel: current.panel === 'layers' ? null : 'layers' } : null)), false, false, true)}
@@ -5149,46 +5148,24 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           const menuX = Math.max(8, Math.min(preferredMenuX, Math.max(8, viewportWidth - menuWidth - 8)));
           const estimatedMenuHeight = drawingStyleEditorOpen ? 420 : 160;
           const menuY = Math.max(8, Math.min(preferredMenuY, Math.max(8, viewportHeight - estimatedMenuHeight - 8)));
-          if (drawing.pinned)
-            return (
-              <div data-map-interactive role="menu" className="absolute z-50 flex items-center gap-2 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-3 text-xs text-[var(--dash-text)] shadow-2xl backdrop-blur" style={{ left: Math.max(8, Math.min(drawingMenu.x, viewportWidth - 190)), top: Math.max(8, drawingMenu.y) }} onPointerDown={(event) => event.stopPropagation()}>
-                <span className="px-1 font-semibold text-[var(--dash-text-strong)]">{drawing.kind === 'text' ? 'Testo fissato' : 'Figura fissata'}</span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Rimuovi fissaggio"
-                      onClick={() => {
-                        onDrawingChange?.(drawing.id, { pinned: false });
-                        setDrawingMenu(null);
-                      }}
-                      className={`${drawingIconClass} bg-cyan-400/20 text-cyan-200`}
-                    >
-                      <Pin data-static-icon className="h-5 w-5" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">Rimuovi fissaggio</TooltipContent>
-                </Tooltip>
-              </div>
-            );
           return (
             <div data-map-interactive role="menu" className="absolute z-50 cursor-default overflow-y-auto rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-3 text-xs text-[var(--dash-text)] shadow-2xl backdrop-blur" style={{ left: menuX, top: menuY, width: menuWidth, maxHeight: Math.max(120, viewportHeight - menuY - 8) }} onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--dash-border-soft)] pb-2 font-semibold text-[var(--dash-text-strong)]">
                 <span>{drawingMenuTitle}</span>
-                <div className="flex items-center gap-2">{drawing.locked && <Lock data-static-icon className="h-4 w-4 text-amber-300" />}<button type="button" aria-label="Sposta menu figure" onPointerDown={(event) => beginMenuDrag(event, 'drawing', { x: menuX, y: menuY })} onPointerMove={moveMenuDrag} onPointerUp={finishMenuDrag} onPointerCancel={finishMenuDrag} className="cursor-move touch-none rounded p-1 text-[var(--dash-muted)] hover:bg-white/10 hover:text-[var(--dash-text-strong)]"><GripHorizontal data-static-icon className="h-4 w-4" /></button></div>
+                <div className="flex items-center gap-2">{drawing.locked && <Lock data-static-icon className="h-4 w-4 text-amber-300" />}{drawing.pinned && <Pin data-static-icon className="h-4 w-4 text-amber-300" />}<button type="button" aria-label="Sposta menu figure" onPointerDown={(event) => beginMenuDrag(event, 'drawing', { x: menuX, y: menuY })} onPointerMove={moveMenuDrag} onPointerUp={finishMenuDrag} onPointerCancel={finishMenuDrag} className="cursor-move touch-none rounded p-1 text-[var(--dash-muted)] hover:bg-white/10 hover:text-[var(--dash-text-strong)]"><GripHorizontal data-static-icon className="h-4 w-4" /></button></div>
               </div>
               <div className="mb-3 flex flex-wrap gap-1.5" onPointerDownCapture={(event) => { if (!(event.target as Element).closest('[aria-label="Livelli"]')) setDrawingLayerPanelOpen(false); }}>
                 <Tooltip open={drawingTooltip === 'visibility'}>
                   <TooltipTrigger asChild>
-                    <button {...tooltipEvents('visibility')} type="button" aria-label={drawing.visible === false ? 'Mostra' : 'Nascondi'} onClick={() => updateTargets({ visible: drawing.visible === false })} className={drawingIconClass}>
+                    <button {...tooltipEvents('visibility')} type="button" aria-label={drawing.visible === false ? 'Mostra ai giocatori' : 'Nascondi ai giocatori'} onClick={() => updateTargets({ visible: drawing.visible === false })} className={drawingIconClass}>
                       {drawing.visible === false ? <EyeOff data-static-icon className="h-5 w-5" /> : <Eye data-static-icon className="h-5 w-5" />}
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">{drawing.visible === false ? 'Mostra' : 'Nascondi'}</TooltipContent>
+                  <TooltipContent side="top">{drawing.visible === false ? 'Mostra ai giocatori' : 'Nascondi ai giocatori'}</TooltipContent>
                 </Tooltip>
                 <Tooltip open={drawingTooltip === 'lock'}>
                   <TooltipTrigger asChild>
-                    <button {...tooltipEvents('lock')} type="button" aria-label={drawing.locked ? `Sblocca ${drawingTypeLabel}` : `Blocca ${drawingTypeLabel}`} onClick={() => updateTargets({ locked: !drawing.locked })} className={`${drawingIconClass} ${drawing.locked ? 'bg-cyan-400/20 text-cyan-200' : ''}`}>
+                    <button {...tooltipEvents('lock')} type="button" aria-label={drawing.locked ? `Sblocca ${drawingTypeLabel}` : `Blocca ${drawingTypeLabel}`} onClick={() => updateTargets({ locked: !drawing.locked, ...(!drawing.locked ? { pinned: false } : {}) })} className={`${drawingIconClass} ${drawing.locked ? 'bg-cyan-400/20 text-cyan-200' : ''}`}>
                       {drawing.locked ? <Unlock data-static-icon className="h-5 w-5" /> : <Lock data-static-icon className="h-5 w-5" />}
                     </button>
                   </TooltipTrigger>
@@ -5199,24 +5176,24 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     <button
                       {...tooltipEvents('pin')}
                       type="button"
-                      aria-label={`Fissa ${drawingTypeLabel}`}
+                      aria-label={drawing.pinned ? 'Rimuovi fissaggio' : `Fissa ${drawingTypeLabel}`}
                       onClick={() => {
-                        updateTargets({ pinned: true });
-                        setDrawingMenu(null);
+                        updateTargets({ pinned: !drawing.pinned, locked: false });
+                        setDrawingTooltip(null);
                       }}
-                      className={drawingIconClass}
+                      className={`${drawingIconClass} ${drawing.pinned ? 'bg-cyan-400/20 text-cyan-200' : ''}`}
                     >
-                      <Pin data-static-icon className="h-5 w-5 -rotate-45" />
+                      <Pin data-static-icon className={`h-5 w-5 ${drawing.pinned ? '' : '-rotate-45'}`} />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">{`Fissa ${drawingTypeLabel}`}</TooltipContent>
+                  <TooltipContent side="top">{drawing.pinned ? 'Rimuovi fissaggio' : `Fissa ${drawingTypeLabel}`}</TooltipContent>
                 </Tooltip>
                 {!(activeTool === 'draw' && drawSettings.mode === 'grab') && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
                         type="button"
-                        aria-label="Resize"
+                        aria-label="Dimensione e rotazione"
                         disabled={!isOwner}
                         onClick={() => {
                           setSelectedDrawingId(drawing.id);
@@ -5227,14 +5204,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                         <Maximize2 data-static-icon className="h-5 w-5" />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="top">Resize</TooltipContent>
+                    <TooltipContent side="top">Dimensione e rotazione</TooltipContent>
                   </Tooltip>
                 )}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      aria-label="Duplica"
+                      aria-label={`Duplica ${drawingTypeLabel}`}
                       onClick={() => {
                         if (targetIds.length > 1) onDrawingsDuplicate?.(targetIds);
                         else onDrawingDuplicate?.(drawing.id);
@@ -5245,7 +5222,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                       <Copy data-static-icon className="h-5 w-5" />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">Duplica</TooltipContent>
+                  <TooltipContent side="top">{`Duplica ${drawingTypeLabel}`}</TooltipContent>
                 </Tooltip>
                 <Tooltip open={drawingTooltip === 'copy'}>
                   <TooltipTrigger asChild>
@@ -5253,7 +5230,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                       {...tooltipEvents('copy')}
                       data-map-copy-action
                       type="button"
-                      aria-label="Copia"
+                      aria-label={`Copia ${drawingTypeLabel}`}
                       onClick={() => {
                         setPoiClipboard(null);
                         setFogClipboard(null);
@@ -5267,7 +5244,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                       <ClipboardCopy data-static-icon className="h-5 w-5" />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top">Copia</TooltipContent>
+                  <TooltipContent side="top">{`Copia ${drawingTypeLabel}`}</TooltipContent>
                 </Tooltip>
                 <Tooltip open={drawingTooltip === 'layers'}>
                   <TooltipTrigger asChild><button {...tooltipEvents('layers')} type="button" aria-label="Livelli" onClick={() => { setDrawingLayerPanelOpen((open) => !open); setDrawingStyleEditorOpen(false); }} className={`${drawingIconClass} ${drawingLayerPanelOpen ? 'bg-cyan-400/20 text-cyan-200' : ''}`}><Layers3 data-static-icon className="h-5 w-5" /></button></TooltipTrigger>

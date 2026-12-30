@@ -1267,12 +1267,16 @@ export function SessionWorkspace({
       },
     ]);
   const updateMapDrawing = (id: string, update: Partial<SessionMapDrawing>) => {
-    const unpinning =
-      Object.keys(update).length === 1 && update.pinned === false;
+    const normalized: Partial<SessionMapDrawing> =
+      update.locked === true
+        ? { ...update, pinned: false }
+        : update.pinned === true
+          ? { ...update, locked: false }
+          : update;
     updateMapDrawings(
       (display?.mapDrawings ?? []).map((item) =>
-        item.id === id && (!item.pinned || unpinning)
-          ? { ...item, ...update, updatedAt: new Date().toISOString() }
+        item.id === id
+          ? { ...item, ...normalized, updatedAt: new Date().toISOString() }
           : item,
       ),
     );
@@ -1283,10 +1287,16 @@ export function SessionWorkspace({
   ) => {
     const selected = new Set(ids);
     const now = new Date().toISOString();
+    const normalized: Partial<SessionMapDrawing> =
+      update.locked === true
+        ? { ...update, pinned: false }
+        : update.pinned === true
+          ? { ...update, locked: false }
+          : update;
     updateMapDrawings(
       (display?.mapDrawings ?? []).map((item) =>
-        selected.has(item.id) && !item.pinned
-          ? { ...item, ...update, updatedAt: now }
+        selected.has(item.id)
+          ? { ...item, ...normalized, updatedAt: now }
           : item,
       ),
     );
@@ -1309,7 +1319,7 @@ export function SessionWorkspace({
     const now = new Date().toISOString();
     updateMapDrawings(
       (display?.mapDrawings ?? []).map((item) =>
-        updates[item.id] && !item.pinned
+        updates[item.id]
           ? { ...item, ...updates[item.id], updatedAt: now }
           : item,
       ),
@@ -1317,7 +1327,7 @@ export function SessionWorkspace({
   };
   const deleteMapDrawing = (id: string) => {
     const remaining = (display?.mapDrawings ?? []).filter(
-      (item) => item.id !== id || item.pinned,
+      (item) => item.id !== id,
     );
     const groups = new globalThis.Map<string, number>();
     remaining.forEach((item) => {
@@ -1337,7 +1347,7 @@ export function SessionWorkspace({
   };
   const duplicateMapDrawing = (id: string) => {
     const source = display?.mapDrawings?.find((item) => item.id === id);
-    if (!source || source.pinned) return;
+    if (!source) return;
     const now = new Date().toISOString();
     updateMapDrawings([
       ...(display?.mapDrawings ?? []),
@@ -1360,7 +1370,7 @@ export function SessionWorkspace({
     const selected = new Set(ids);
     updateMapDrawings(
       (display?.mapDrawings ?? []).filter(
-        (item) => !selected.has(item.id) || item.pinned,
+        (item) => !selected.has(item.id),
       ),
     );
   };
@@ -1368,7 +1378,7 @@ export function SessionWorkspace({
     const selected = new Set(ids);
     const now = new Date().toISOString();
     const copies = (display?.mapDrawings ?? [])
-      .filter((item) => selected.has(item.id) && !item.pinned)
+      .filter((item) => selected.has(item.id))
       .map((source) => ({
         ...source,
         id: crypto.randomUUID(),

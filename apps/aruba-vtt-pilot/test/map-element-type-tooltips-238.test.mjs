@@ -17,7 +17,7 @@ test('Tooltips use the element type name for lock, pin and delete icons',()=>{
  assert.match(viewport,/const drawingTypeLabel = drawing\.kind === 'text' \? 'testo' : 'figura';/);
  assert.match(viewport,/const drawingTypePlural = targetDrawings\.every\(\(item\) => item\.kind === 'text'\) \? 'testi' : 'figure';/);
  assert.match(viewport,/drawing\.locked \? `Sblocca \$\{drawingTypeLabel\}` : `Blocca \$\{drawingTypeLabel\}`/);
- assert.match(viewport,/aria-label=\{`Fissa \$\{drawingTypeLabel\}`\}/);
+ assert.match(viewport,/drawing\.pinned \? 'Rimuovi fissaggio' : `Fissa \$\{drawingTypeLabel\}`/);
  assert.match(viewport,/aria-label=\{targetIds\.length > 1 \? `Elimina \$\{targetIds\.length\} \$\{drawingTypePlural\}` : `Elimina \$\{drawingTypeLabel\}`\}/);
  // Old hardcoded wording is gone
  assert.doesNotMatch(viewport,/Blocca per i Giocatori/);

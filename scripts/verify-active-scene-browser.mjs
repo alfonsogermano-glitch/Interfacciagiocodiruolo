@@ -214,7 +214,7 @@ assert.match(workspaceSource, /actorProfileId: currentUserId/, 'le richieste tok
 assert.match(workspaceSource, /createdByProfileId: creatorProfileId[\s\S]*payload\.action === ["']create["']/, 'i nuovi token persistono il creatore anche quando sono richiesti da un giocatore');
 assert.match(viewportSource, /canMoveToken = [\s\S]*isOwner \|\| token\.locked !== true[\s\S]*canControlToken = [\s\S]*createdByProfileId === mapUserId/, 'il GM ignora il lucchetto mentre i giocatori distinguono movimento e proprieta');
 assert.match(viewportSource, /token\.pinned !== true[\s\S]*drawing\.pinned !== true[\s\S]*Fissa token/, 'la spilletta mantiene il menu completo del GM e usa il tooltip Fissa token');
-assert.match(workspaceSource, /!item\.pinned[\s\S]*item\.id !== id \|\| item\.pinned[\s\S]*!token\.pinned[\s\S]*token\.id !== tokenId \|\| token\.pinned/, 'le mutazioni persistenti non spostano, trasformano o eliminano elementi fissati');
+assert.match(workspaceSource, /positions\[item\.id\] && !item\.pinned[\s\S]*positions\[token\.id\] && !token\.pinned/, 'il trascinamento ignora gli elementi fissati');
 assert.match(topBarSource, /Posizionamento oggetti[\s\S]*Mezzo passo[\s\S]*Centro casella/, 'il pannello griglia permette di scegliere lo snap quadrato');
 assert.match(gridSnapSource, /objectSize\.width \/ 2[\s\S]*objectSize\.height \/ 2[\s\S]*nearestPoint/, 'le griglie esagonali agganciano il centro dell’oggetto al centro cella');
 assert.match(mapToolStoreSource, /unit: 'Metri'/, 'Metri e l’unita predefinita della griglia');
