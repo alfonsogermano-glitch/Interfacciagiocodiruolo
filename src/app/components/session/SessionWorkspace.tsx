@@ -1192,12 +1192,16 @@ export function SessionWorkspace({
       requestMapPoiAction("update", { poiId, update });
       return;
     }
-    const unpinning =
-      Object.keys(update).length === 1 && update.pinned === false;
+    const normalized: Partial<SessionMapPoi> =
+      update.locked === true
+        ? { ...update, pinned: false }
+        : update.pinned === true
+          ? { ...update, locked: false }
+          : update;
     updateMapPois(
       (display.mapPois ?? []).map((poi) =>
-        poi.id === poiId && (!poi.pinned || unpinning)
-          ? { ...poi, ...update, updatedAt: new Date().toISOString() }
+        poi.id === poiId
+          ? { ...poi, ...normalized, updatedAt: new Date().toISOString() }
           : poi,
       ),
     );
@@ -1209,7 +1213,7 @@ export function SessionWorkspace({
       return;
     }
     updateMapPois(
-      (display.mapPois ?? []).filter((poi) => poi.id !== poiId || poi.pinned),
+      (display.mapPois ?? []).filter((poi) => poi.id !== poiId),
     );
   };
   const pasteMapPoi = (
@@ -1225,7 +1229,7 @@ export function SessionWorkspace({
     const persistedSource = (display.mapPois ?? []).find(
       (poi) => poi.id === source.id,
     );
-    if (!persistedSource || persistedSource.pinned) return;
+    if (!persistedSource) return;
     const now = new Date().toISOString();
     updateMapPois([
       ...(display.mapPois ?? []),
@@ -1242,7 +1246,7 @@ export function SessionWorkspace({
   };
   const duplicateMapPoi = (poiId: string, creatorProfileId = currentUserId) => {
     const source = display?.mapPois?.find((poi) => poi.id === poiId);
-    if (!source || source.pinned) return;
+    if (!source) return;
     if (!isOwner) {
       requestMapPoiAction("duplicate", { poiId });
       return;

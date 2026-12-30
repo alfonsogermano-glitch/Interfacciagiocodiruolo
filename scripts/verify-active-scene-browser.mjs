@@ -117,7 +117,7 @@ for (const field of ['iconName', 'visibleToPlayers', 'locked', 'pinned', 'lightR
 assert.match(workspaceSource, /session-map-pois[\s\S]*publicMapPois[\s\S]*map_poi_action/, 'i PDI persistono per capitolo e le richieste giocatore passano dal GM');
 assert.match(workspaceSource, /publicMapPois[\s\S]*noteVisibleToPlayers \? poi\.noteId : null/, 'gli snapshot giocatore espongono soltanto collegamenti a note condivise');
 assert.match(viewportSource, /activeTool === 'pin'[\s\S]*onPoiCreate[\s\S]*data-session-map-pois/, 'Puntina crea e renderizza PDI sulla mappa');
-assert.match(viewportSource, /Modifica icona[\s\S]*Colore[\s\S]*Nascondi ai giocatori[\s\S]*Blocca PDI[\s\S]*Illuminazione e vista[\s\S]*Ridimensiona PDI[\s\S]*Collega nota[\s\S]*Fissa PDI[\s\S]*Elimina PDI/, 'il menu PDI mantiene l ordine strutturale richiesto');
+assert.match(viewportSource, /Modifica icona[\s\S]*Colore PDI[\s\S]*Nascondi ai giocatori[\s\S]*Blocca PDI[\s\S]*Illuminazione e vista[\s\S]*Ridimensiona PDI[\s\S]*Collega nota[\s\S]*Fissa PDI[\s\S]*Elimina PDI/, 'il menu PDI mantiene l ordine strutturale richiesto');
 assert.match(viewportSource, /NoteIconGrid[\s\S]*NoteIconGlyph/, 'i PDI riusano il catalogo icone delle note');
 assert.match(viewportSource, /Duplica PDI[\s\S]*Copia PDI/, 'il menu PDI espone duplicazione e copia');
 assert.match(viewportSource, /poiClipboard[\s\S]*onPoiPaste/, 'la copia PDI puo essere incollata ripetutamente sulla mappa');

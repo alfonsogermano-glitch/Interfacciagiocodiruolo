@@ -11,7 +11,7 @@ test('Tooltips use the element type name for lock, pin and delete icons',()=>{
  assert.match(viewport,/batch \? `Elimina \$\{targetIds\.length\} token` : 'Elimina token'/);
  // PDI
  assert.match(viewport,/poi\.locked \? 'Sblocca PDI' : 'Blocca PDI'/);
- assert.match(viewport,/iconAction\('Fissa PDI'/);
+ assert.match(viewport,/poi\.pinned \? 'Rimuovi fissaggio' : 'Fissa PDI'/);
  assert.match(viewport,/iconAction\('Elimina PDI'/);
  // Drawings: type name is figura / testo, with plural for batch delete
  assert.match(viewport,/const drawingTypeLabel = drawing\.kind === 'text' \? 'testo' : 'figura';/);

@@ -2703,8 +2703,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   };
 
   const canMovePoi = (poi: SessionMapPoi) => !poi.pinned && !poi.locked;
-  const canControlPoi = (poi: SessionMapPoi) => !poi.pinned && (isOwner || (!poi.locked && !!mapUserId && poi.createdByProfileId === mapUserId));
-  const canOpenPoiMenu = (poi: SessionMapPoi) => isOwner || (!!mapUserId && poi.createdByProfileId === mapUserId);
+  const canControlPoi = (poi: SessionMapPoi) => isOwner || (!poi.pinned && !poi.locked && !!mapUserId && poi.createdByProfileId === mapUserId);
+  const canOpenPoiMenu = (poi: SessionMapPoi) => isOwner || (!poi.pinned && !!mapUserId && poi.createdByProfileId === mapUserId);
   const menuPositionFromBounds = (bounds: { left: number; right: number; top: number; bottom: number }, menuWidth = 390, menuHeight = 420) => {
     const viewportRect = viewportRef.current?.getBoundingClientRect();
     if (!viewportRect) return null;
@@ -3598,7 +3598,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       beginTokenMove(event as unknown as ReactPointerEvent<HTMLElement>, token);
     } else if (family === 'poi') {
       const poi = mapPois.find(item => item.id === id);
-      if (!poi || !canControlPoi(poi)) return false;
+      if (!poi || !canMovePoi(poi) || !canControlPoi(poi)) return false;
       beginPoiMove(event as unknown as ReactPointerEvent<HTMLButtonElement>, poi);
     } else return false;
     setTokenMenu(null);
@@ -4967,20 +4967,13 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         (() => {
           const poi = mapPois.find((item) => item.id === poiMenu.poiId);
           if (!poi) return null;
-          if (poi.pinned)
-            return isOwner ? (
-              <div data-map-interactive role="menu" className="absolute z-50 flex items-center gap-2 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-3 text-xs text-[var(--dash-text)] shadow-2xl backdrop-blur" style={{ left: poiMenu.x, top: poiMenu.y }} onPointerDown={(event) => event.stopPropagation()}>
-                <span className="px-1 font-semibold text-[var(--dash-text-strong)]">PDI fissato</span>
-                <Tooltip><TooltipTrigger asChild><button type="button" aria-label="Rimuovi fissaggio" onClick={() => { onPoiChange?.(poi.id, { pinned: false }); setPoiMenu(null); }} className="grid h-10 w-10 place-items-center rounded-lg border border-[var(--dash-border-soft)] bg-cyan-400/20 text-cyan-200 hover:border-[var(--dash-accent)]"><Pin data-static-icon className="h-5 w-5" /></button></TooltipTrigger><TooltipContent side="top">Rimuovi fissaggio</TooltipContent></Tooltip>
-              </div>
-            ) : null;
           const actionClass = 'grid h-10 w-10 place-items-center rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface-2)] text-[var(--dash-muted)] hover:border-[var(--dash-accent)] hover:text-[var(--dash-text-strong)] disabled:cursor-not-allowed disabled:opacity-30';
           let poiIconIndex = 0;
-          const iconAction = (label: string, icon: ReactNode, action: () => void, disabled = false, destructive = false, togglesPanel = false) => {
+          const iconAction = (label: string, icon: ReactNode, action: () => void, disabled = false, destructive = false, togglesPanel = false, active = false) => {
             const tooltipId = `poi-menu-${poiIconIndex++}`;
             return <Tooltip open={poiTooltip === tooltipId}>
               <TooltipTrigger asChild>
-                <span className="inline-flex" onPointerEnter={() => setPoiTooltip(tooltipId)} onPointerLeave={() => setPoiTooltip(null)} onFocus={() => setPoiTooltip(tooltipId)} onBlur={(event) => { if (!event.currentTarget.matches(':hover')) setPoiTooltip(null); }}><button type="button" aria-label={label} disabled={disabled} onClick={() => { if (!togglesPanel) setPoiMenu((current) => (current ? { ...current, panel: null } : null)); action(); }} className={`${actionClass} ${destructive ? 'text-red-300 hover:bg-red-500/15 hover:text-red-200' : ''}`}>{icon}</button></span>
+                <span className="inline-flex" onPointerEnter={() => setPoiTooltip(tooltipId)} onPointerLeave={() => setPoiTooltip(null)} onFocus={() => setPoiTooltip(tooltipId)} onBlur={(event) => { if (!event.currentTarget.matches(':hover')) setPoiTooltip(null); }}><button type="button" aria-label={label} disabled={disabled} onClick={() => { if (!togglesPanel) setPoiMenu((current) => (current ? { ...current, panel: null } : null)); action(); }} className={`${actionClass} ${destructive ? 'text-red-300 hover:bg-red-500/15 hover:text-red-200' : ''} ${active ? 'bg-cyan-400/20 text-cyan-200' : ''}`}>{icon}</button></span>
               </TooltipTrigger>
               <TooltipContent side="top">{label}</TooltipContent>
             </Tooltip>;
@@ -4992,6 +4985,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                 <div className="flex items-center gap-2">
                   {poi.noteId && <span className="font-normal text-[var(--dash-muted)]">Nota collegata</span>}
                   {poi.locked && <Lock data-static-icon className="h-4 w-4 text-amber-300" />}
+                  {poi.pinned && <Pin data-static-icon className="h-4 w-4 text-amber-300" />}
                   <button type="button" aria-label="Sposta menu PDI" onPointerDown={(event) => beginMenuDrag(event, 'poi', poiMenu)} onPointerMove={moveMenuDrag} onPointerUp={finishMenuDrag} onPointerCancel={finishMenuDrag} className="cursor-move touch-none rounded p-1 text-[var(--dash-muted)] hover:bg-white/10 hover:text-[var(--dash-text-strong)]"><GripHorizontal data-static-icon className="h-4 w-4" /></button>
                 </div>
               </div>
@@ -5004,17 +4998,17 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                       <input type="color" value={poi.color} onClick={() => setPoiMenu((current) => (current ? { ...current, panel: null } : null))} onChange={(event) => onPoiChange?.(poi.id, { color: event.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
                     </label>
                   </TooltipTrigger>
-                  <TooltipContent side="top">Colore</TooltipContent>
+                  <TooltipContent side="top">Colore PDI</TooltipContent>
                 </Tooltip>
                 {iconAction(poi.visibleToPlayers ? 'Nascondi ai giocatori' : 'Mostra ai giocatori', poi.visibleToPlayers ? <Eye data-static-icon className="h-5 w-5" /> : <EyeOff data-static-icon className="h-5 w-5" />, () => onPoiChange?.(poi.id, { visibleToPlayers: !poi.visibleToPlayers }), !isOwner)}
-                {iconAction(poi.locked ? 'Sblocca PDI' : 'Blocca PDI', poi.locked ? <Unlock data-static-icon className="h-5 w-5" /> : <Lock data-static-icon className="h-5 w-5" />, () => onPoiChange?.(poi.id, { locked: !poi.locked }), !isOwner)}
+                {iconAction(poi.locked ? 'Sblocca PDI' : 'Blocca PDI', poi.locked ? <Unlock data-static-icon className="h-5 w-5" /> : <Lock data-static-icon className="h-5 w-5" />, () => onPoiChange?.(poi.id, { locked: !poi.locked, ...(!poi.locked ? { pinned: false } : {}) }), !isOwner, false, false, poi.locked)}
                 {iconAction('Illuminazione e vista', <Flashlight data-static-icon className="h-5 w-5" />, () => setPoiMenu((current) => (current ? { ...current, panel: current.panel === 'lighting' ? null : 'lighting' } : null)), false, false, true)}
                 {iconAction('Ridimensiona PDI', <Maximize2 data-static-icon className="h-5 w-5" />, () => { setTransformPoiId(poi.id); setPoiMenu(null); })}
                 {iconAction('Duplica PDI', <Copy data-static-icon className="h-5 w-5" />, () => { onPoiDuplicate?.(poi.id); setPoiMenu(null); })}
                 {iconAction('Copia PDI', <ClipboardCopy data-static-icon className="h-5 w-5" />, () => { setDrawingClipboard(null); setFogClipboard(null); setPoiClipboard(structuredClone(poi)); setPoiMenu(null); }, false, false, true)}
                 {iconAction('Livelli', <Layers3 data-static-icon className="h-5 w-5" />, () => setPoiMenu((current) => (current ? { ...current, panel: current.panel === 'layers' ? null : 'layers' } : null)), false, false, true)}
                 {iconAction(poi.noteId ? 'Cambia nota collegata' : 'Collega nota', <Link data-static-icon className="h-5 w-5" />, () => setPoiMenu((current) => (current ? { ...current, panel: current.panel === 'notes' ? null : 'notes' } : null)), false, false, true)}
-                {isOwner && iconAction('Fissa PDI', <Pin data-static-icon className="h-5 w-5 -rotate-45" />, () => onPoiChange?.(poi.id, { pinned: true }))}
+                {isOwner && iconAction(poi.pinned ? 'Rimuovi fissaggio' : 'Fissa PDI', <Pin data-static-icon className={`h-5 w-5 ${poi.pinned ? '' : '-rotate-45'}`} />, () => onPoiChange?.(poi.id, { pinned: !poi.pinned, locked: false }), false, false, true, poi.pinned)}
                 {iconAction('Elimina PDI', <Trash2 data-static-icon className="h-5 w-5" />, () => {
                   onPoiDelete?.(poi.id);
                   setPoiMenu(null);

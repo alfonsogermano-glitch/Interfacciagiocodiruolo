@@ -11,7 +11,7 @@ export interface SessionMapPoi {
   color: string;
   visibleToPlayers: boolean;
   locked: boolean;
-  /** GM protection: a pinned POI can only be unpinned, not otherwise mutated. */
+  /** Pinned POIs stay fixed for dragging/players but remain editable by the GM. */
   pinned: boolean;
   size: number;
   rotation: number;
