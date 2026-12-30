@@ -9,13 +9,13 @@
   gap: 0.42em;
   max-width: 100%;
   min-width: 0;
-  margin: 0;
   padding: 0.46em 1.18em 0.38em 1.22em;
   background-image: var(--tape-heading-image);
   background-position: center;
   background-repeat: no-repeat;
   background-size: 100% 100%;
-  color: #2b2116;
+  /* Always black ink on the light tape, even under section-specific h2 color rules. */
+  color: #111111 !important;
   vertical-align: middle;
   white-space: nowrap;
   isolation: isolate;
@@ -45,7 +45,7 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  color: #4a3720;
+  color: #33291c;
   opacity: 0.9;
 }
 .tape-heading-text {
