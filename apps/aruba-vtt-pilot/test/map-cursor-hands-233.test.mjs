@@ -11,8 +11,8 @@ test('Map cursors are back to open/closed hands; custom cursor CSS and assets ar
  assert.doesNotMatch(viewport,/map-cursor-move/);
  assert.doesNotMatch(viewport,/data-map-dragging/);
  const drawing=read('../../../src/app/components/session/MapNoteImageGraphic.tsx');
- assert.doesNotMatch(drawing,/cursorClass/);
- assert.match(drawing,/cursor:interactive\?'pointer':undefined/);
+ assert.doesNotMatch(drawing,/cursor:interactive\?'pointer':undefined/);
+ assert.match(drawing,/cursorClass='cursor-pointer'/);
  assert.doesNotMatch(read('../src/styles.css'),/map-cursors\.css/);
  assert.doesNotMatch(read('../../../src/styles/index.css'),/map-cursors\.css/);
  assert.equal(existsSync(new URL('../../../src/styles/map-cursors.css',import.meta.url)),false);

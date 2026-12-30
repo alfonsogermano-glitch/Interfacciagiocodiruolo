@@ -444,8 +444,8 @@ function curvedTextPath(drawing: SessionMapDrawing) {
   return path;
 }
 
-function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlighted = false) {
-  if(drawing.kind==='image')return <MapNoteImageGraphic drawing={drawing} interactive={interactive} highlighted={highlighted}/>;
+function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlighted = false, cursorClass = 'cursor-pointer') {
+  if(drawing.kind==='image')return <MapNoteImageGraphic drawing={drawing} interactive={interactive} highlighted={highlighted} cursorClass={cursorClass}/>;
   const dash = drawingLineDash(drawing.style.lineStyle);
   const common = {
     fill: drawing.kind === 'line' || drawing.kind === 'freehand' ? 'none' : drawing.style.fillColor,
@@ -460,7 +460,7 @@ function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlig
     filter: highlighted ? 'drop-shadow(0 0 2px #22d3ee) drop-shadow(0 0 5px rgba(34,211,238,.95))' : undefined,
   };
   const points = drawing.points?.map((point) => `${point.x},${point.y}`).join(' ') ?? '';
-  const hit = interactive ? { className: 'pointer-events-auto', style: { cursor: 'pointer' } } : {};
+  const hit = interactive ? { className: `pointer-events-auto ${cursorClass}`.trim() } : {};
   if (drawing.kind === 'text' && drawing.text) {
     const decoration = [drawing.text.underline ? 'underline' : '', drawing.text.strike ? 'line-through' : ''].filter(Boolean).join(' ');
     const horizontalScale = drawing.text.horizontalScale ?? 1;
@@ -4256,6 +4256,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const fullyFogCovered = isBoundsFullyFogCovered(getRotatedRectBounds(rendered, rendered.width, rendered.height, rendered.rotation ?? 0));
             if (fullyFogCovered && !isOwner) return null;
             const interactive = !fullyFogCovered && (canMoveDrawing(drawing) || canEditDrawing(drawing)) && activeTool !== 'fog';
+            const drawingSelected = selectedDrawingIds.has(drawing.id);
+            const drawingCursorClass = activeTool === 'draw' && drawSettings.mode === 'eraser' && !drawing.pinned
+              ? 'cursor-pointer'
+              : activeTool === 'select' && selectionArmed && !drawingSelected
+                ? 'cursor-crosshair'
+                : canMoveDrawing(drawing)
+                  ? 'cursor-grab active:cursor-grabbing'
+                  : 'cursor-pointer';
             return (
               <svg key={drawing.id} className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" style={{ zIndex: objectZIndex.get(`drawing\u0000${drawing.id}`) }}>
               <g
@@ -4335,7 +4343,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   }
                 }}
               >
-                {drawingGraphic(rendered, interactive, hoveredDrawingId === drawing.id || selectedDrawingIds.has(drawing.id) || depthHoveredKeys.has(`drawing\u0000${drawing.id}`))}
+                {drawingGraphic(rendered, interactive, hoveredDrawingId === drawing.id || selectedDrawingIds.has(drawing.id) || depthHoveredKeys.has(`drawing\u0000${drawing.id}`), drawingCursorClass)}
                 {pathEditDrawingId === drawing.id && !drawing.pinned && rendered.points && (
                   <g aria-label="Modifica tracciato">
                     {rendered.points.map((point, index) => (
@@ -4592,6 +4600,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const conditionStep = conditionCount > 1 ? Math.min(conditionNaturalStep, conditionMaxStep) : 0;
             const conditionStartAngle = -Math.PI / 2 - (conditionStep * (conditionCount - 1)) / 2;
             const fullyFogCovered = !tokenVisibilitySourceActive(token) && isBoundsFullyFogCovered({ x: position.x, y: position.y, width: size, height: size });
+            const tokenSelected = selectedTokenIds.has(token.id);
             return (
               <Fragment key={token.id}>
                 <Tooltip>
@@ -4613,7 +4622,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                         data-map-interactive
                         data-selected-map-element={selectedTokenIds.has(token.id) ? 'true' : undefined}
                         data-map-movable={canMoveToken(token) ? 'true' : 'false'}
-                        className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute inset-0 z-[7] rounded-full ${calibrationActive || (activeTool === 'select' && selectionArmed) ? 'cursor-crosshair' : !canMoveToken(token) ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'}`}
+                        className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute inset-0 z-[7] rounded-full ${calibrationActive || (activeTool === 'select' && selectionArmed && !tokenSelected) ? 'cursor-crosshair' : !canMoveToken(token) ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'}`}
                         onPointerEnter={() => {
                           hoveredMapElementRef.current = { type: 'token', id: token.id };
                         }}
