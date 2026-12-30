@@ -31,6 +31,8 @@ test('Tape heading CSS stretches the chosen strip and keeps the current typograp
  assert.match(css,/background-size: 100% 100%/);
  assert.match(css,/color: #111111 !important/);
  assert.doesNotMatch(css.slice(css.indexOf('.tape-heading {'),css.indexOf('.tape-heading--block')),/\bmargin:\s*0/);
+ assert.match(css,/\.tape-heading--title \{[\s\S]*padding: 0\.10em 1\.12em 0\.50em 1\.16em/);
+ assert.match(css,/\.tape-heading--home \{[\s\S]*padding: 0\.10em 1\.12em 0\.50em 1\.16em/);
  assert.match(read('../src/styles.css'),/\.aruba-campaigns-page h2:not\(\.tape-heading\)\{[^}]*color:var\(--dash-text-strong\)\}/);
  assert.match(css,/\.tape-heading--block/);
  assert.match(css,/\.tape-heading--title/);
