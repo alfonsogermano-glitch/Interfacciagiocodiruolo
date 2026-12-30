@@ -59,9 +59,10 @@ export function snapToSessionGrid(position: GridPosition, settings: SessionGridS
 }
 
 /**
- * Tokens always snap by their center: a square-grid token footprint (1 cell,
- * 2 cells, ...) is aligned to whole cells so round tokens never alternate
- * between cell centers and grid intersections in half-step mode.
+ * Tokens use their center as the snap reference in both square-grid modes:
+ * half-step snaps the center to vertices/cell centers/edge midpoints, while
+ * cell-center snaps the center to cell centers. Hex grids already snap by
+ * center through snapToSessionGrid.
  */
 export function snapTokenToSessionGrid(position: GridPosition, settings: SessionGridSettings, size: number): GridPosition {
   if (!settings.snap || settings.cellSize <= 0) return position;
@@ -70,11 +71,11 @@ export function snapTokenToSessionGrid(position: GridPosition, settings: Session
   const originX = settings.originX ?? 0;
   const originY = settings.originY ?? 0;
   const cell = settings.cellSize;
-  const footprint = Math.max(1, Math.round(size / cell));
-  const centerOffset = footprint % 2 === 0 ? 0 : cell / 2;
   const centerX = position.x + size / 2;
   const centerY = position.y + size / 2;
-  const snappedCenterX = Math.round((centerX - originX - centerOffset) / cell) * cell + originX + centerOffset;
-  const snappedCenterY = Math.round((centerY - originY - centerOffset) / cell) * cell + originY + centerOffset;
+  const step = settings.squareSnapMode === 'cell-center' ? cell : cell / 2;
+  const offset = settings.squareSnapMode === 'cell-center' ? cell / 2 : 0;
+  const snappedCenterX = Math.round((centerX - originX - offset) / step) * step + originX + offset;
+  const snappedCenterY = Math.round((centerY - originY - offset) / step) * step + originY + offset;
   return { x: snappedCenterX - size / 2, y: snappedCenterY - size / 2 };
 }
