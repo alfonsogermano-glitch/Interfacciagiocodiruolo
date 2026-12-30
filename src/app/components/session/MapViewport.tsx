@@ -1010,6 +1010,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const calibrationActive = useSessionMapCalibrationActive();
   const [view, setView] = useState<ViewTransform>(() => readStoredView(mapId));
   const [placement, setPlacement] = useState(mapPlacement);
+  const [mapElementSize, setMapElementSize] = useState<{ width: number; height: number } | null>(null);
   const [panning, setPanning] = useState(false);
   const [moveTargetAvailable, setMoveTargetAvailable] = useState(false);
   const panRef = useRef<PanGesture | null>(null);
@@ -1568,6 +1569,30 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     placementRef.current = mapPlacement;
     setPlacement(mapPlacement);
   }, [mapPlacement]);
+
+  useEffect(() => {
+    const element = placementElementRef.current;
+    if (!element) return;
+    const measure = () => {
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
+      setMapElementSize((current) =>
+        current?.width === width && current?.height === height
+          ? current
+          : width > 0 && height > 0
+            ? { width, height }
+            : null,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [mapId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -3789,8 +3814,20 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (!fog.visionBlocker || !fog.points || fog.points.length < 2) return [];
     return [{ start: { x: fog.x + fog.points[0].x - placement.x, y: fog.y + fog.points[0].y - placement.y }, end: { x: fog.x + fog.points[1].x - placement.x, y: fog.y + fog.points[1].y - placement.y } }];
   }), [mapFog, placement.x, placement.y]);
-  const distanceToWorld = (distance: number) => gridSettings.distance > 0 ? distance * gridSettings.cellSize / gridSettings.distance : 0;
-  const mapBounds = placement.width && placement.height ? { width: placement.width, height: placement.height } : null;
+  const distanceToWorld = (distance: number) => {
+    const cellSize = gridSettings.cellSize > 0 ? gridSettings.cellSize : DEFAULT_SESSION_GRID.cellSize;
+    const distancePerCell = gridSettings.distance > 0 ? gridSettings.distance : DEFAULT_SESSION_GRID.distance;
+    return distance * cellSize / distancePerCell;
+  };
+  const mapBounds = useMemo(() => {
+    const width = placement.width && placement.width > 0
+      ? placement.width
+      : mapElementSize?.width ?? placementElementRef.current?.offsetWidth ?? 0;
+    const height = placement.height && placement.height > 0
+      ? placement.height
+      : mapElementSize?.height ?? placementElementRef.current?.offsetHeight ?? 0;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }, [placement.width, placement.height, mapElementSize]);
   const coneDirection = (key: string, configured: number | undefined, fallback: number) => ((coneDirectionDrafts[key] ?? remoteConeDirections[key] ?? configured ?? fallback) - 90) * Math.PI / 180;
   const largestOuterRing = (geometry: number[][][][]) => geometry.flatMap(polygon => polygon.slice(0, 1)).sort((a, b) => {
     const area = (ring: number[][]) => Math.abs(ring.reduce((total, point, index) => total + point[0] * ring[(index + 1) % ring.length][1] - ring[(index + 1) % ring.length][0] * point[1], 0));
@@ -3879,10 +3916,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       return { id: `poi-${poi.id}`, key, family: 'poi' as const, entityId: poi.id, sourceType: 'vision' as const, interactive: canControlPoi(poi), origin: position, radius: poi.vision!.radius, shape: poi.vision!.shape, coneAngle: poi.vision!.coneAngle, direction: coneDirection(key, poi.vision!.coneDirection, poiDraftTransforms[poi.id]?.rotation ?? poi.rotation ?? 0), sourceSize: poiDraftTransforms[poi.id]?.size ?? poi.size, outlineVisible: poi.vision!.outlineVisible !== false };
     }),
   ], [coneDirectionDrafts, gridSettings.cellSize, isOwner, mapPois, mapTokens, mapUserId, poiDraftPositions, poiDraftTransforms, remotePoiPositions, remoteSmoothVersion, remoteTokenPositions, tokenDraftPositions, tokenDraftTransforms]);
-  const publicLightEffects = useMemo(() => publicLightSources.map(source => ({ source, points: visibilityPolygon(source) })).filter(item => item.points.length >= 3), [automaticVisionBlockers, gridSettings.cellSize, gridSettings.distance, placement.height, placement.width, placement.x, placement.y, publicLightSources]);
+  const publicLightEffects = useMemo(() => publicLightSources.map(source => ({ source, points: visibilityPolygon(source) })).filter(item => item.points.length >= 3), [automaticVisionBlockers, gridSettings.cellSize, gridSettings.distance, mapBounds, placement.x, placement.y, publicLightSources]);
   const publicLightPolygons = publicLightEffects.map(item => item.points);
   const lightGradientId = (sourceKey: string) => `session-light-gradient-${mapId}-${sourceKey}`.replace(/[^a-zA-Z0-9_-]/g, '');
-  const privateVisionEffects = useMemo(() => privateVisionSources.map(source => ({ source, points: visibilityPolygon(source) })).filter(item => item.points.length >= 3), [automaticVisionBlockers, gridSettings.cellSize, gridSettings.distance, placement.height, placement.width, placement.x, placement.y, privateVisionSources]);
+  const privateVisionEffects = useMemo(() => privateVisionSources.map(source => ({ source, points: visibilityPolygon(source) })).filter(item => item.points.length >= 3), [automaticVisionBlockers, gridSettings.cellSize, gridSettings.distance, mapBounds, placement.x, placement.y, privateVisionSources]);
   const privateVisionPolygons = privateVisionEffects.map(item => item.points);
   useEffect(() => {
     if (!isOwner || !onFogExplorationChange) return;
@@ -3986,8 +4023,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   }, []);
   const viewportWidth = viewportRef.current?.clientWidth ?? 0;
   const viewportHeight = viewportRef.current?.clientHeight ?? 0;
-  const mapWorldWidth = placement.width ?? placementElementRef.current?.offsetWidth ?? viewportWidth / view.scale;
-  const mapWorldHeight = placement.height ?? placementElementRef.current?.offsetHeight ?? viewportHeight / view.scale;
+  const mapWorldWidth = mapBounds?.width ?? placementElementRef.current?.offsetWidth ?? viewportWidth / view.scale;
+  const mapWorldHeight = mapBounds?.height ?? placementElementRef.current?.offsetHeight ?? viewportHeight / view.scale;
   const mapWorldCenterX = placement.x + mapWorldWidth / 2;
   const mapWorldCenterY = placement.y + mapWorldHeight / 2;
   const worldBounds = {
@@ -4007,8 +4044,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const fogMaskBounds = {
     x: placement.x - fogMaskMargin,
     y: placement.y - fogMaskMargin,
-    width: (placement.width ?? placementElementRef.current?.offsetWidth ?? viewportWidth / view.scale) + fogMaskMargin * 2,
-    height: (placement.height ?? placementElementRef.current?.offsetHeight ?? viewportHeight / view.scale) + fogMaskMargin * 2,
+    width: mapWorldWidth + fogMaskMargin * 2,
+    height: mapWorldHeight + fogMaskMargin * 2,
   };
   const intersectsViewport = (bounds: { x: number; y: number; width: number; height: number }) => !visibleWorldBounds
     || bounds.x + bounds.width >= visibleWorldBounds.x - viewportMargin
