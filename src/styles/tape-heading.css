@@ -59,3 +59,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* On 20px icon headings the icon is already centered on the strip; lift only
+   the mixed-case text so its glyphs (cap + descenders) align with the icon. */
+.tape-heading--home .tape-heading-text,
+.tape-heading--icon-title .tape-heading-text {
+  transform: translateY(-0.18em);
+}
