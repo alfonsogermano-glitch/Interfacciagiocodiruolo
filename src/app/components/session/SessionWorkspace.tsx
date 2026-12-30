@@ -1519,10 +1519,7 @@ export function SessionWorkspace({
     updateMapTokens(
       tokens.map((token) => {
         if (token.id === tokenId)
-          return !token.pinned ||
-            (Object.keys(update).length === 1 && update.pinned === false)
-            ? { ...token, ...update, updatedAt: now }
-            : token;
+          return { ...token, ...update, updatedAt: now };
         if (
           target?.magnetGroupId &&
           token.magnetGroupId === target.magnetGroupId &&
@@ -1547,7 +1544,7 @@ export function SessionWorkspace({
     const now = new Date().toISOString();
     updateMapTokens(
       (display.mapTokens ?? []).map((token) =>
-        ids.has(token.id) && !token.pinned
+        ids.has(token.id)
           ? { ...token, ...update, updatedAt: now }
           : token,
       ),
@@ -1565,7 +1562,7 @@ export function SessionWorkspace({
     const now = new Date().toISOString();
     updateMapTokens(
       (display.mapTokens ?? []).map((token) =>
-        updates[token.id] && !token.pinned
+        updates[token.id]
           ? { ...token, ...updates[token.id], updatedAt: now }
           : token,
       ),
@@ -1664,11 +1661,9 @@ export function SessionWorkspace({
       return;
     }
     const tokens = display.mapTokens ?? [];
-    const deleted = tokens.find(
-      (token) => token.id === tokenId && !token.pinned,
-    );
+    const deleted = tokens.find((token) => token.id === tokenId);
     if (!deleted) return;
-    const next = tokens.filter((token) => token.id !== tokenId || token.pinned);
+    const next = tokens.filter((token) => token.id !== tokenId);
     const remaining = deleted?.magnetGroupId
       ? next.filter((token) => token.magnetGroupId === deleted.magnetGroupId)
       : [];
@@ -1691,7 +1686,7 @@ export function SessionWorkspace({
     }
     const ids = new Set(tokenIds);
     const next = (display.mapTokens ?? []).filter(
-      (token) => !ids.has(token.id) || token.pinned,
+      (token) => !ids.has(token.id),
     );
     const groupCounts = new globalThis.Map<string, number>();
     next.forEach((token) => {

@@ -995,7 +995,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const poiById = useMemo(() => new globalThis.Map(mapPois.map(item => [item.id, item])), [mapPois]);
   const mapUserId = currentUserId ?? getSessionMapCurrentUserId();
   const canMoveToken = (token: SessionMapToken) => token.pinned !== true && (isOwner || token.locked !== true);
-  const canControlToken = (token: SessionMapToken) => token.pinned !== true && (isOwner || (token.locked !== true && !!mapUserId && token.createdByProfileId === mapUserId));
+  const canControlToken = (token: SessionMapToken) => isOwner || (token.pinned !== true && token.locked !== true && !!mapUserId && token.createdByProfileId === mapUserId);
   const canMoveDrawing = (drawing: SessionMapDrawing) => drawing.pinned !== true && drawing.locked !== true;
   const canEditDrawing = (drawing: SessionMapDrawing) => isOwner || (!!mapUserId && drawing.createdByProfileId === mapUserId);
   const measurementClientIdRef = useRef(crypto.randomUUID());
@@ -5570,26 +5570,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             });
             setTokenMenu((current) => (current ? { ...current, customConditionDraft: '' } : null));
           };
-          if (token.pinned)
-            return (
-              <div data-map-interactive role="menu" className="absolute z-50 flex items-center gap-2 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-2 text-xs shadow-2xl" style={{ left: tokenMenu.x, top: tokenMenu.y }} onPointerDown={(event) => event.stopPropagation()}>
-                <span className="px-1 font-semibold text-[var(--dash-text-strong)]">Token fissato</span>
-                {menuIcon(
-                  'Rimuovi fissaggio',
-                  <button
-                    type="button"
-                    aria-label="Rimuovi fissaggio token"
-                    onClick={() => {
-                      onTokenChange?.(token.id, { pinned: false });
-                      setTokenMenu(null);
-                    }}
-                    className={`${iconClass} bg-cyan-400/20 text-cyan-200`}
-                  >
-                    <Pin data-static-icon className="h-5 w-5" />
-                  </button>,
-                )}
-              </div>
-            );
           return (
             <div data-map-interactive role="menu" className="absolute z-50 w-[min(92vw,390px)] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 p-3 text-xs text-[var(--dash-text)] shadow-2xl backdrop-blur" style={{ left: tokenMenu.x, top: tokenMenu.y }} onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--dash-border-soft)] pb-2 font-semibold text-[var(--dash-text-strong)]">
@@ -5624,17 +5604,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   )}
                 {isOwner &&
                   menuIcon(
-                    'Fissa token',
+                    token.pinned ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori',
                     <button
                       type="button"
-                      aria-label="Fissa token"
-                      onClick={() => {
-                        applyTokenUpdate({ pinned: true });
-                        setTokenMenu(null);
-                      }}
-                      className={iconClass}
+                      aria-label={token.pinned ? 'Sblocca per i Giocatori' : 'Blocca per i Giocatori'}
+                      onClick={() => applyTokenUpdate({ pinned: !token.pinned })}
+                      className={`${iconClass} ${token.pinned ? 'bg-cyan-400/20 text-cyan-200' : ''}`}
                     >
-                      <Pin data-static-icon className="h-5 w-5 -rotate-45" />
+                      <Pin data-static-icon className={`h-5 w-5 ${token.pinned ? '' : '-rotate-45'}`} />
                     </button>,
                   )}
                 {menuIcon(
