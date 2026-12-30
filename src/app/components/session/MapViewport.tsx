@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { configureSessionMapCenter, configureSessionMapFit, configureSessionMapFogClear, configureSessionMapFogCoverFullMap, configureSessionMapFogSelectionClear, getSessionMapCurrentUserId, hydrateSessionMapFogStyle, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapFogFullMapCovered, setSessionMapSelectionArmed, updateSessionGrid, updateSessionMapFogSettings, useActiveSessionMapTool, useSessionMapCalibrationActive, useSessionMapDrawSettings, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasurementsVisibleToAll, useSessionMapSelectionArmed, useSessionMapSelectionMode, type SessionMapDrawMode, type SessionMapFitMode, type SessionMapFogMode, type SessionMapTool } from './mapToolStore';
 import { useCampaignChannel } from '../../../services/realtime/campaignChannel';
 import type { SessionGridSettings } from '../../../types/mapGeometry';
-import { snapToSessionGrid, type GridObjectSize } from './mapGridSnap';
+import { snapTokenToSessionGrid, snapToSessionGrid, type GridObjectSize } from './mapGridSnap';
 import type { SessionMapToken, SessionMapTokenCondition, SessionMapTokenVisual } from '../../../types/sessionMapToken';
 import type { SessionMapDrawing, SessionMapDrawingKind, SessionMapPoint } from '../../../types/sessionMapDrawing';
 import type { SessionMapPoi } from '../../../types/sessionMapPoi';
@@ -1554,10 +1554,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         };
         onTokenDrop?.(
           visual,
-          snapToSessionGrid(rawPosition, gridSettings, {
-            width: size,
-            height: size,
-          }),
+          snapTokenToSessionGrid(rawPosition, gridSettings, size),
           size,
         );
         return true;
@@ -3537,13 +3534,13 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (!token) return;
     const size = getTokenSize(token, gridSettings.cellSize);
     const origin = gesture.origins[gesture.tokenId];
-    const position = snapToSessionGrid(
+    const position = snapTokenToSessionGrid(
       {
         x: origin.x + (event.clientX - gesture.startX) / view.scale,
         y: origin.y + (event.clientY - gesture.startY) / view.scale,
       },
       gridSettings,
-      { width: size, height: size },
+      size,
     );
     const delta = { x: position.x - origin.x, y: position.y - origin.y };
     gesture.positions = Object.fromEntries(Object.entries(gesture.origins).map(([id, itemOrigin]) => [id, { x: itemOrigin.x + delta.x, y: itemOrigin.y + delta.y }]));

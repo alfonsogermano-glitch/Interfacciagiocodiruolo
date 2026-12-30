@@ -57,3 +57,24 @@ export function snapToSessionGrid(position: GridPosition, settings: SessionGridS
   const snappedCenter = nearestPoint(target, candidates);
   return { x: snappedCenter.x - objectSize.width / 2, y: snappedCenter.y - objectSize.height / 2 };
 }
+
+/**
+ * Tokens always snap by their center: a square-grid token footprint (1 cell,
+ * 2 cells, ...) is aligned to whole cells so round tokens never alternate
+ * between cell centers and grid intersections in half-step mode.
+ */
+export function snapTokenToSessionGrid(position: GridPosition, settings: SessionGridSettings, size: number): GridPosition {
+  if (!settings.snap || settings.cellSize <= 0) return position;
+  if (settings.type !== 'square') return snapToSessionGrid(position, settings, { width: size, height: size });
+
+  const originX = settings.originX ?? 0;
+  const originY = settings.originY ?? 0;
+  const cell = settings.cellSize;
+  const footprint = Math.max(1, Math.round(size / cell));
+  const centerOffset = footprint % 2 === 0 ? 0 : cell / 2;
+  const centerX = position.x + size / 2;
+  const centerY = position.y + size / 2;
+  const snappedCenterX = Math.round((centerX - originX - centerOffset) / cell) * cell + originX + centerOffset;
+  const snappedCenterY = Math.round((centerY - originY - centerOffset) / cell) * cell + originY + centerOffset;
+  return { x: snappedCenterX - size / 2, y: snappedCenterY - size / 2 };
+}
