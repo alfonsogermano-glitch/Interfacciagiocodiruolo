@@ -4,6 +4,7 @@
 @import "tailwindcss";
 @import "../../../src/styles/embossed-label.css";
 @import "../../../src/styles/tape-heading.css";
+@import "../../../src/styles/map-cursors.css";
 /* Dedicated red for destructive menu actions, derived from the active palette. */
 [data-dashboard-palette]{--dash-danger-menu:#f87171}
 /* Compile the utility classes of the reused ORIGINAL Hollowgate components,

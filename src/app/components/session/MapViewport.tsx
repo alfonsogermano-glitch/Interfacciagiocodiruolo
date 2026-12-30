@@ -444,8 +444,8 @@ function curvedTextPath(drawing: SessionMapDrawing) {
   return path;
 }
 
-function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlighted = false) {
-  if(drawing.kind==='image')return <MapNoteImageGraphic drawing={drawing} interactive={interactive} highlighted={highlighted}/>;
+function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlighted = false, cursorClass = '') {
+  if(drawing.kind==='image')return <MapNoteImageGraphic drawing={drawing} interactive={interactive} highlighted={highlighted} cursorClass={cursorClass}/>;
   const dash = drawingLineDash(drawing.style.lineStyle);
   const common = {
     fill: drawing.kind === 'line' || drawing.kind === 'freehand' ? 'none' : drawing.style.fillColor,
@@ -460,7 +460,7 @@ function drawingGraphic(drawing: SessionMapDrawing, interactive = false, highlig
     filter: highlighted ? 'drop-shadow(0 0 2px #22d3ee) drop-shadow(0 0 5px rgba(34,211,238,.95))' : undefined,
   };
   const points = drawing.points?.map((point) => `${point.x},${point.y}`).join(' ') ?? '';
-  const hit = interactive ? { className: 'pointer-events-auto', style: { cursor: 'pointer' } } : {};
+  const hit = interactive ? { className: `pointer-events-auto ${cursorClass}`.trim() } : {};
   if (drawing.kind === 'text' && drawing.text) {
     const decoration = [drawing.text.underline ? 'underline' : '', drawing.text.strike ? 'line-through' : ''].filter(Boolean).join(' ');
     const horizontalScale = drawing.text.horizontalScale ?? 1;
@@ -1011,6 +1011,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const [placement, setPlacement] = useState(mapPlacement);
   const [panning, setPanning] = useState(false);
   const [moveTargetAvailable, setMoveTargetAvailable] = useState(false);
+  const [draggingMapObject, setDraggingMapObject] = useState(false);
   const panRef = useRef<PanGesture | null>(null);
   const panFrameRef = useRef<number | null>(null);
   const pendingPanPointRef = useRef<{ clientX: number; clientY: number } | null>(null);
@@ -2233,6 +2234,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         textCurveRef.current = null;
         pathPointRef.current = null;
         drawingMoveRef.current = null;
+        setDraggingMapObject(false);
         setDrawingDraft(null);
         setDrawingMoveDrafts({});
         setDrawingTransformDrafts({});
@@ -2265,6 +2267,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   }, [activeTool, drawSettings.mode, mapId, textDraft?.editingId]);
 
   const beginDrawingMove = (event: ReactPointerEvent<SVGElement>, drawing: SessionMapDrawing) => {
+    // Drag state is exposed on the viewport for the inward-arrow cursor.
     const drawingBounds = getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0);
     if (!canMoveDrawing(drawing) || isBoundsFullyFogCovered(drawingBounds) || calibrationActive || activeTool === 'measure' || event.button !== 0) return;
     if (selectionArmed && !selectedDrawingIds.has(drawing.id)) {
@@ -2305,6 +2308,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       tokenOrigins,
       tokenPositions: tokenOrigins,
     };
+    setDraggingMapObject(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const moveSelectedDrawing = (event: ReactPointerEvent<SVGElement>) => {
@@ -2347,6 +2351,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     onDrawingsMove?.(positions);
     if (Object.keys(tokenPositions).length > 0) onTokensMove?.(tokenPositions);
     drawingMoveRef.current = null;
+    setDraggingMapObject(false);
     // Per il GM lo stato autorevole e' gia' aggiornato: il bozza si puo'
     // subito azzerare. Per il giocatore no: la conferma arriva con il patch
     // del GM e azzerare subito farebbe scattare l'oggetto indietro e poi di
@@ -2739,6 +2744,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     setPoiMenu(null);
     const origin = poiDraftPositions[poi.id] ?? remotePoiPositions[poi.id] ?? poi;
     poiMoveRef.current = { pointerId: event.pointerId, poiId: poi.id, startX: event.clientX, startY: event.clientY, origin, position: origin };
+    setDraggingMapObject(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const movePoi = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -2767,6 +2773,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     poiMoveRef.current = null;
+    setDraggingMapObject(false);
     onPoiMovePreview?.({ [gesture.poiId]: gesture.position }, true);
     onPoiMove?.(gesture.poiId, gesture.position);
     if (isOwner)
@@ -3524,6 +3531,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       drawingOrigins,
       drawingPositions: drawingOrigins,
     };
+    setDraggingMapObject(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -3569,6 +3577,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     tokenGestureRef.current = null;
+    setDraggingMapObject(false);
     onTokenMovePreview?.(gesture.positions, true);
     onTokensMove?.(gesture.positions);
     if (Object.keys(gesture.drawingPositions).length > 0) onDrawingsMove?.(gesture.drawingPositions);
@@ -4155,6 +4164,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       }}
       data-map-tool-active={activeTool}
       data-map-panning={panning || undefined}
+      data-map-dragging={draggingMapObject || draggingFog ? 'true' : undefined}
       data-map-move-target={moveTargetAvailable ? 'movable' : 'fixed'}
       className={`relative h-full min-h-0 w-full overflow-hidden touch-none bg-[radial-gradient(circle_at_center,#262a31_0%,#14161b_58%,#0d0f13_100%)] ${drawingMagnetLink || calibrationActive || (activeTool === 'select' && selectionArmed) || (activeTool === 'draw' && !['grab', 'eraser'].includes(drawSettings.mode)) || (activeTool === 'fog' && !['grab', 'quick-select'].includes(fogSettings.mode)) ? 'cursor-crosshair' : activeTool === 'draw' && drawSettings.mode === 'eraser' ? 'cursor-cell' : ''}`}
       onWheel={zoom}
@@ -4256,6 +4266,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const fullyFogCovered = isBoundsFullyFogCovered(getRotatedRectBounds(rendered, rendered.width, rendered.height, rendered.rotation ?? 0));
             if (fullyFogCovered && !isOwner) return null;
             const interactive = !fullyFogCovered && (canMoveDrawing(drawing) || canEditDrawing(drawing)) && activeTool !== 'fog';
+            const drawingSelected = selectedDrawingIds.has(drawing.id);
+            const drawingCursorClass = activeTool === 'draw' && drawSettings.mode === 'eraser' && !drawing.pinned
+              ? 'cursor-pointer'
+              : activeTool === 'select' && selectionArmed && !drawingSelected
+                ? 'cursor-crosshair'
+                : canMoveDrawing(drawing)
+                  ? 'map-cursor-move'
+                  : 'cursor-pointer';
             return (
               <svg key={drawing.id} className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" style={{ zIndex: objectZIndex.get(`drawing\u0000${drawing.id}`) }}>
               <g
@@ -4335,7 +4353,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   }
                 }}
               >
-                {drawingGraphic(rendered, interactive, hoveredDrawingId === drawing.id || selectedDrawingIds.has(drawing.id) || depthHoveredKeys.has(`drawing\u0000${drawing.id}`))}
+                {drawingGraphic(rendered, interactive, hoveredDrawingId === drawing.id || selectedDrawingIds.has(drawing.id) || depthHoveredKeys.has(`drawing\u0000${drawing.id}`), drawingCursorClass)}
                 {pathEditDrawingId === drawing.id && !drawing.pinned && rendered.points && (
                   <g aria-label="Modifica tracciato">
                     {rendered.points.map((point, index) => (
@@ -4529,7 +4547,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     data-map-interactive
                     data-map-poi-id={poi.id}
                     aria-label={poi.label || 'Punto di interesse'}
-                    className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute touch-none border-0 bg-transparent p-0 ${depthHoveredKeys.has(`poi\u0000${poi.id}`) ? 'drop-shadow-[0_0_7px_rgba(34,211,238,0.95)]' : ''} ${canMovePoi(poi) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
+                    className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute touch-none border-0 bg-transparent p-0 ${depthHoveredKeys.has(`poi\u0000${poi.id}`) ? 'drop-shadow-[0_0_7px_rgba(34,211,238,0.95)]' : ''} ${canMovePoi(poi) ? 'map-cursor-move' : 'cursor-default'}`}
                     style={{ transform: `translate3d(${position.x - size / 2}px, ${position.y - size / 2}px, 0)`, width: size, height: size, opacity: isOwner && !poi.visibleToPlayers ? 0.45 : 1, color: poi.color, zIndex: objectZIndex.get(`poi\u0000${poi.id}`) }}
                     onPointerDown={(event) => beginPoiMove(event, poi)}
                     onPointerMove={movePoi}
@@ -4592,6 +4610,12 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const conditionStep = conditionCount > 1 ? Math.min(conditionNaturalStep, conditionMaxStep) : 0;
             const conditionStartAngle = -Math.PI / 2 - (conditionStep * (conditionCount - 1)) / 2;
             const fullyFogCovered = !tokenVisibilitySourceActive(token) && isBoundsFullyFogCovered({ x: position.x, y: position.y, width: size, height: size });
+            const tokenSelected = selectedTokenIds.has(token.id);
+            const tokenCursorClass = calibrationActive || activeTool === 'measure' || (activeTool === 'select' && selectionArmed && !tokenSelected)
+              ? 'cursor-crosshair'
+              : !canMoveToken(token)
+                ? 'cursor-not-allowed'
+                : 'map-cursor-move';
             return (
               <Fragment key={token.id}>
                 <Tooltip>
@@ -4613,7 +4637,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                         data-map-interactive
                         data-selected-map-element={selectedTokenIds.has(token.id) ? 'true' : undefined}
                         data-map-movable={canMoveToken(token) ? 'true' : 'false'}
-                        className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute inset-0 z-[7] rounded-full ${calibrationActive || (activeTool === 'select' && selectionArmed) ? 'cursor-crosshair' : !canMoveToken(token) ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'}`}
+                        className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute inset-0 z-[7] rounded-full ${tokenCursorClass}`}
                         onPointerEnter={() => {
                           hoveredMapElementRef.current = { type: 'token', id: token.id };
                         }}
@@ -4820,7 +4844,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const controlScale = Math.sqrt(view.scale);
             return <Fragment key={`edit-${fog.id}`}>
               {!fogSettings.previewAsPlayer && <path d={fogWorldPath(rendered)} fill="none" stroke={rendered.operation === 'reveal' ? '#fb923c' : rendered.style.color} strokeWidth={Math.max(2, rendered.style.strokeWidth)} vectorEffect="non-scaling-stroke" pointerEvents="none" mask={rendered.operation === 'cover' ? `url(#session-fog-${mapId.replace(/[^a-zA-Z0-9_-]/g, '')}-${mapFog.findIndex(item => item.id === fog.id)})` : `url(#session-fog-outline-${mapId.replace(/[^a-zA-Z0-9_-]/g, '')})`} opacity={rendered.enabled === false ? 0.45 : 1} />}
-              <g data-map-interactive transform={`translate(${rendered.x} ${rendered.y}) rotate(${rendered.rotation} ${rendered.width / 2} ${rendered.height / 2})`} opacity={rendered.enabled === false ? 0.45 : 1} className={activeTool === 'fog' && !rendered.locked && ['grab', 'quick-select'].includes(fogSettings.mode) ? `pointer-events-auto touch-none ${draggingFog ? 'cursor-grabbing' : 'cursor-grab'}` : 'pointer-events-none'} onContextMenu={event => openFogMenu(event, rendered)} onPointerDown={(event) => {
+              <g data-map-interactive transform={`translate(${rendered.x} ${rendered.y}) rotate(${rendered.rotation} ${rendered.width / 2} ${rendered.height / 2})`} opacity={rendered.enabled === false ? 0.45 : 1} className={activeTool === 'fog' && !rendered.locked && ['grab', 'quick-select'].includes(fogSettings.mode) ? 'pointer-events-auto touch-none map-cursor-move' : 'pointer-events-none'} onContextMenu={event => openFogMenu(event, rendered)} onPointerDown={(event) => {
               if (beginQuickFogSelection(event, fog)) return;
               beginFogMove(event, fog);
             }} onPointerMove={moveSelectedFog} onPointerUp={finishSelectedFog} onPointerCancel={finishSelectedFog}>
