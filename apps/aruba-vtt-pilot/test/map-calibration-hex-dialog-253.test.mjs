@@ -47,8 +47,8 @@ test('Calibration shows a magnified loupe with crosshair to click intersections 
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
  assert.match(viewport,/const calibrationLoupeRef = useRef<HTMLDivElement>\(null\);/);
  assert.match(viewport,/const calibrationLoupeCanvasRef = useRef<HTMLCanvasElement>\(null\);/);
- assert.match(viewport,/const size = 140;[\s\S]*?const zoom = 2\.4;[\s\S]*?context\.drawImage\(image,/);
+ assert.match(viewport,/const size = 180;[\s\S]*?const zoom = 4;[\s\S]*?context\.drawImage\(image,/);
  assert.match(viewport,/if \(calibrationActive && !calibrationDialog\) updateCalibrationLoupe\(event\.clientX, event\.clientY\);/);
- assert.match(viewport,/ref=\{calibrationLoupeRef\}[\s\S]*?<canvas ref=\{calibrationLoupeCanvasRef\} width=\{140\} height=\{140\}/);
- assert.match(viewport,/h-\[140px\] w-\[140px\][\s\S]*?rounded-full[\s\S]*?bg-\[var\(--dash-accent\)\]\/70/);
+ assert.match(viewport,/ref=\{calibrationLoupeRef\}[\s\S]*?<canvas ref=\{calibrationLoupeCanvasRef\} width=\{180\} height=\{180\}/);
+ assert.match(viewport,/h-\[180px\] w-\[180px\][\s\S]*?rounded-full[\s\S]*?bg-\[var\(--dash-accent\)\]\/70/);
 });

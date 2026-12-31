@@ -2183,8 +2183,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       wrapper.style.opacity = '0';
       return;
     }
-    const size = 140;
-    const zoom = 2.4;
+    const size = 180;
+    const zoom = 4;
     const context = canvas.getContext('2d');
     if (!context) return;
     const sourceX = ((clientX - imageRect.left) / imageRect.width) * image.naturalWidth - (size / zoom / 2) * (image.naturalWidth / imageRect.width);
@@ -5342,11 +5342,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       {isOwner && fogPersistenceHint && <div className="pointer-events-none absolute z-40 max-w-64 rounded-md border border-amber-300/40 bg-slate-950/95 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-xl" style={{ left: fogPersistenceHint.x, top: fogPersistenceHint.y }}>{fogPersistenceHint.label}</div>}
       {isOwner && calibrationActive && !calibrationDialog && (calibrationNotice || !calibrationStart) && (
         <div className={`pointer-events-none absolute left-1/2 top-3 z-[10000] -translate-x-1/2 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-semibold shadow-xl ${calibrationNotice ? 'border-amber-300/50 bg-amber-950/95 text-amber-100' : 'border-[var(--dash-border)] bg-[var(--dash-panel)]/95 text-[var(--dash-text-strong)]'}`}>
-          {calibrationNotice ?? (gridSettings.type === 'hex-pointy' ? 'Calibra mappa: clicca due incroci sulla stessa riga orizzontale (anche lontani)' : gridSettings.type === 'hex-flat' ? 'Calibra mappa: clicca due incroci sulla stessa colonna verticale (anche lontani)' : 'Calibra mappa: clicca un incrocio della griglia')}
+          {calibrationNotice ?? (gridSettings.type === 'hex-pointy' ? 'Calibra mappa: clicca due incroci sulla stessa riga orizzontale, il più lontano possibile' : gridSettings.type === 'hex-flat' ? 'Calibra mappa: clicca due incroci sulla stessa colonna verticale, il più lontano possibile' : 'Calibra mappa: clicca un incrocio della griglia')}
         </div>
       )}
-      <div ref={calibrationLoupeRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-[10060] h-[140px] w-[140px] overflow-hidden rounded-full border-2 border-[var(--dash-border)] bg-[var(--dash-panel)] opacity-0 shadow-2xl transition-opacity duration-75">
-        <canvas ref={calibrationLoupeCanvasRef} width={140} height={140} className="h-full w-full" />
+      <div ref={calibrationLoupeRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-[10060] h-[180px] w-[180px] overflow-hidden rounded-full border-2 border-[var(--dash-border)] bg-[var(--dash-panel)] opacity-0 shadow-2xl transition-opacity duration-75">
+        <canvas ref={calibrationLoupeCanvasRef} width={180} height={180} className="h-full w-full" />
         <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[var(--dash-accent)]/70" />
         <span className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-[var(--dash-accent)]/70" />
         <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--dash-accent)] bg-[var(--dash-panel)]" />
@@ -5358,8 +5358,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             <p className="mt-1 text-xs leading-relaxed text-[var(--dash-muted)]">
               {calibrationDialog.mode === 'hex-cells'
                 ? (calibrationDialog.gridType === 'hex-pointy'
-                    ? 'Clicca due incroci sulla stessa riga orizzontale, anche lontani tra loro, e indica quante caselle li separano.'
-                    : 'Clicca due incroci sulla stessa colonna verticale, anche lontani tra loro, e indica quante caselle li separano.')
+                    ? 'Clicca due incroci sulla stessa riga orizzontale, il più lontano possibile tra loro, e indica quante caselle li separano.'
+                    : 'Clicca due incroci sulla stessa colonna verticale, il più lontano possibile tra loro, e indica quante caselle li separano.')
                 : 'Clicca due incroci della griglia e indica quante caselle li separano.'}
             </p>
             <label className="mt-4 block text-xs font-semibold text-[var(--dash-text)]">
