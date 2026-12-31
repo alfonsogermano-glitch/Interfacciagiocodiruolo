@@ -674,7 +674,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                         setSelectPanelOpen(true);
                         setMeasurePanelOpen(false);
                       }}
-                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${selectionArmed && selectionMode === 'rectangle' ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
+                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${selectionArmed && selectionMode === 'rectangle' ? 'border-transparent bg-[var(--dash-accent)] text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
                     >
                       <SquareIcon className="h-4 w-4" />
                     </button>
@@ -694,7 +694,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                         setSelectPanelOpen(true);
                         setMeasurePanelOpen(false);
                       }}
-                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${selectionArmed && selectionMode === 'freehand' ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
+                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${selectionArmed && selectionMode === 'freehand' ? 'border-transparent bg-[var(--dash-accent)] text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
                     >
                       <LassoSelect className="h-4 w-4" />
                     </button>
