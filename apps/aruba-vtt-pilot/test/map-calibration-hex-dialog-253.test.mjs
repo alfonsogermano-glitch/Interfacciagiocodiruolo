@@ -25,3 +25,13 @@ test('Calibrate map is available for square and both hexagonal grids',()=>{
  assert.match(viewport,/const hexHeight = Math\.sqrt\(3\) \* radius;[\s\S]*?originX = start\.x - radius;[\s\S]*?originY = start\.y - hexHeight \/ 2;/);
  assert.match(viewport,/originX: modulo\(originX, periodX\),[\s\S]*?originY: modulo\(originY, periodY\)/);
 });
+
+test('Calibration shows a magnified loupe with crosshair to click hex centers precisely',()=>{
+ const viewport=read('../../../src/app/components/session/MapViewport.tsx');
+ assert.match(viewport,/const calibrationLoupeRef = useRef<HTMLDivElement>\(null\);/);
+ assert.match(viewport,/const calibrationLoupeCanvasRef = useRef<HTMLCanvasElement>\(null\);/);
+ assert.match(viewport,/const size = 140;[\s\S]*?const zoom = 2\.4;[\s\S]*?context\.drawImage\(image,/);
+ assert.match(viewport,/if \(calibrationActive && !calibrationDialog\) updateCalibrationLoupe\(event\.clientX, event\.clientY\);/);
+ assert.match(viewport,/ref=\{calibrationLoupeRef\}[\s\S]*?<canvas ref=\{calibrationLoupeCanvasRef\} width=\{140\} height=\{140\}/);
+ assert.match(viewport,/h-\[140px\] w-\[140px\][\s\S]*?rounded-full[\s\S]*?bg-\[var\(--dash-accent\)\]\/70/);
+});

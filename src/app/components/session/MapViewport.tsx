@@ -1272,6 +1272,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     estimatedCells: number;
     value: string;
   } | null>(null);
+  const calibrationLoupeRef = useRef<HTMLDivElement>(null);
+  const calibrationLoupeCanvasRef = useRef<HTMLCanvasElement>(null);
   const [visualMeasurement, setVisualMeasurement] = useState<VisualMeasurement | null>(null);
   const visualMeasurementRef = useRef<VisualMeasurement | null>(null);
   const visualMeasurementTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -1831,7 +1833,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       setCalibrationStart(null);
       setCalibrationDialog(null);
     }
-  }, [calibrationActive]);
+    if (!calibrationActive || calibrationDialog) {
+      const loupe = calibrationLoupeRef.current;
+      if (loupe) loupe.style.opacity = '0';
+    }
+  }, [calibrationActive, calibrationDialog]);
 
   useEffect(() => () => setSessionMapCalibrationActive(false), []);
 
@@ -2103,6 +2109,45 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       visible: true,
     });
     closeCalibrationDialog();
+  };
+
+  const updateCalibrationLoupe = (clientX: number, clientY: number) => {
+    const wrapper = calibrationLoupeRef.current;
+    const canvas = calibrationLoupeCanvasRef.current;
+    if (!wrapper || !canvas) return;
+    const viewportRect = viewportRef.current?.getBoundingClientRect();
+    if (!viewportRect || clientX < viewportRect.left || clientX > viewportRect.right || clientY < viewportRect.top || clientY > viewportRect.bottom) {
+      wrapper.style.opacity = '0';
+      return;
+    }
+    const image = placementElementRef.current?.querySelector('img');
+    if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) {
+      wrapper.style.opacity = '0';
+      return;
+    }
+    const imageRect = image.getBoundingClientRect();
+    if (imageRect.width <= 0 || imageRect.height <= 0) {
+      wrapper.style.opacity = '0';
+      return;
+    }
+    const size = 140;
+    const zoom = 2.4;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const sourceX = ((clientX - imageRect.left) / imageRect.width) * image.naturalWidth - (size / zoom / 2) * (image.naturalWidth / imageRect.width);
+    const sourceY = ((clientY - imageRect.top) / imageRect.height) * image.naturalHeight - (size / zoom / 2) * (image.naturalHeight / imageRect.height);
+    const sourceWidth = (size / zoom) * (image.naturalWidth / imageRect.width);
+    const sourceHeight = (size / zoom) * (image.naturalHeight / imageRect.height);
+    context.clearRect(0, 0, size, size);
+    context.imageSmoothingEnabled = true;
+    context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, size, size);
+    const offset = 18;
+    const relativeX = clientX - viewportRect.left;
+    const relativeY = clientY - viewportRect.top;
+    const left = relativeX + offset + size > viewportRect.width - 8 ? relativeX - offset - size : relativeX + offset;
+    const top = relativeY - offset - size < 8 ? relativeY + offset : relativeY - offset - size;
+    wrapper.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, Math.min(top, viewportRect.height - size - 8))}px)`;
+    wrapper.style.opacity = '1';
   };
 
   const captureCalibrationPoint = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -3706,6 +3751,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     beginDepthSelectedMove(event);
   };
   const handleViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (calibrationActive && !calibrationDialog) updateCalibrationLoupe(event.clientX, event.clientY);
     if (isOwner && !panRef.current) {
       const point = worldPoint(event);
       const specialFog = point ? [...mapFog].reverse().find(fog => fog.operation === 'cover' && fog.enabled !== false && (fog.persistence ?? 'permanent') !== 'volatile' && fogContainsPoint(fogPathDrafts[fog.id] ?? fogTransformDrafts[fog.id] ?? { ...fog, ...(fogMoveDrafts[fog.id] ?? {}) }, point)) : null;
@@ -4499,6 +4545,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         if (!finishVisualMeasurement(event) && !finishDrawing(event) && !finishSelection(event)) finishPan(event);
       }}
       onPointerLeave={() => {
+        if (calibrationLoupeRef.current) calibrationLoupeRef.current.style.opacity = '0';
         fogPersistenceHintDismissedRef.current = null;
         setFogPersistenceHint(null);
         setDepthHoveredKeys(new Set());
@@ -5206,6 +5253,12 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? 'Calibra mappa: clicca il centro di un esagono' : 'Calibra mappa: clicca un incrocio della griglia'}
         </div>
       )}
+      <div ref={calibrationLoupeRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-[10060] h-[140px] w-[140px] overflow-hidden rounded-full border-2 border-[var(--dash-border)] bg-[var(--dash-panel)] opacity-0 shadow-2xl transition-opacity duration-75">
+        <canvas ref={calibrationLoupeCanvasRef} width={140} height={140} className="h-full w-full" />
+        <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[var(--dash-accent)]/70" />
+        <span className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-[var(--dash-accent)]/70" />
+        <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--dash-accent)] bg-[var(--dash-panel)]" />
+      </div>
       {calibrationDialog && (
         <div data-map-interactive data-map-calibration-dialog className="absolute inset-0 z-[10050] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm" onPointerDown={(event) => event.stopPropagation()}>
           <form role="dialog" aria-modal="true" aria-labelledby="map-calibration-title" onSubmit={(event) => { event.preventDefault(); confirmCalibrationDialog(); }} className="w-full max-w-sm rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] p-5 text-[var(--dash-text)] shadow-2xl">
