@@ -10,7 +10,8 @@ test('Map calibration dialog uses the site palette instead of window.prompt',()=
  assert.match(viewport,/data-map-calibration-dialog[\s\S]*?rounded-xl border border-\[var\(--dash-border\)\] bg-\[var\(--dash-panel\)\] p-5 text-\[var\(--dash-text\)\]/);
  assert.match(viewport,/role="dialog" aria-modal="true" aria-labelledby="map-calibration-title"/);
  assert.match(viewport,/Numero di caselle/);
- assert.match(viewport,/due incroci adiacenti uniti da un lato nero \(non vertici opposti\)/);
+ assert.match(viewport,/stessa riga orizzontale/);
+ assert.match(viewport,/stessa colonna verticale/);
  assert.match(viewport,/bg-\[var\(--dash-accent\)\][\s\S]*?Applica/);
 });
 
@@ -18,16 +19,22 @@ test('Calibrate map is available for square and both hexagonal grids',()=>{
  const topbar=read('../../../src/app/layout/TopBar.tsx');
  assert.match(topbar,/data-session-map-calibrate[\s\S]*?disabled=\{!sessionMapReady \|\| !gridEditable\}/);
  assert.doesNotMatch(topbar,/data-session-map-calibrate[\s\S]{0,400}gridSettings\.type !== 'square'/);
+});
+
+test('Hexagonal calibration uses distant intersections with cell count and live phase preview',()=>{
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
- // Hex calibration uses the two endpoints of one hex side (adjacent intersections):
- // cellSize = 2 * edge length, then aligns the matching canonical edge midpoint.
- assert.match(viewport,/if \(!\(edgeLength > 0\)\) return true;[\s\S]*?mode: 'hex-edge'[\s\S]*?cellSize: edgeLength \* 2/);
- assert.match(viewport,/Il lato di un esagono regolare è lungo quanto il raggio: cellSize = 2 \* lato\./);
- assert.match(viewport,/const cellSize = edgeLength \* 2;/);
- assert.match(viewport,/const candidates = hexPointy[\s\S]*?angle: 30[\s\S]*?angle: 90[\s\S]*?angle: 150/);
- // Flat hex canonical edge midpoints (screen/world y-down): top (r,0), lower-right 60° (7r/4, H/4), upper-right 120° (7r/4, 3H/4).
- assert.match(viewport,/\{ angle: 0, x: radius, y: 0 \},\s*\{ angle: 60, x: \(7 \* radius\) \/ 4, y: hexSpan \/ 4 \},\s*\{ angle: 120, x: \(7 \* radius\) \/ 4, y: \(hexSpan \* 3\) \/ 4 \},/);
- assert.match(viewport,/const originX = midpointX - nearest\.x;[\s\S]*?const originY = midpointY - nearest\.y;[\s\S]*?originX: modulo\(originX, periodX\),[\s\S]*?originY: modulo\(originY, periodY\)/);
+ // Pointy rows use horizontal distance, flat columns use vertical distance.
+ assert.match(viewport,/const isPointy = gridSettings\.type === 'hex-pointy';[\s\S]*?const axisDistance = isPointy \? deltaX : deltaY;/);
+ // Pitch between consecutive vertex intersections along the row/column is sqrt(3)/2 * cellSize.
+ assert.match(viewport,/const pitchFactor = Math\.sqrt\(3\) \/ 2;/);
+ assert.match(viewport,/const cellSize = dialog\.axisDistance \/ cells \/ dialog\.pitchFactor;/);
+ // Two vertex sublattice phases for pointy rows and flat columns.
+ assert.match(viewport,/const vertexOffsets = isPointy[\s\S]*?\{ x: hexSpan \/ 2, y: 0 \}[\s\S]*?\{ x: 0, y: radius \/ 2 \}[\s\S]*?\{ x: radius \/ 2, y: 0 \}[\s\S]*?\{ x: 0, y: hexSpan \/ 2 \}/);
+ assert.match(viewport,/mode: 'hex-cells'/);
+ assert.match(viewport,/calibrationPreviewRef\.current = \{ \.\.\.dialog\.previousGrid \};[\s\S]*?applyHexCalibration\(dialog\)/);
+ assert.match(viewport,/Fase \{phase \+ 1\}/);
+ assert.match(viewport,/La griglia si aggiorna in anteprima/);
+ assert.match(viewport,/const restoreCalibrationPreview = \(\) => \{[\s\S]*?updateSessionGrid\(previousGrid\)/);
 });
 
 test('Grid type icons show flat hexagon for hex-flat and pointy hexagon for hex-pointy',()=>{
