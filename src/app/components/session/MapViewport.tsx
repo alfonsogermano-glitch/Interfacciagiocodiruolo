@@ -1914,8 +1914,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       const periodY = hexPointy ? 1.5 * cellSize : hexFlat ? Math.sqrt(3) * cellSize / 2 : cellSize;
       const originX = gridSettings.originX ?? 0;
       const originY = gridSettings.originY ?? 0;
-      const x = originX + Math.round((placementRef.current.x - originX) / periodX) * periodX;
-      const y = originY + Math.round((placementRef.current.y - originY) / periodY) * periodY;
+      // Per la griglia quadrata manteniamo l'allineamento originale di Vercel
+      // (multipli di cellSize da 0), per non spostare la mappa rispetto alla griglia.
+      const x = hexPointy || hexFlat
+        ? originX + Math.round((placementRef.current.x - originX) / periodX) * periodX
+        : Math.round(placementRef.current.x / cellSize) * cellSize;
+      const y = hexPointy || hexFlat
+        ? originY + Math.round((placementRef.current.y - originY) / periodY) * periodY
+        : Math.round(placementRef.current.y / cellSize) * cellSize;
       let fittedWidth = Math.max(periodX, Math.round(width / periodX) * periodX);
       let fittedHeight = Math.max(periodY, Math.round(height / periodY) * periodY);
       if (mode === 'proportional') {

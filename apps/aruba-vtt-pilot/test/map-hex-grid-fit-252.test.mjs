@@ -23,7 +23,7 @@ test('Hexagonal fit snaps map dimensions and origin to the hex lattice period',(
  assert.match(viewport,/const hexFlat = gridSettings\.type === 'hex-flat';/);
  assert.match(viewport,/const periodX = hexPointy \? Math\.sqrt\(3\) \* cellSize \/ 2 : hexFlat \? 1\.5 \* cellSize : cellSize;/);
  assert.match(viewport,/const periodY = hexPointy \? 1\.5 \* cellSize : hexFlat \? Math\.sqrt\(3\) \* cellSize \/ 2 : cellSize;/);
- assert.match(viewport,/const originX = gridSettings\.originX \?\? 0;[\s\S]*?const originY = gridSettings\.originY \?\? 0;[\s\S]*?const x = originX \+ Math\.round\(\(placementRef\.current\.x - originX\) \/ periodX\) \* periodX;[\s\S]*?const y = originY \+ Math\.round\(\(placementRef\.current\.y - originY\) \/ periodY\) \* periodY;/);
+ assert.match(viewport,/const originX = gridSettings\.originX \?\? 0;[\s\S]*?const originY = gridSettings\.originY \?\? 0;[\s\S]*?const x = hexPointy \|\| hexFlat[\s\S]*?originX \+ Math\.round\(\(placementRef\.current\.x - originX\) \/ periodX\) \* periodX[\s\S]*?const y = hexPointy \|\| hexFlat[\s\S]*?originY \+ Math\.round\(\(placementRef\.current\.y - originY\) \/ periodY\) \* periodY/);
  assert.match(viewport,/let fittedWidth = Math\.max\(periodX, Math\.round\(width \/ periodX\) \* periodX\);[\s\S]*?let fittedHeight = Math\.max\(periodY, Math\.round\(height \/ periodY\) \* periodY\);/);
  // The fit handler refreshes when origin or grid type changes.
  assert.match(viewport,/\[gridSettings\.cellSize, gridSettings\.originX, gridSettings\.originY, gridSettings\.type, isOwner, mapPlacement\.locked, view\.scale\]/);
