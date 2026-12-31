@@ -10,6 +10,7 @@ test('Map calibration dialog uses the site palette instead of window.prompt',()=
  assert.match(viewport,/data-map-calibration-dialog[\s\S]*?rounded-xl border border-\[var\(--dash-border\)\] bg-\[var\(--dash-panel\)\] p-5 text-\[var\(--dash-text\)\]/);
  assert.match(viewport,/role="dialog" aria-modal="true" aria-labelledby="map-calibration-title"/);
  assert.match(viewport,/Numero di caselle/);
+ assert.match(viewport,/due incroci adiacenti uniti da un lato nero \(non vertici opposti\)/);
  assert.match(viewport,/bg-\[var\(--dash-accent\)\][\s\S]*?Applica/);
 });
 

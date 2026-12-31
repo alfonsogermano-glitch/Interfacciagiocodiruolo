@@ -4874,7 +4874,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           <div aria-hidden="true" className="pointer-events-none absolute z-[10000]" style={{ left: calibrationStart.x, top: calibrationStart.y }}>
             <span className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-cyan-400 shadow-[0_0_0_3px_rgba(3,7,18,0.85)]" style={{ width: 14 / view.scale, height: 14 / view.scale }} />
             <span className="absolute left-3 top-3 whitespace-nowrap rounded-md border border-cyan-300/60 bg-slate-950/90 px-2 py-1 font-semibold text-cyan-100 shadow-lg" style={{ fontSize: 12 / view.scale }}>
-              {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? "Seleziona l'altro estremo dello stesso lato dell'esagono" : 'Seleziona un secondo incrocio distante'}
+              {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? "Clicca l'incrocio adiacente unito dallo stesso lato nero (non il vertice opposto)" : 'Seleziona un secondo incrocio distante'}
             </span>
           </div>
         )}
@@ -5301,7 +5301,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       {isOwner && fogPersistenceHint && <div className="pointer-events-none absolute z-40 max-w-64 rounded-md border border-amber-300/40 bg-slate-950/95 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-xl" style={{ left: fogPersistenceHint.x, top: fogPersistenceHint.y }}>{fogPersistenceHint.label}</div>}
       {isOwner && calibrationActive && !calibrationStart && !calibrationDialog && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-[10000] -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 px-3 py-1.5 text-xs font-semibold text-[var(--dash-text-strong)] shadow-xl">
-          {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? "Calibra mappa: clicca i due estremi dello stesso lato di un esagono" : 'Calibra mappa: clicca un incrocio della griglia'}
+          {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? "Calibra mappa: clicca due incroci adiacenti uniti da un lato nero (non vertici opposti)" : 'Calibra mappa: clicca un incrocio della griglia'}
         </div>
       )}
       <div ref={calibrationLoupeRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-[10060] h-[140px] w-[140px] overflow-hidden rounded-full border-2 border-[var(--dash-border)] bg-[var(--dash-panel)] opacity-0 shadow-2xl transition-opacity duration-75">
@@ -5315,7 +5315,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           <form role="dialog" aria-modal="true" aria-labelledby="map-calibration-title" onSubmit={(event) => { event.preventDefault(); confirmCalibrationDialog(); }} className="w-full max-w-sm rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] p-5 text-[var(--dash-text)] shadow-2xl">
             <h3 id="map-calibration-title" className="text-base font-semibold text-[var(--dash-text-strong)]">Calibra mappa</h3>
             <p className="mt-1 text-xs leading-relaxed text-[var(--dash-muted)]">
-              {calibrationDialog.mode === 'hex-edge' ? "Hai selezionato i due estremi di un lato dell'esagono. Verranno calcolate dimensione cella e allineamento della griglia." : 'Clicca due incroci della griglia e indica quante caselle li separano.'}
+              {calibrationDialog.mode === 'hex-edge' ? "I due incroci devono essere adiacenti, estremi di un lato nero dell'esagono (non vertici opposti). Verranno calcolate dimensione cella e allineamento." : 'Clicca due incroci della griglia e indica quante caselle li separano.'}
             </p>
             {calibrationDialog.mode === 'hex-edge' ? (
               <div className="mt-4 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface-2)] px-3 py-2 text-xs text-[var(--dash-text)]">
