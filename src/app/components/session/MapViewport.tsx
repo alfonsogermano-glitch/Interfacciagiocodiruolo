@@ -1757,7 +1757,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     const beginNativeMiddlePan = (event: PointerEvent | MouseEvent, pointerId: number | null) => {
       event.preventDefault();
       event.stopPropagation();
-      setActiveSessionMapTool('move');
       if (!panRef.current) {
         startMiddlePanRef.current(event.clientX, event.clientY, pointerId, pointerId === null ? null : viewportRef.current);
       }
@@ -1776,13 +1775,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     const onPointerMoveRescue = (event: PointerEvent) => {
       if (!insideViewport(event.target) || panRef.current || !extraButtons(event.buttons)) return;
       event.preventDefault();
-      setActiveSessionMapTool('move');
       startMiddlePanRef.current(event.clientX, event.clientY, event.pointerId, viewportRef.current);
     };
     const onMouseMoveRescue = (event: MouseEvent) => {
       if (!insideViewport(event.target) || panRef.current || !extraButtons(event.buttons)) return;
       event.preventDefault();
-      setActiveSessionMapTool('move');
       startMiddlePanRef.current(event.clientX, event.clientY, null, null);
     };
     window.addEventListener('pointerdown', onPointerDown, true);
@@ -3619,7 +3616,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   };
   const handleViewportPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button === 1 || event.button > 2 || (((event.buttons ?? 0) & (4 | 8 | 16)) !== 0)) {
-      setActiveSessionMapTool('move');
       beginPan(event);
       event.stopPropagation();
       return;
@@ -4360,7 +4356,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           event.preventDefault();
           event.stopPropagation();
           if (!panRef.current) {
-            setActiveSessionMapTool('move');
             startMiddlePanAt(event.clientX, event.clientY, null, null);
           }
         }
