@@ -221,10 +221,11 @@ assert.match(mapToolStoreSource, /unit: 'Metri'/, 'Metri e l’unita predefinita
 assert.match(topBarSource, /min="2"/, 'la cella della griglia puo scendere fino a 2 px');
 assert.match(topBarSource, /type="color"[\s\S]*Colore griglia/, 'il pannello permette di scegliere il colore della griglia');
 assert.match(topBarSource, /data-grid-cell-size-control[\s\S]*appearance-none[\s\S]*webkit-inner-spin-button/, 'la dimensione cella usa lo stepper segmentato senza frecce native');
-assert.match(topBarSource, /Adatta entrambi i lati[\s\S]*Mantieni proporzioni[\s\S]*Ripristina mappa originale/, 'la griglia quadrata offre adattamento esatto, proporzionale e ripristino');
-assert.match(topBarSource, /data-grid-map-fit-control[\s\S]*disabled=\{!mapFitAvailable\}[\s\S]*Sblocca la mappa per adattarla/, 'Adatta resta visibile e spiega quando occorre sbloccare la mappa');
+assert.match(topBarSource, /Adatta entrambi i lati[\s\S]*Mantieni proporzioni[\s\S]*Ripristina mappa originale/, 'la griglia offre adattamento esatto, proporzionale e ripristino');
+assert.match(topBarSource, /gridEditable && <div data-grid-map-fit-control[\s\S]*disabled=\{!mapFitAvailable\}[\s\S]*Sblocca la mappa per adattarla/, 'Adatta e disponibile per tutte le griglie e spiega quando occorre sbloccare la mappa');
 assert.match(viewportSource, /mode === 'reset'[\s\S]*width: _width, height: _height/, 'il ripristino rimuove le dimensioni calibrate della mappa');
-assert.match(viewportSource, /configureSessionMapFit[\s\S]*gridSettings\.type === 'square'/, 'l’adattamento mappa e disponibile soltanto per la griglia quadrata');
+assert.match(viewportSource, /periodX = hexPointy \? Math\.sqrt\(3\) \* cellSize \/ 2 : hexFlat \? 1\.5 \* cellSize : cellSize;[\s\S]*periodY = hexPointy \? 1\.5 \* cellSize : hexFlat \? Math\.sqrt\(3\) \* cellSize \/ 2 : cellSize;/, 'l adattamento mappa usa il periodo del reticolo per quadrata, esagonale piatta e a punta');
+assert.doesNotMatch(viewportSource, /const available = isOwner && !mapPlacement\.locked && gridSettings\.type === 'square';/, 'l adattamento mappa non e piu limitato alla griglia quadrata');
 assert.match(viewportSource, /width: fittedWidth[\s\S]*height: fittedHeight/, 'le dimensioni calibrate della mappa vengono salvate nella posizione condivisa');
 assert.match(viewportSource, /settings\.color \?\? '#38bdf8'/, 'le griglie salvate senza colore mantengono il colore predefinito');
 assert.match(workspaceSource, /session-map-grids/, 'le impostazioni griglia persistono per Capitolo');

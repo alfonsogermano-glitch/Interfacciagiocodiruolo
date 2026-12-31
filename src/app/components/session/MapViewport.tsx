@@ -1857,7 +1857,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   }, [view.scale]);
 
   useEffect(() => {
-    const available = isOwner && !mapPlacement.locked && gridSettings.type === 'square';
+    const available = isOwner && !mapPlacement.locked;
     const fitMap = (mode: SessionMapFitMode) => {
       const element = placementElementRef.current;
       if (!element || !available) return;
@@ -1872,10 +1872,18 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       const width = rect.width / view.scale;
       const height = rect.height / view.scale;
       const cellSize = gridSettings.cellSize;
-      const x = Math.round(placementRef.current.x / cellSize) * cellSize;
-      const y = Math.round(placementRef.current.y / cellSize) * cellSize;
-      let fittedWidth = Math.max(cellSize, Math.round(width / cellSize) * cellSize);
-      let fittedHeight = Math.max(cellSize, Math.round(height / cellSize) * cellSize);
+      // Periodo di ripetizione del reticolo: cella quadrata per la griglia
+      // quadrata, tile esagonale completo per le due griglie esagonali.
+      const hexPointy = gridSettings.type === 'hex-pointy';
+      const hexFlat = gridSettings.type === 'hex-flat';
+      const periodX = hexPointy ? Math.sqrt(3) * cellSize / 2 : hexFlat ? 1.5 * cellSize : cellSize;
+      const periodY = hexPointy ? 1.5 * cellSize : hexFlat ? Math.sqrt(3) * cellSize / 2 : cellSize;
+      const originX = gridSettings.originX ?? 0;
+      const originY = gridSettings.originY ?? 0;
+      const x = originX + Math.round((placementRef.current.x - originX) / periodX) * periodX;
+      const y = originY + Math.round((placementRef.current.y - originY) / periodY) * periodY;
+      let fittedWidth = Math.max(periodX, Math.round(width / periodX) * periodX);
+      let fittedHeight = Math.max(periodY, Math.round(height / periodY) * periodY);
       if (mode === 'proportional') {
         const image = element.querySelector('img');
         const aspectRatio = image?.naturalWidth && image.naturalHeight ? image.naturalWidth / image.naturalHeight : width / height;
@@ -1897,7 +1905,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     };
     configureSessionMapFit(available, fitMap);
     return () => configureSessionMapFit(false, null);
-  }, [gridSettings.cellSize, gridSettings.type, isOwner, mapPlacement.locked, view.scale]);
+  }, [gridSettings.cellSize, gridSettings.originX, gridSettings.originY, gridSettings.type, isOwner, mapPlacement.locked, view.scale]);
 
   useEffect(() => {
     const fullMapFog = mapFog.filter(fog => fog.fullMap);
