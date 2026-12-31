@@ -511,7 +511,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                       ] as const
                     ).map(([type, Icon, label]) => (
                       <Tooltip key={type} open={gridTooltip === `type-${type}`}>
-                        <TooltipTrigger asChild><button {...gridTooltipEvents(`type-${type}`)} type="button" disabled={!gridEditable} aria-label={label} aria-pressed={gridSettings.type === type} onClick={() => updateSessionGrid({ type, visible: true })} className={`grid h-10 w-10 place-items-center rounded-lg border ${gridSettings.type === type ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-accent-2)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)]'} disabled:opacity-50`}><Icon className={`h-7 w-7 ${type === 'hex-pointy' ? 'rotate-90' : ''}`} /></button></TooltipTrigger>
+                        <TooltipTrigger asChild><button {...gridTooltipEvents(`type-${type}`)} type="button" disabled={!gridEditable} aria-label={label} aria-pressed={gridSettings.type === type} onClick={() => updateSessionGrid({ type, visible: true })} className={`grid h-10 w-10 place-items-center rounded-lg border ${gridSettings.type === type ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-accent-2)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)]'} disabled:opacity-50`}><Icon className={`h-7 w-7 ${type === 'hex-flat' ? 'rotate-90' : ''}`} /></button></TooltipTrigger>
                         <TooltipContent side="left">{label}</TooltipContent>
                       </Tooltip>
                     ))}

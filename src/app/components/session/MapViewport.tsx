@@ -2105,9 +2105,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             { angle: 150, x: (3 * hexSpan) / 4, y: (7 * radius) / 4 },
           ]
         : [
-            { angle: 0, x: radius, y: hexSpan },
-            { angle: 60, x: (7 * radius) / 4, y: (hexSpan * 3) / 4 },
-            { angle: 120, x: (7 * radius) / 4, y: hexSpan / 4 },
+            { angle: 0, x: radius, y: 0 },
+            { angle: 60, x: (7 * radius) / 4, y: hexSpan / 4 },
+            { angle: 120, x: (7 * radius) / 4, y: (hexSpan * 3) / 4 },
           ];
       const nearest = candidates.reduce((best, candidate) => {
         const diff = Math.abs(angle - candidate.angle);

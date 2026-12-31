@@ -23,8 +23,16 @@ test('Calibrate map is available for square and both hexagonal grids',()=>{
  assert.match(viewport,/if \(!\(edgeLength > 0\)\) return true;[\s\S]*?mode: 'hex-edge'[\s\S]*?cellSize: edgeLength \* 2/);
  assert.match(viewport,/Il lato di un esagono regolare è lungo quanto il raggio: cellSize = 2 \* lato\./);
  assert.match(viewport,/const cellSize = edgeLength \* 2;/);
- assert.match(viewport,/const candidates = hexPointy[\s\S]*?angle: 30[\s\S]*?angle: 90[\s\S]*?angle: 150[\s\S]*?angle: 0[\s\S]*?angle: 60[\s\S]*?angle: 120/);
+ assert.match(viewport,/const candidates = hexPointy[\s\S]*?angle: 30[\s\S]*?angle: 90[\s\S]*?angle: 150/);
+ // Flat hex canonical edge midpoints (screen/world y-down): top (r,0), lower-right 60° (7r/4, H/4), upper-right 120° (7r/4, 3H/4).
+ assert.match(viewport,/\{ angle: 0, x: radius, y: 0 \},\s*\{ angle: 60, x: \(7 \* radius\) \/ 4, y: hexSpan \/ 4 \},\s*\{ angle: 120, x: \(7 \* radius\) \/ 4, y: \(hexSpan \* 3\) \/ 4 \},/);
  assert.match(viewport,/const originX = midpointX - nearest\.x;[\s\S]*?const originY = midpointY - nearest\.y;[\s\S]*?originX: modulo\(originX, periodX\),[\s\S]*?originY: modulo\(originY, periodY\)/);
+});
+
+test('Grid type icons show flat hexagon for hex-flat and pointy hexagon for hex-pointy',()=>{
+ const topbar=read('../../../src/app/layout/TopBar.tsx');
+ assert.match(topbar,/type === 'hex-flat' \? 'rotate-90' : ''/);
+ assert.doesNotMatch(topbar,/type === 'hex-pointy' \? 'rotate-90' : ''/);
 });
 
 test('Calibration shows a magnified loupe with crosshair to click intersections precisely',()=>{
