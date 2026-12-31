@@ -1263,6 +1263,15 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const [selectionDraft, setSelectionDraft] = useState<SelectionGesture | null>(null);
   const selectionGestureRef = useRef<SelectionGesture | null>(null);
   const [calibrationStart, setCalibrationStart] = useState<SelectionPoint | null>(null);
+  const [calibrationDialog, setCalibrationDialog] = useState<{
+    start: SelectionPoint;
+    end: SelectionPoint;
+    horizontal: boolean;
+    axisDistance: number;
+    pitchFactor: number;
+    estimatedCells: number;
+    value: string;
+  } | null>(null);
   const [visualMeasurement, setVisualMeasurement] = useState<VisualMeasurement | null>(null);
   const visualMeasurementRef = useRef<VisualMeasurement | null>(null);
   const visualMeasurementTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -1682,6 +1691,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       if (event.key === 'Escape') {
         setSelectedTokenIds(new Set());
         setCalibrationStart(null);
+        setCalibrationDialog(null);
         setSessionMapCalibrationActive(false);
         setPastePrompt(null);
       }
@@ -1817,7 +1827,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   }, []);
 
   useEffect(() => {
-    if (!calibrationActive) setCalibrationStart(null);
+    if (!calibrationActive) {
+      setCalibrationStart(null);
+      setCalibrationDialog(null);
+    }
   }, [calibrationActive]);
 
   useEffect(() => () => setSessionMapCalibrationActive(false), []);
@@ -2052,8 +2065,48 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     return point ? snapToSessionGrid(point, gridSettings) : null;
   };
 
+  const closeCalibrationDialog = () => {
+    setCalibrationDialog(null);
+    setCalibrationStart(null);
+    setSessionMapCalibrationActive(false);
+  };
+
+  const confirmCalibrationDialog = () => {
+    if (!calibrationDialog) return;
+    const cells = Number(calibrationDialog.value.replace(',', '.'));
+    if (!Number.isFinite(cells) || cells <= 0) return;
+    const { start, axisDistance, pitchFactor } = calibrationDialog;
+    const cellSize = axisDistance / cells / pitchFactor;
+    const radius = cellSize / 2;
+    const hexPointy = gridSettings.type === 'hex-pointy';
+    const hexFlat = gridSettings.type === 'hex-flat';
+    let originX = start.x;
+    let originY = start.y;
+    if (hexPointy) {
+      // Allinea il centro di un esagono a punta al primo punto cliccato.
+      const hexWidth = Math.sqrt(3) * radius;
+      originX = start.x - hexWidth / 2;
+      originY = start.y - radius;
+    } else if (hexFlat) {
+      // Allinea il centro di un esagono piatto al primo punto cliccato.
+      const hexHeight = Math.sqrt(3) * radius;
+      originX = start.x - radius;
+      originY = start.y - hexHeight / 2;
+    }
+    const periodX = hexPointy ? Math.sqrt(3) * cellSize / 2 : hexFlat ? 1.5 * cellSize : cellSize;
+    const periodY = hexPointy ? 1.5 * cellSize : hexFlat ? Math.sqrt(3) * cellSize / 2 : cellSize;
+    const modulo = (value: number, modulus: number) => ((value % modulus) + modulus) % modulus;
+    updateSessionGrid({
+      cellSize,
+      originX: modulo(originX, periodX),
+      originY: modulo(originY, periodY),
+      visible: true,
+    });
+    closeCalibrationDialog();
+  };
+
   const captureCalibrationPoint = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!calibrationActive || event.button !== 0) return false;
+    if (!calibrationActive || event.button !== 0 || (event.target as Element).closest('[data-map-calibration-dialog]')) return false;
     const point = worldPoint(event);
     if (!point) return false;
     event.preventDefault();
@@ -2063,22 +2116,22 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     }
     const deltaX = Math.abs(point.x - calibrationStart.x);
     const deltaY = Math.abs(point.y - calibrationStart.y);
-    const axisDistance = Math.max(deltaX, deltaY);
-    const estimatedCells = Math.max(1, Math.round(axisDistance / Math.max(1, gridSettings.cellSize)));
-    const answer = window.prompt('Quante caselle ci sono tra i due punti selezionati?', String(estimatedCells));
-    const cells = Number(answer?.replace(',', '.'));
-    if (answer !== null && Number.isFinite(cells) && cells > 0 && axisDistance > 0) {
-      const cellSize = axisDistance / cells;
-      const modulo = (value: number) => ((value % cellSize) + cellSize) % cellSize;
-      updateSessionGrid({
-        cellSize,
-        originX: modulo(calibrationStart.x),
-        originY: modulo(calibrationStart.y),
-        visible: true,
-      });
-    }
+    const horizontal = deltaX >= deltaY;
+    const axisDistance = horizontal ? deltaX : deltaY;
+    const hexPointy = gridSettings.type === 'hex-pointy';
+    const hexFlat = gridSettings.type === 'hex-flat';
+    const pitchFactor = hexPointy ? (horizontal ? Math.sqrt(3) / 2 : 1.5) : hexFlat ? (horizontal ? 1.5 : Math.sqrt(3) / 2) : 1;
+    const estimatedCells = Math.max(1, Math.round(axisDistance / Math.max(1, gridSettings.cellSize * pitchFactor)));
+    setCalibrationDialog({
+      start: calibrationStart,
+      end: point,
+      horizontal,
+      axisDistance,
+      pitchFactor,
+      estimatedCells,
+      value: String(estimatedCells),
+    });
     setCalibrationStart(null);
-    setSessionMapCalibrationActive(false);
     return true;
   };
 
@@ -4723,7 +4776,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           <div aria-hidden="true" className="pointer-events-none absolute z-[10000]" style={{ left: calibrationStart.x, top: calibrationStart.y }}>
             <span className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-cyan-400 shadow-[0_0_0_3px_rgba(3,7,18,0.85)]" style={{ width: 14 / view.scale, height: 14 / view.scale }} />
             <span className="absolute left-3 top-3 whitespace-nowrap rounded-md border border-cyan-300/60 bg-slate-950/90 px-2 py-1 font-semibold text-cyan-100 shadow-lg" style={{ fontSize: 12 / view.scale }}>
-              Seleziona un secondo incrocio distante
+              {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? 'Seleziona il centro di un secondo esagono' : 'Seleziona un secondo incrocio distante'}
             </span>
           </div>
         )}
@@ -5148,6 +5201,29 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         })}
       </svg>
       {isOwner && fogPersistenceHint && <div className="pointer-events-none absolute z-40 max-w-64 rounded-md border border-amber-300/40 bg-slate-950/95 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-xl" style={{ left: fogPersistenceHint.x, top: fogPersistenceHint.y }}>{fogPersistenceHint.label}</div>}
+      {isOwner && calibrationActive && !calibrationStart && !calibrationDialog && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-[10000] -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 px-3 py-1.5 text-xs font-semibold text-[var(--dash-text-strong)] shadow-xl">
+          {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? 'Calibra mappa: clicca il centro di un esagono' : 'Calibra mappa: clicca un incrocio della griglia'}
+        </div>
+      )}
+      {calibrationDialog && (
+        <div data-map-interactive data-map-calibration-dialog className="absolute inset-0 z-[10050] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm" onPointerDown={(event) => event.stopPropagation()}>
+          <form role="dialog" aria-modal="true" aria-labelledby="map-calibration-title" onSubmit={(event) => { event.preventDefault(); confirmCalibrationDialog(); }} className="w-full max-w-sm rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] p-5 text-[var(--dash-text)] shadow-2xl">
+            <h3 id="map-calibration-title" className="text-base font-semibold text-[var(--dash-text-strong)]">Calibra mappa</h3>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--dash-muted)]">
+              {gridSettings.type === 'hex-pointy' ? 'Clicca il centro di due esagoni sulla stessa riga e indica quante caselle li separano.' : gridSettings.type === 'hex-flat' ? 'Clicca il centro di due esagoni sulla stessa colonna e indica quante caselle li separano.' : 'Clicca due incroci della griglia e indica quante caselle li separano.'}
+            </p>
+            <label className="mt-4 block text-xs font-semibold text-[var(--dash-text)]">
+              Quante caselle ci sono tra i due punti selezionati?
+              <input autoFocus aria-label="Numero di caselle" type="text" inputMode="decimal" value={calibrationDialog.value} onChange={(event) => setCalibrationDialog((current) => current ? { ...current, value: event.target.value } : null)} className="mt-2 h-10 w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 text-sm text-[var(--dash-text-strong)] outline-none focus:border-[var(--dash-accent)]" />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={closeCalibrationDialog} className="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--dash-text)] hover:border-[var(--dash-accent)]">Annulla</button>
+              <button type="submit" disabled={!(Number(calibrationDialog.value.replace(',', '.')) > 0)} className="rounded-lg border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-3 py-2 text-xs font-semibold text-[var(--dash-text-strong)] hover:bg-[var(--dash-accent-2)] disabled:cursor-not-allowed disabled:opacity-40">Applica</button>
+            </div>
+          </form>
+        </div>
+      )}
       {depthHoveredKeys.size >= 2 && (
         <div className="pointer-events-none absolute right-4 top-4 z-[10000] flex justify-end">
           <ContextHint>

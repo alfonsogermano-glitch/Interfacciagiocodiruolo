@@ -469,7 +469,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                   data-session-map-calibrate
                   aria-label="Calibra mappa"
                   aria-pressed={mapCalibrationActive}
-                   disabled={!sessionMapReady || !gridEditable || gridSettings.type !== 'square'}
+                   disabled={!sessionMapReady || !gridEditable}
                   onClick={() => {
                     closeMapToolPanels();
                     setSessionMapCalibrationActive(!mapCalibrationActive);
