@@ -18,15 +18,16 @@ test('Calibrate map is available for square and both hexagonal grids',()=>{
  assert.match(topbar,/data-session-map-calibrate[\s\S]*?disabled=\{!sessionMapReady \|\| !gridEditable\}/);
  assert.doesNotMatch(topbar,/data-session-map-calibrate[\s\S]{0,400}gridSettings\.type !== 'square'/);
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
- // Hex pitch per cell: pointy horizontal sqrt(3)/2, vertical 1.5; flat horizontal 1.5, vertical sqrt(3)/2.
- assert.match(viewport,/const pitchFactor = hexPointy \? \(horizontal \? Math\.sqrt\(3\) \/ 2 : 1\.5\) : hexFlat \? \(horizontal \? 1\.5 : Math\.sqrt\(3\) \/ 2\) : 1;/);
- // Center alignment for hex grids and lattice-origin modulo.
- assert.match(viewport,/const hexWidth = Math\.sqrt\(3\) \* radius;[\s\S]*?originX = start\.x - hexWidth \/ 2;[\s\S]*?originY = start\.y - radius;/);
- assert.match(viewport,/const hexHeight = Math\.sqrt\(3\) \* radius;[\s\S]*?originX = start\.x - radius;[\s\S]*?originY = start\.y - hexHeight \/ 2;/);
- assert.match(viewport,/originX: modulo\(originX, periodX\),[\s\S]*?originY: modulo\(originY, periodY\)/);
+ // Hex calibration uses the two endpoints of one hex side (adjacent intersections):
+ // cellSize = 2 * edge length, then aligns the matching canonical edge midpoint.
+ assert.match(viewport,/if \(!\(edgeLength > 0\)\) return true;[\s\S]*?mode: 'hex-edge'[\s\S]*?cellSize: edgeLength \* 2/);
+ assert.match(viewport,/Il lato di un esagono regolare è lungo quanto il raggio: cellSize = 2 \* lato\./);
+ assert.match(viewport,/const cellSize = edgeLength \* 2;/);
+ assert.match(viewport,/const candidates = hexPointy[\s\S]*?angle: 30[\s\S]*?angle: 90[\s\S]*?angle: 150[\s\S]*?angle: 0[\s\S]*?angle: 60[\s\S]*?angle: 120/);
+ assert.match(viewport,/const originX = midpointX - nearest\.x;[\s\S]*?const originY = midpointY - nearest\.y;[\s\S]*?originX: modulo\(originX, periodX\),[\s\S]*?originY: modulo\(originY, periodY\)/);
 });
 
-test('Calibration shows a magnified loupe with crosshair to click hex centers precisely',()=>{
+test('Calibration shows a magnified loupe with crosshair to click intersections precisely',()=>{
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
  assert.match(viewport,/const calibrationLoupeRef = useRef<HTMLDivElement>\(null\);/);
  assert.match(viewport,/const calibrationLoupeCanvasRef = useRef<HTMLCanvasElement>\(null\);/);

@@ -1264,12 +1264,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const selectionGestureRef = useRef<SelectionGesture | null>(null);
   const [calibrationStart, setCalibrationStart] = useState<SelectionPoint | null>(null);
   const [calibrationDialog, setCalibrationDialog] = useState<{
+    mode: 'cells' | 'hex-edge';
     start: SelectionPoint;
     end: SelectionPoint;
     horizontal: boolean;
     axisDistance: number;
     pitchFactor: number;
     estimatedCells: number;
+    cellSize: number;
     value: string;
   } | null>(null);
   const calibrationLoupeRef = useRef<HTMLDivElement>(null);
@@ -2079,33 +2081,64 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
 
   const confirmCalibrationDialog = () => {
     if (!calibrationDialog) return;
+    const hexPointy = gridSettings.type === 'hex-pointy';
+    const hexFlat = gridSettings.type === 'hex-flat';
+    const modulo = (value: number, modulus: number) => ((value % modulus) + modulus) % modulus;
+    if (calibrationDialog.mode === 'hex-edge') {
+      const { start, end } = calibrationDialog;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const edgeLength = Math.hypot(dx, dy);
+      if (!(edgeLength > 0)) return;
+      // Il lato di un esagono regolare è lungo quanto il raggio: cellSize = 2 * lato.
+      const cellSize = edgeLength * 2;
+      const radius = cellSize / 2;
+      const hexSpan = Math.sqrt(3) * radius;
+      const midpointX = (start.x + end.x) / 2;
+      const midpointY = (start.y + end.y) / 2;
+      const rawAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const angle = ((rawAngle % 180) + 180) % 180;
+      const candidates = hexPointy
+        ? [
+            { angle: 30, x: (3 * hexSpan) / 4, y: radius / 4 },
+            { angle: 90, x: hexSpan, y: radius },
+            { angle: 150, x: (3 * hexSpan) / 4, y: (7 * radius) / 4 },
+          ]
+        : [
+            { angle: 0, x: radius, y: hexSpan },
+            { angle: 60, x: (7 * radius) / 4, y: (hexSpan * 3) / 4 },
+            { angle: 120, x: (7 * radius) / 4, y: hexSpan / 4 },
+          ];
+      const nearest = candidates.reduce((best, candidate) => {
+        const diff = Math.abs(angle - candidate.angle);
+        const wrapped = Math.min(diff, 180 - diff);
+        const bestDiff = Math.abs(angle - best.angle);
+        const bestWrapped = Math.min(bestDiff, 180 - bestDiff);
+        return wrapped < bestWrapped ? candidate : best;
+      });
+      const periodX = hexPointy ? Math.sqrt(3) * cellSize / 2 : hexFlat ? 1.5 * cellSize : cellSize;
+      const periodY = hexPointy ? 1.5 * cellSize : hexFlat ? Math.sqrt(3) * cellSize / 2 : cellSize;
+      const originX = midpointX - nearest.x;
+      const originY = midpointY - nearest.y;
+      updateSessionGrid({
+        cellSize,
+        originX: modulo(originX, periodX),
+        originY: modulo(originY, periodY),
+        visible: true,
+      });
+      closeCalibrationDialog();
+      return;
+    }
     const cells = Number(calibrationDialog.value.replace(',', '.'));
     if (!Number.isFinite(cells) || cells <= 0) return;
     const { start, axisDistance, pitchFactor } = calibrationDialog;
     const cellSize = axisDistance / cells / pitchFactor;
-    const radius = cellSize / 2;
-    const hexPointy = gridSettings.type === 'hex-pointy';
-    const hexFlat = gridSettings.type === 'hex-flat';
-    let originX = start.x;
-    let originY = start.y;
-    if (hexPointy) {
-      // Allinea il centro di un esagono a punta al primo punto cliccato.
-      const hexWidth = Math.sqrt(3) * radius;
-      originX = start.x - hexWidth / 2;
-      originY = start.y - radius;
-    } else if (hexFlat) {
-      // Allinea il centro di un esagono piatto al primo punto cliccato.
-      const hexHeight = Math.sqrt(3) * radius;
-      originX = start.x - radius;
-      originY = start.y - hexHeight / 2;
-    }
     const periodX = hexPointy ? Math.sqrt(3) * cellSize / 2 : hexFlat ? 1.5 * cellSize : cellSize;
     const periodY = hexPointy ? 1.5 * cellSize : hexFlat ? Math.sqrt(3) * cellSize / 2 : cellSize;
-    const modulo = (value: number, modulus: number) => ((value % modulus) + modulus) % modulus;
     updateSessionGrid({
       cellSize,
-      originX: modulo(originX, periodX),
-      originY: modulo(originY, periodY),
+      originX: modulo(start.x, periodX),
+      originY: modulo(start.y, periodY),
       visible: true,
     });
     closeCalibrationDialog();
@@ -2161,19 +2194,37 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     }
     const deltaX = Math.abs(point.x - calibrationStart.x);
     const deltaY = Math.abs(point.y - calibrationStart.y);
+    const hexGrid = gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat';
+    if (hexGrid) {
+      const edgeLength = Math.hypot(point.x - calibrationStart.x, point.y - calibrationStart.y);
+      if (!(edgeLength > 0)) return true;
+      setCalibrationDialog({
+        mode: 'hex-edge',
+        start: calibrationStart,
+        end: point,
+        horizontal: true,
+        axisDistance: 0,
+        pitchFactor: 1,
+        estimatedCells: 0,
+        cellSize: edgeLength * 2,
+        value: '',
+      });
+      setCalibrationStart(null);
+      return true;
+    }
     const horizontal = deltaX >= deltaY;
     const axisDistance = horizontal ? deltaX : deltaY;
-    const hexPointy = gridSettings.type === 'hex-pointy';
-    const hexFlat = gridSettings.type === 'hex-flat';
-    const pitchFactor = hexPointy ? (horizontal ? Math.sqrt(3) / 2 : 1.5) : hexFlat ? (horizontal ? 1.5 : Math.sqrt(3) / 2) : 1;
-    const estimatedCells = Math.max(1, Math.round(axisDistance / Math.max(1, gridSettings.cellSize * pitchFactor)));
+    const pitchFactor = 1;
+    const estimatedCells = Math.max(1, Math.round(axisDistance / Math.max(1, gridSettings.cellSize)));
     setCalibrationDialog({
+      mode: 'cells',
       start: calibrationStart,
       end: point,
       horizontal,
       axisDistance,
       pitchFactor,
       estimatedCells,
+      cellSize: 0,
       value: String(estimatedCells),
     });
     setCalibrationStart(null);
@@ -4823,7 +4874,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           <div aria-hidden="true" className="pointer-events-none absolute z-[10000]" style={{ left: calibrationStart.x, top: calibrationStart.y }}>
             <span className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-cyan-400 shadow-[0_0_0_3px_rgba(3,7,18,0.85)]" style={{ width: 14 / view.scale, height: 14 / view.scale }} />
             <span className="absolute left-3 top-3 whitespace-nowrap rounded-md border border-cyan-300/60 bg-slate-950/90 px-2 py-1 font-semibold text-cyan-100 shadow-lg" style={{ fontSize: 12 / view.scale }}>
-              {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? 'Seleziona il centro di un secondo esagono' : 'Seleziona un secondo incrocio distante'}
+              {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? "Seleziona l'altro estremo dello stesso lato dell'esagono" : 'Seleziona un secondo incrocio distante'}
             </span>
           </div>
         )}
@@ -5250,7 +5301,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       {isOwner && fogPersistenceHint && <div className="pointer-events-none absolute z-40 max-w-64 rounded-md border border-amber-300/40 bg-slate-950/95 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-xl" style={{ left: fogPersistenceHint.x, top: fogPersistenceHint.y }}>{fogPersistenceHint.label}</div>}
       {isOwner && calibrationActive && !calibrationStart && !calibrationDialog && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-[10000] -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--dash-border)] bg-[var(--dash-panel)]/95 px-3 py-1.5 text-xs font-semibold text-[var(--dash-text-strong)] shadow-xl">
-          {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? 'Calibra mappa: clicca il centro di un esagono' : 'Calibra mappa: clicca un incrocio della griglia'}
+          {gridSettings.type === 'hex-pointy' || gridSettings.type === 'hex-flat' ? "Calibra mappa: clicca i due estremi dello stesso lato di un esagono" : 'Calibra mappa: clicca un incrocio della griglia'}
         </div>
       )}
       <div ref={calibrationLoupeRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-[10060] h-[140px] w-[140px] overflow-hidden rounded-full border-2 border-[var(--dash-border)] bg-[var(--dash-panel)] opacity-0 shadow-2xl transition-opacity duration-75">
@@ -5264,15 +5315,21 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           <form role="dialog" aria-modal="true" aria-labelledby="map-calibration-title" onSubmit={(event) => { event.preventDefault(); confirmCalibrationDialog(); }} className="w-full max-w-sm rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] p-5 text-[var(--dash-text)] shadow-2xl">
             <h3 id="map-calibration-title" className="text-base font-semibold text-[var(--dash-text-strong)]">Calibra mappa</h3>
             <p className="mt-1 text-xs leading-relaxed text-[var(--dash-muted)]">
-              {gridSettings.type === 'hex-pointy' ? 'Clicca il centro di due esagoni sulla stessa riga e indica quante caselle li separano.' : gridSettings.type === 'hex-flat' ? 'Clicca il centro di due esagoni sulla stessa colonna e indica quante caselle li separano.' : 'Clicca due incroci della griglia e indica quante caselle li separano.'}
+              {calibrationDialog.mode === 'hex-edge' ? "Hai selezionato i due estremi di un lato dell'esagono. Verranno calcolate dimensione cella e allineamento della griglia." : 'Clicca due incroci della griglia e indica quante caselle li separano.'}
             </p>
-            <label className="mt-4 block text-xs font-semibold text-[var(--dash-text)]">
-              Quante caselle ci sono tra i due punti selezionati?
-              <input autoFocus aria-label="Numero di caselle" type="text" inputMode="decimal" value={calibrationDialog.value} onChange={(event) => setCalibrationDialog((current) => current ? { ...current, value: event.target.value } : null)} className="mt-2 h-10 w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 text-sm text-[var(--dash-text-strong)] outline-none focus:border-[var(--dash-accent)]" />
-            </label>
+            {calibrationDialog.mode === 'hex-edge' ? (
+              <div className="mt-4 rounded-lg border border-[var(--dash-border-soft)] bg-[var(--dash-surface-2)] px-3 py-2 text-xs text-[var(--dash-text)]">
+                Dimensione cella: <strong className="text-[var(--dash-text-strong)]">{Math.round(calibrationDialog.cellSize * 100) / 100} px</strong>
+              </div>
+            ) : (
+              <label className="mt-4 block text-xs font-semibold text-[var(--dash-text)]">
+                Quante caselle ci sono tra i due punti selezionati?
+                <input autoFocus aria-label="Numero di caselle" type="text" inputMode="decimal" value={calibrationDialog.value} onChange={(event) => setCalibrationDialog((current) => current ? { ...current, value: event.target.value } : null)} className="mt-2 h-10 w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-input)] px-3 text-sm text-[var(--dash-text-strong)] outline-none focus:border-[var(--dash-accent)]" />
+              </label>
+            )}
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={closeCalibrationDialog} className="rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--dash-text)] hover:border-[var(--dash-accent)]">Annulla</button>
-              <button type="submit" disabled={!(Number(calibrationDialog.value.replace(',', '.')) > 0)} className="rounded-lg border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-3 py-2 text-xs font-semibold text-[var(--dash-text-strong)] hover:bg-[var(--dash-accent-2)] disabled:cursor-not-allowed disabled:opacity-40">Applica</button>
+              <button type="submit" disabled={calibrationDialog.mode === 'hex-edge' ? !(calibrationDialog.cellSize > 0) : !(Number(calibrationDialog.value.replace(',', '.')) > 0)} className="rounded-lg border border-[var(--dash-accent)] bg-[var(--dash-accent)] px-3 py-2 text-xs font-semibold text-[var(--dash-text-strong)] hover:bg-[var(--dash-accent-2)] disabled:cursor-not-allowed disabled:opacity-40">Applica</button>
             </div>
           </form>
         </div>
