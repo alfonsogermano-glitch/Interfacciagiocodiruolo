@@ -1015,6 +1015,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const [moveTargetAvailable, setMoveTargetAvailable] = useState(false);
   const panRef = useRef<PanGesture | null>(null);
   const panFrameRef = useRef<number | null>(null);
+  const middlePanCleanupRef = useRef<(() => void) | null>(null);
   const pendingPanPointRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const zoomFrameRef = useRef<number | null>(null);
   const pendingZoomRef = useRef<{ deltaY: number; pointerX: number; pointerY: number } | null>(null);
@@ -1739,6 +1740,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       visualMeasurementTimersRef.current.forEach(clearTimeout);
       Object.values(remoteMeasurementTimersRef.current).flat().forEach(clearTimeout);
       if (panFrameRef.current !== null) window.cancelAnimationFrame(panFrameRef.current);
+      middlePanCleanupRef.current?.();
       if (zoomFrameRef.current !== null) window.cancelAnimationFrame(zoomFrameRef.current);
       if (depthHoverFrameRef.current !== null) window.cancelAnimationFrame(depthHoverFrameRef.current);
     },
@@ -2669,6 +2671,87 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     setPanning(true);
+    if (viewPan) attachMiddlePanWindowListeners(event.pointerId);
+  };
+
+  const queuePanPoint = (pan: PanGesture, clientX: number, clientY: number) => {
+    pendingPanPointRef.current = { clientX, clientY };
+    if (panFrameRef.current !== null) return;
+    panFrameRef.current = window.requestAnimationFrame(() => {
+      panFrameRef.current = null;
+      const currentPan = panRef.current;
+      const point = pendingPanPointRef.current;
+      pendingPanPointRef.current = null;
+      if (currentPan === pan && point) applyPanPoint(currentPan, point.clientX, point.clientY);
+    });
+  };
+
+  const finishPanAt = (pan: PanGesture, clientX: number, clientY: number, captureElement?: Element | null) => {
+    if (panRef.current !== pan) return;
+    if (panFrameRef.current !== null) {
+      window.cancelAnimationFrame(panFrameRef.current);
+      panFrameRef.current = null;
+    }
+    pendingPanPointRef.current = null;
+    applyPanPoint(pan, clientX, clientY);
+    panRef.current = null;
+    middlePanCleanupRef.current?.();
+    if (captureElement?.hasPointerCapture?.(pan.pointerId)) captureElement.releasePointerCapture(pan.pointerId);
+    if (pan.target === 'map') onMapPlacementChange?.(placementRef.current);
+    setPanning(false);
+  };
+
+  const attachMiddlePanWindowListeners = (pointerId: number) => {
+    middlePanCleanupRef.current?.();
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const pan = panRef.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      lastMapPointerRef.current = { clientX: moveEvent.clientX, clientY: moveEvent.clientY };
+      queuePanPoint(pan, moveEvent.clientX, moveEvent.clientY);
+    };
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const pan = panRef.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      lastMapPointerRef.current = { clientX: moveEvent.clientX, clientY: moveEvent.clientY };
+      if ((moveEvent.buttons & 4) === 0) {
+        finishPanAt(pan, moveEvent.clientX, moveEvent.clientY, viewportRef.current);
+        return;
+      }
+      queuePanPoint(pan, moveEvent.clientX, moveEvent.clientY);
+    };
+    const handlePointerEnd = (endEvent: PointerEvent) => {
+      const pan = panRef.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      finishPanAt(pan, endEvent.clientX, endEvent.clientY, viewportRef.current);
+    };
+    const handleMouseUp = (upEvent: MouseEvent) => {
+      if (upEvent.button !== 1) return;
+      const pan = panRef.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      finishPanAt(pan, upEvent.clientX, upEvent.clientY, viewportRef.current);
+    };
+    const handleBlur = () => {
+      const pan = panRef.current;
+      if (!pan || pan.pointerId !== pointerId) return;
+      const point = pendingPanPointRef.current ?? lastMapPointerRef.current ?? { clientX: pan.startX, clientY: pan.startY };
+      finishPanAt(pan, point.clientX, point.clientY, viewportRef.current);
+    };
+    window.addEventListener('pointermove', handlePointerMove, true);
+    window.addEventListener('pointerup', handlePointerEnd, true);
+    window.addEventListener('pointercancel', handlePointerEnd, true);
+    window.addEventListener('mousemove', handleMouseMove, true);
+    window.addEventListener('mouseup', handleMouseUp, true);
+    window.addEventListener('blur', handleBlur);
+    const cleanup = () => {
+      window.removeEventListener('pointermove', handlePointerMove, true);
+      window.removeEventListener('pointerup', handlePointerEnd, true);
+      window.removeEventListener('pointercancel', handlePointerEnd, true);
+      window.removeEventListener('mousemove', handleMouseMove, true);
+      window.removeEventListener('mouseup', handleMouseUp, true);
+      window.removeEventListener('blur', handleBlur);
+      if (middlePanCleanupRef.current === cleanup) middlePanCleanupRef.current = null;
+    };
+    middlePanCleanupRef.current = cleanup;
   };
 
   const applyPanPoint = (pan: PanGesture, clientX: number, clientY: number) => {
@@ -2702,30 +2785,13 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       return;
     }
     if (pan.pointerId !== event.pointerId) return;
-    pendingPanPointRef.current = { clientX: event.clientX, clientY: event.clientY };
-    if (panFrameRef.current !== null) return;
-    panFrameRef.current = window.requestAnimationFrame(() => {
-      panFrameRef.current = null;
-      const currentPan = panRef.current;
-      const point = pendingPanPointRef.current;
-      pendingPanPointRef.current = null;
-      if (currentPan && point) applyPanPoint(currentPan, point.clientX, point.clientY);
-    });
+    queuePanPoint(pan, event.clientX, event.clientY);
   };
 
   const finishPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
-    if (panFrameRef.current !== null) {
-      window.cancelAnimationFrame(panFrameRef.current);
-      panFrameRef.current = null;
-    }
-    pendingPanPointRef.current = null;
-    applyPanPoint(pan, event.clientX, event.clientY);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (pan.target === 'map') onMapPlacementChange?.(placementRef.current);
-    panRef.current = null;
-    setPanning(false);
+    finishPanAt(pan, event.clientX, event.clientY, event.currentTarget);
   };
 
   const canMovePoi = (poi: SessionMapPoi) => !poi.pinned && !poi.locked;
@@ -4200,6 +4266,12 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         if (event.button === 1) event.preventDefault();
       }}
       onPointerDownCapture={handleViewportPointerDownCapture}
+      onMouseDownCapture={(event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={(event) => {
         lastMapPointerRef.current = { clientX: event.clientX, clientY: event.clientY };
@@ -4255,7 +4327,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         setDepthSelectedKey(null);
         if (!panning) setMoveTargetAvailable(false);
       }}
-      onLostPointerCapture={() => {
+      onLostPointerCapture={(event) => {
+        if (middlePanCleanupRef.current) return;
+        if (panRef.current && panRef.current.pointerId !== event.pointerId) return;
         panRef.current = null;
         selectionGestureRef.current = null;
         setSelectionDraft(null);
