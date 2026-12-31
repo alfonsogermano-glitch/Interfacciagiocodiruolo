@@ -1329,7 +1329,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       fogPersistenceHintTimerRef.current = null;
       fogPersistenceHintDismissedRef.current = hintId;
       setFogPersistenceHint(null);
-    }, 2200);
+    }, 1000);
     return () => {
       if (fogPersistenceHintTimerRef.current !== null) {
         window.clearTimeout(fogPersistenceHintTimerRef.current);

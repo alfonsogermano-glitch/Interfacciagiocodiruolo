@@ -16,7 +16,7 @@ test('Fog persistence hint auto-hides after a couple of seconds and stays hidden
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
  assert.match(viewport,/fogPersistenceHintTimerRef = useRef<number \| null>\(null\);/);
  assert.match(viewport,/fogPersistenceHintDismissedRef = useRef<string \| null>\(null\);/);
- assert.match(viewport,/fogPersistenceHintTimerRef\.current = window\.setTimeout\(\(\) => \{[\s\S]*?fogPersistenceHintDismissedRef\.current = hintId;[\s\S]*?setFogPersistenceHint\(null\);[\s\S]*?\}, 2200\);/);
+ assert.match(viewport,/fogPersistenceHintTimerRef\.current = window\.setTimeout\(\(\) => \{[\s\S]*?fogPersistenceHintDismissedRef\.current = hintId;[\s\S]*?setFogPersistenceHint\(null\);[\s\S]*?\}, 1000\);/);
  assert.match(viewport,/if \(fogPersistenceHintDismissedRef\.current === specialFog\.id\) \{\s*setFogPersistenceHint\(null\);/);
  assert.match(viewport,/fogPersistenceHintDismissedRef\.current = null;\s*setFogPersistenceHint\(null\);/);
 });
