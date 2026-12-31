@@ -12,6 +12,8 @@ test('Light and vision dashed outlines use a dark halo for contrast on any backg
  // Both polygon (cone) and circle shapes get the halo.
  assert.match(viewport,/const polygonPoints = points\.map\(point => `\$\{view\.x \+ point\.x \* view\.scale\},\$\{view\.y \+ point\.y \* view\.scale\}`\)\.join\(' '\);[\s\S]*?<polygon points=\{polygonPoints\} fill="none" stroke="#0f172a"/);
  assert.match(viewport,/const r = distanceToWorld\(source\.radius\) \* view\.scale;[\s\S]*?<circle cx=\{cx\} cy=\{cy\} r=\{r\} fill="none" stroke="#0f172a"/);
- // The colored dash keeps the original scale-dependent pattern.
- assert.match(viewport,/const dash = `\$\{4 \* view\.scale\} \$\{4 \* view\.scale\}`;/);
+ // Dashes scale with zoom, but at close zoom the dash and especially the gap are
+ // capped so the outline stays dense instead of becoming too sparse.
+ assert.match(viewport,/const dash = `\$\{Math\.min\(8, 4 \* view\.scale\)\} \$\{Math\.min\(4, 4 \* view\.scale\)\}`;/);
+ assert.doesNotMatch(viewport,/const dash = `\$\{4 \* view\.scale\} \$\{4 \* view\.scale\}`;/);
 });

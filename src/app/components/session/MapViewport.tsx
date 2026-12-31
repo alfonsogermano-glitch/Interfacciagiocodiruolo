@@ -5092,7 +5092,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       </div>
       <svg data-session-map-range-overlay className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
         {publicLightEffects.filter(item => item.source.outlineVisible).map(({ source, points }) => {
-          const dash = `${4 * view.scale} ${4 * view.scale}`;
+          const dash = `${Math.min(8, 4 * view.scale)} ${Math.min(4, 4 * view.scale)}`;
           const cx = view.x + source.origin.x * view.scale;
           const cy = view.y + source.origin.y * view.scale;
           const r = distanceToWorld(source.radius) * view.scale;
@@ -5110,7 +5110,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           );
         })}
         {privateVisionEffects.filter(item => item.source.outlineVisible).map(({ source, points }) => {
-          const dash = `${4 * view.scale} ${4 * view.scale}`;
+          const dash = `${Math.min(8, 4 * view.scale)} ${Math.min(4, 4 * view.scale)}`;
           const cx = view.x + source.origin.x * view.scale;
           const cy = view.y + source.origin.y * view.scale;
           const r = distanceToWorld(source.radius) * view.scale;
