@@ -1751,6 +1751,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   useEffect(() => {
     const insideViewport = (target: EventTarget | null) =>
       target instanceof Node && !!viewportRef.current?.contains(target);
+    const extraButtons = (buttons: number | undefined) => ((buttons ?? 0) & (4 | 8 | 16)) !== 0;
+    const isMiddlePanEvent = (event: PointerEvent | MouseEvent) =>
+      event.button === 1 || event.button > 2 || extraButtons(event.buttons);
     const beginNativeMiddlePan = (event: PointerEvent | MouseEvent, pointerId: number | null) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1760,18 +1763,37 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       }
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (!insideViewport(event.target) || !(event.button === 1 || ((event.buttons ?? 0) & 4) === 4)) return;
+      if (!insideViewport(event.target) || !isMiddlePanEvent(event)) return;
       beginNativeMiddlePan(event, event.pointerId);
     };
     const onMouseDown = (event: MouseEvent) => {
-      if (!insideViewport(event.target) || !(event.button === 1 || ((event.buttons ?? 0) & 4) === 4)) return;
+      if (!insideViewport(event.target) || !isMiddlePanEvent(event)) return;
       beginNativeMiddlePan(event, null);
+    };
+    // Alcuni driver/tool del mouse riportano il click della rotellina solo come
+    // pulsante extra o con il bitmask buttons: se il drag inizia senza un
+    // pointerdown riconosciuto, il primo movimento con il tasto premuto avvia il pan.
+    const onPointerMoveRescue = (event: PointerEvent) => {
+      if (!insideViewport(event.target) || panRef.current || !extraButtons(event.buttons)) return;
+      event.preventDefault();
+      setActiveSessionMapTool('move');
+      startMiddlePanRef.current(event.clientX, event.clientY, event.pointerId, viewportRef.current);
+    };
+    const onMouseMoveRescue = (event: MouseEvent) => {
+      if (!insideViewport(event.target) || panRef.current || !extraButtons(event.buttons)) return;
+      event.preventDefault();
+      setActiveSessionMapTool('move');
+      startMiddlePanRef.current(event.clientX, event.clientY, null, null);
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('pointermove', onPointerMoveRescue, true);
+    window.addEventListener('mousemove', onMouseMoveRescue, true);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('pointermove', onPointerMoveRescue, true);
+      window.removeEventListener('mousemove', onMouseMoveRescue, true);
     };
   }, []);
 
@@ -2672,7 +2694,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   };
 
   const isMiddleMouseEvent = (event: { button: number; buttons?: number }) =>
-    event.button === 1 || ((event.buttons ?? 0) & 4) === 4;
+    event.button === 1 || event.button > 2 || (((event.buttons ?? 0) & (4 | 8 | 16)) !== 0);
 
   const startMiddlePanAt = (clientX: number, clientY: number, pointerId: number | null, captureElement?: Element | null) => {
     setTokenMenu(null);
@@ -2794,7 +2816,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       finishPanAt(pan, endEvent.clientX, endEvent.clientY, viewportRef.current);
     };
     const handleMouseUp = (upEvent: MouseEvent) => {
-      if (upEvent.button !== 1) return;
+      if (upEvent.button === 0 || upEvent.button === 2) return;
       const pan = panRef.current;
       if (!middlePanMatches(pan, pointerId)) return;
       finishPanAt(pan, upEvent.clientX, upEvent.clientY, viewportRef.current);
@@ -3596,7 +3618,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (!captureCalibrationPoint(event) && !beginVisualMeasurement(event) && !beginDrawing(event) && !beginFog(event) && !beginSelection(event)) beginPan(event);
   };
   const handleViewportPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button === 1 || ((event.buttons ?? 0) & 4) === 4) {
+    if (event.button === 1 || event.button > 2 || (((event.buttons ?? 0) & (4 | 8 | 16)) !== 0)) {
       setActiveSessionMapTool('move');
       beginPan(event);
       event.stopPropagation();
@@ -4330,11 +4352,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       className={`relative h-full min-h-0 w-full overflow-hidden touch-none bg-[radial-gradient(circle_at_center,#262a31_0%,#14161b_58%,#0d0f13_100%)] ${drawingMagnetLink || calibrationActive || (activeTool === 'select' && selectionArmed) || (activeTool === 'draw' && !['grab', 'eraser'].includes(drawSettings.mode)) || (activeTool === 'fog' && !['grab', 'quick-select'].includes(fogSettings.mode)) ? 'cursor-crosshair' : activeTool === 'draw' && drawSettings.mode === 'eraser' ? 'cursor-cell' : ''}`}
       onWheel={zoom}
       onAuxClick={(event) => {
-        if (event.button === 1) event.preventDefault();
+        if (event.button === 1 || event.button > 2) event.preventDefault();
       }}
       onPointerDownCapture={handleViewportPointerDownCapture}
       onMouseDownCapture={(event) => {
-        if (event.button === 1 || ((event.buttons ?? 0) & 4) === 4) {
+        if (event.button === 1 || event.button > 2 || (((event.buttons ?? 0) & (4 | 8 | 16)) !== 0)) {
           event.preventDefault();
           event.stopPropagation();
           if (!panRef.current) {
