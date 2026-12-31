@@ -11,3 +11,12 @@ test('Fog persistence hint stays behind element menus',()=>{
  assert.match(viewport,/const tokenMenuWidth[\s\S]*role="menu" className="absolute z-50 /);
  assert.match(viewport,/poiMenu &&[\s\S]*role="menu" className="absolute z-50 /);
 });
+
+test('Fog persistence hint auto-hides after a couple of seconds and stays hidden while hovering the same fog',()=>{
+ const viewport=read('../../../src/app/components/session/MapViewport.tsx');
+ assert.match(viewport,/fogPersistenceHintTimerRef = useRef<number \| null>\(null\);/);
+ assert.match(viewport,/fogPersistenceHintDismissedRef = useRef<string \| null>\(null\);/);
+ assert.match(viewport,/fogPersistenceHintTimerRef\.current = window\.setTimeout\(\(\) => \{[\s\S]*?fogPersistenceHintDismissedRef\.current = hintId;[\s\S]*?setFogPersistenceHint\(null\);[\s\S]*?\}, 2200\);/);
+ assert.match(viewport,/if \(fogPersistenceHintDismissedRef\.current === specialFog\.id\) \{\s*setFogPersistenceHint\(null\);/);
+ assert.match(viewport,/fogPersistenceHintDismissedRef\.current = null;\s*setFogPersistenceHint\(null\);/);
+});

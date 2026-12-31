@@ -1313,9 +1313,31 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const deletingExploredFogIdsRef = useRef(new Set<string>());
   const fogExplorationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [fogPersistenceHint, setFogPersistenceHint] = useState<{ id: string; x: number; y: number; label: string } | null>(null);
+  const fogPersistenceHintTimerRef = useRef<number | null>(null);
+  const fogPersistenceHintDismissedRef = useRef<string | null>(null);
   const [pathEditFogId, setPathEditFogId] = useState<string | null>(null);
   const [fogPathDrafts, setFogPathDrafts] = useState<Record<string, SessionMapFog>>({});
   const fogPathPointRef = useRef<{ pointerId: number; fogId: string; pointIndex: number; origin: SessionMapFog; draft: SessionMapFog } | null>(null);
+  useEffect(() => {
+    if (fogPersistenceHintTimerRef.current !== null) {
+      window.clearTimeout(fogPersistenceHintTimerRef.current);
+      fogPersistenceHintTimerRef.current = null;
+    }
+    if (!fogPersistenceHint) return;
+    const hintId = fogPersistenceHint.id;
+    fogPersistenceHintTimerRef.current = window.setTimeout(() => {
+      fogPersistenceHintTimerRef.current = null;
+      fogPersistenceHintDismissedRef.current = hintId;
+      setFogPersistenceHint(null);
+    }, 2200);
+    return () => {
+      if (fogPersistenceHintTimerRef.current !== null) {
+        window.clearTimeout(fogPersistenceHintTimerRef.current);
+        fogPersistenceHintTimerRef.current = null;
+      }
+    };
+  }, [fogPersistenceHint?.id]);
+
   useEffect(() => {
     if (fogMenu) return;
     fogTooltipHoveredRef.current = null;
@@ -3627,10 +3649,17 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       const point = worldPoint(event);
       const specialFog = point ? [...mapFog].reverse().find(fog => fog.operation === 'cover' && fog.enabled !== false && (fog.persistence ?? 'permanent') !== 'volatile' && fogContainsPoint(fogPathDrafts[fog.id] ?? fogTransformDrafts[fog.id] ?? { ...fog, ...(fogMoveDrafts[fog.id] ?? {}) }, point)) : null;
       if (specialFog) {
-        const rect = viewportRef.current?.getBoundingClientRect();
-        const label = (specialFog.persistence ?? 'permanent') === 'semi-persistent' ? 'Semi-persistente' : 'Persistente';
-        setFogPersistenceHint(current => current?.id === specialFog.id ? current : { id: specialFog.id, x: event.clientX - (rect?.left ?? 0) + 14, y: event.clientY - (rect?.top ?? 0) + 14, label });
-      } else setFogPersistenceHint(null);
+        if (fogPersistenceHintDismissedRef.current === specialFog.id) {
+          setFogPersistenceHint(null);
+        } else {
+          const rect = viewportRef.current?.getBoundingClientRect();
+          const label = (specialFog.persistence ?? 'permanent') === 'semi-persistent' ? 'Semi-persistente' : 'Persistente';
+          setFogPersistenceHint(current => current?.id === specialFog.id ? current : { id: specialFog.id, x: event.clientX - (rect?.left ?? 0) + 14, y: event.clientY - (rect?.top ?? 0) + 14, label });
+        }
+      } else {
+        fogPersistenceHintDismissedRef.current = null;
+        setFogPersistenceHint(null);
+      }
     } else if (fogPersistenceHint) setFogPersistenceHint(null);
     if (activeTool === 'walls' && wallStart) setWallHover(worldPoint(event));
     if (moveQuickFogSelection(event)) return;
@@ -4409,6 +4438,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         if (!finishVisualMeasurement(event) && !finishDrawing(event) && !finishSelection(event)) finishPan(event);
       }}
       onPointerLeave={() => {
+        fogPersistenceHintDismissedRef.current = null;
         setFogPersistenceHint(null);
         setDepthHoveredKeys(new Set());
         depthSelectionRef.current = null;
