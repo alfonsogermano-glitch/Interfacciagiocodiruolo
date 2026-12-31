@@ -5061,8 +5061,42 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         </svg>
       </div>
       <svg data-session-map-range-overlay className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden">
-        {publicLightEffects.filter(item => item.source.outlineVisible).map(({ source, points }) => source.shape === 'cone' ? <polygon key={`light-range-${source.id}`} points={points.map(point => `${view.x + point.x * view.scale},${view.y + point.y * view.scale}`).join(' ')} fill="none" stroke="#fbbf24" strokeWidth={1.2} strokeDasharray={`${4 * view.scale} ${4 * view.scale}`} pointerEvents="none" /> : <circle key={`light-range-${source.id}`} cx={view.x + source.origin.x * view.scale} cy={view.y + source.origin.y * view.scale} r={distanceToWorld(source.radius) * view.scale} fill="none" stroke="#fbbf24" strokeWidth={1.2} strokeDasharray={`${4 * view.scale} ${4 * view.scale}`} pointerEvents="none" />)}
-        {privateVisionEffects.filter(item => item.source.outlineVisible).map(({ source, points }) => source.shape === 'cone' ? <polygon key={`vision-range-${source.id}`} points={points.map(point => `${view.x + point.x * view.scale},${view.y + point.y * view.scale}`).join(' ')} fill="none" stroke="#38bdf8" strokeWidth={1.2} strokeDasharray={`${4 * view.scale} ${4 * view.scale}`} pointerEvents="none" /> : <circle key={`vision-range-${source.id}`} cx={view.x + source.origin.x * view.scale} cy={view.y + source.origin.y * view.scale} r={distanceToWorld(source.radius) * view.scale} fill="none" stroke="#38bdf8" strokeWidth={1.2} strokeDasharray={`${4 * view.scale} ${4 * view.scale}`} pointerEvents="none" />)}
+        {publicLightEffects.filter(item => item.source.outlineVisible).map(({ source, points }) => {
+          const dash = `${4 * view.scale} ${4 * view.scale}`;
+          const cx = view.x + source.origin.x * view.scale;
+          const cy = view.y + source.origin.y * view.scale;
+          const r = distanceToWorld(source.radius) * view.scale;
+          const polygonPoints = points.map(point => `${view.x + point.x * view.scale},${view.y + point.y * view.scale}`).join(' ');
+          return source.shape === 'cone' ? (
+            <Fragment key={`light-range-${source.id}`}>
+              <polygon points={polygonPoints} fill="none" stroke="#0f172a" strokeWidth={3.4} strokeDasharray={dash} strokeLinecap="round" pointerEvents="none" />
+              <polygon points={polygonPoints} fill="none" stroke="#fbbf24" strokeWidth={1.2} strokeDasharray={dash} pointerEvents="none" />
+            </Fragment>
+          ) : (
+            <Fragment key={`light-range-${source.id}`}>
+              <circle cx={cx} cy={cy} r={r} fill="none" stroke="#0f172a" strokeWidth={3.4} strokeDasharray={dash} strokeLinecap="round" pointerEvents="none" />
+              <circle cx={cx} cy={cy} r={r} fill="none" stroke="#fbbf24" strokeWidth={1.2} strokeDasharray={dash} pointerEvents="none" />
+            </Fragment>
+          );
+        })}
+        {privateVisionEffects.filter(item => item.source.outlineVisible).map(({ source, points }) => {
+          const dash = `${4 * view.scale} ${4 * view.scale}`;
+          const cx = view.x + source.origin.x * view.scale;
+          const cy = view.y + source.origin.y * view.scale;
+          const r = distanceToWorld(source.radius) * view.scale;
+          const polygonPoints = points.map(point => `${view.x + point.x * view.scale},${view.y + point.y * view.scale}`).join(' ');
+          return source.shape === 'cone' ? (
+            <Fragment key={`vision-range-${source.id}`}>
+              <polygon points={polygonPoints} fill="none" stroke="#0f172a" strokeWidth={3.4} strokeDasharray={dash} strokeLinecap="round" pointerEvents="none" />
+              <polygon points={polygonPoints} fill="none" stroke="#38bdf8" strokeWidth={1.2} strokeDasharray={dash} pointerEvents="none" />
+            </Fragment>
+          ) : (
+            <Fragment key={`vision-range-${source.id}`}>
+              <circle cx={cx} cy={cy} r={r} fill="none" stroke="#0f172a" strokeWidth={3.4} strokeDasharray={dash} strokeLinecap="round" pointerEvents="none" />
+              <circle cx={cx} cy={cy} r={r} fill="none" stroke="#38bdf8" strokeWidth={1.2} strokeDasharray={dash} pointerEvents="none" />
+            </Fragment>
+          );
+        })}
         {[...publicLightSources, ...privateVisionSources].filter(source => source.shape === 'cone' && source.interactive).map(source => {
           const radius = distanceToWorld(source.radius);
           const cx = view.x + (source.origin.x + Math.cos(source.direction) * radius) * view.scale;
