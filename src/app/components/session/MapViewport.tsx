@@ -5109,7 +5109,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           </g>;
         })}
       </svg>
-      {isOwner && fogPersistenceHint && <div className="pointer-events-none absolute z-[10040] max-w-64 rounded-md border border-amber-300/40 bg-slate-950/95 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-xl" style={{ left: fogPersistenceHint.x, top: fogPersistenceHint.y }}>{fogPersistenceHint.label}</div>}
+      {isOwner && fogPersistenceHint && <div className="pointer-events-none absolute z-40 max-w-64 rounded-md border border-amber-300/40 bg-slate-950/95 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-xl" style={{ left: fogPersistenceHint.x, top: fogPersistenceHint.y }}>{fogPersistenceHint.label}</div>}
       {depthHoveredKeys.size >= 2 && (
         <div className="pointer-events-none absolute right-4 top-4 z-[10000] flex justify-end">
           <ContextHint>
