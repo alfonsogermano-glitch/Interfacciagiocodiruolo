@@ -1016,6 +1016,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const panRef = useRef<PanGesture | null>(null);
   const panFrameRef = useRef<number | null>(null);
   const middlePanCleanupRef = useRef<(() => void) | null>(null);
+  const startMiddlePanRef = useRef<(clientX: number, clientY: number, pointerId: number | null, captureElement?: Element | null) => void>(() => {});
   const pendingPanPointRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const zoomFrameRef = useRef<number | null>(null);
   const pendingZoomRef = useRef<{ deltaY: number; pointerX: number; pointerY: number } | null>(null);
@@ -1746,6 +1747,33 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     },
     [],
   );
+
+  useEffect(() => {
+    const insideViewport = (target: EventTarget | null) =>
+      target instanceof Node && !!viewportRef.current?.contains(target);
+    const beginNativeMiddlePan = (event: PointerEvent | MouseEvent, pointerId: number | null) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveSessionMapTool('move');
+      if (!panRef.current) {
+        startMiddlePanRef.current(event.clientX, event.clientY, pointerId, pointerId === null ? null : viewportRef.current);
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!insideViewport(event.target) || !(event.button === 1 || ((event.buttons ?? 0) & 4) === 4)) return;
+      beginNativeMiddlePan(event, event.pointerId);
+    };
+    const onMouseDown = (event: MouseEvent) => {
+      if (!insideViewport(event.target) || !(event.button === 1 || ((event.buttons ?? 0) & 4) === 4)) return;
+      beginNativeMiddlePan(event, null);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (!calibrationActive) setCalibrationStart(null);
@@ -2643,13 +2671,46 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     return true;
   };
 
-  const beginPan = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const viewPan = event.button === 1;
-    if (!viewPan && (!(PAN_ENABLED_TOOLS.has(activeTool) || (activeTool === 'select' && !selectionArmed)) || event.button !== 0 || (event.target as Element).closest('[data-map-interactive]'))) return;
+  const isMiddleMouseEvent = (event: { button: number; buttons?: number }) =>
+    event.button === 1 || ((event.buttons ?? 0) & 4) === 4;
+
+  const startMiddlePanAt = (clientX: number, clientY: number, pointerId: number | null, captureElement?: Element | null) => {
     setTokenMenu(null);
     setTransformTokenId(null);
+    setMoveTargetAvailable(false);
+    panRef.current = {
+      pointerId: pointerId ?? -1,
+      target: 'view',
+      startX: clientX,
+      startY: clientY,
+      originX: view.x,
+      originY: view.y,
+      objectSize: { width: 0, height: 0 },
+    };
+    setPanning(true);
+    attachMiddlePanWindowListeners(pointerId);
+    if (pointerId !== null && captureElement) {
+      try {
+        captureElement.setPointerCapture(pointerId);
+      } catch {
+        // Window-level listeners keep the pan alive even without pointer capture.
+      }
+    }
+  };
+
+  startMiddlePanRef.current = startMiddlePanAt;
+
+  const beginPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const viewPan = isMiddleMouseEvent(event);
+    if (!viewPan && (!(PAN_ENABLED_TOOLS.has(activeTool) || (activeTool === 'select' && !selectionArmed)) || event.button !== 0 || (event.target as Element).closest('[data-map-interactive]'))) return;
     event.preventDefault();
-    const target = !viewPan && isOwner && !mapPlacement.locked && (event.target as Element).closest('[data-map-placement]') ? 'map' : 'view';
+    if (viewPan) {
+      startMiddlePanAt(event.clientX, event.clientY, event.pointerId, event.currentTarget);
+      return;
+    }
+    setTokenMenu(null);
+    setTransformTokenId(null);
+    const target = isOwner && !mapPlacement.locked && (event.target as Element).closest('[data-map-placement]') ? 'map' : 'view';
     setMoveTargetAvailable(target === 'map');
     const origin = target === 'map' ? placementRef.current : view;
     const targetElement = target === 'map' ? (event.target as Element).closest('[data-map-placement]') : null;
@@ -2669,9 +2730,12 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       originY: origin.y,
       objectSize,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore capture failures; pointer events continue on the viewport.
+    }
     setPanning(true);
-    if (viewPan) attachMiddlePanWindowListeners(event.pointerId);
   };
 
   const queuePanPoint = (pan: PanGesture, clientX: number, clientY: number) => {
@@ -2696,56 +2760,59 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     applyPanPoint(pan, clientX, clientY);
     panRef.current = null;
     middlePanCleanupRef.current?.();
-    if (captureElement?.hasPointerCapture?.(pan.pointerId)) captureElement.releasePointerCapture(pan.pointerId);
+    if (pan.pointerId >= 0 && captureElement) {
+      try {
+        if (captureElement.hasPointerCapture(pan.pointerId)) captureElement.releasePointerCapture(pan.pointerId);
+      } catch {
+        // Capture may already be gone.
+      }
+    }
     if (pan.target === 'map') onMapPlacementChange?.(placementRef.current);
     setPanning(false);
   };
 
-  const attachMiddlePanWindowListeners = (pointerId: number) => {
+  const middlePanMatches = (pan: PanGesture | null, pointerId: number | null): pan is PanGesture =>
+    !!pan && (pointerId === null || pan.pointerId === pointerId);
+
+  const attachMiddlePanWindowListeners = (pointerId: number | null) => {
     middlePanCleanupRef.current?.();
     const handlePointerMove = (moveEvent: PointerEvent) => {
       const pan = panRef.current;
-      if (!pan || pan.pointerId !== pointerId) return;
+      if (!middlePanMatches(pan, pointerId)) return;
       lastMapPointerRef.current = { clientX: moveEvent.clientX, clientY: moveEvent.clientY };
       queuePanPoint(pan, moveEvent.clientX, moveEvent.clientY);
     };
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const pan = panRef.current;
-      if (!pan || pan.pointerId !== pointerId) return;
+      if (!middlePanMatches(pan, pointerId)) return;
       lastMapPointerRef.current = { clientX: moveEvent.clientX, clientY: moveEvent.clientY };
-      if ((moveEvent.buttons & 4) === 0) {
-        finishPanAt(pan, moveEvent.clientX, moveEvent.clientY, viewportRef.current);
-        return;
-      }
       queuePanPoint(pan, moveEvent.clientX, moveEvent.clientY);
     };
     const handlePointerEnd = (endEvent: PointerEvent) => {
       const pan = panRef.current;
-      if (!pan || pan.pointerId !== pointerId) return;
+      if (!middlePanMatches(pan, pointerId)) return;
       finishPanAt(pan, endEvent.clientX, endEvent.clientY, viewportRef.current);
     };
     const handleMouseUp = (upEvent: MouseEvent) => {
       if (upEvent.button !== 1) return;
       const pan = panRef.current;
-      if (!pan || pan.pointerId !== pointerId) return;
+      if (!middlePanMatches(pan, pointerId)) return;
       finishPanAt(pan, upEvent.clientX, upEvent.clientY, viewportRef.current);
     };
     const handleBlur = () => {
       const pan = panRef.current;
-      if (!pan || pan.pointerId !== pointerId) return;
+      if (!middlePanMatches(pan, pointerId)) return;
       const point = pendingPanPointRef.current ?? lastMapPointerRef.current ?? { clientX: pan.startX, clientY: pan.startY };
       finishPanAt(pan, point.clientX, point.clientY, viewportRef.current);
     };
     window.addEventListener('pointermove', handlePointerMove, true);
     window.addEventListener('pointerup', handlePointerEnd, true);
-    window.addEventListener('pointercancel', handlePointerEnd, true);
     window.addEventListener('mousemove', handleMouseMove, true);
     window.addEventListener('mouseup', handleMouseUp, true);
     window.addEventListener('blur', handleBlur);
     const cleanup = () => {
       window.removeEventListener('pointermove', handlePointerMove, true);
       window.removeEventListener('pointerup', handlePointerEnd, true);
-      window.removeEventListener('pointercancel', handlePointerEnd, true);
       window.removeEventListener('mousemove', handleMouseMove, true);
       window.removeEventListener('mouseup', handleMouseUp, true);
       window.removeEventListener('blur', handleBlur);
@@ -3529,7 +3596,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (!captureCalibrationPoint(event) && !beginVisualMeasurement(event) && !beginDrawing(event) && !beginFog(event) && !beginSelection(event)) beginPan(event);
   };
   const handleViewportPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button === 1) {
+    if (event.button === 1 || ((event.buttons ?? 0) & 4) === 4) {
       setActiveSessionMapTool('move');
       beginPan(event);
       event.stopPropagation();
@@ -4267,9 +4334,13 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       }}
       onPointerDownCapture={handleViewportPointerDownCapture}
       onMouseDownCapture={(event) => {
-        if (event.button === 1) {
+        if (event.button === 1 || ((event.buttons ?? 0) & 4) === 4) {
           event.preventDefault();
           event.stopPropagation();
+          if (!panRef.current) {
+            setActiveSessionMapTool('move');
+            startMiddlePanAt(event.clientX, event.clientY, null, null);
+          }
         }
       }}
       onPointerDown={handleViewportPointerDown}
