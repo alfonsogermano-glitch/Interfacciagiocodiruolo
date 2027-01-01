@@ -1559,7 +1559,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   onMapPlacementChangeRef.current = onMapPlacementChange;
 
   useEffect(() => {
-    if (!tokenMenu && !drawingMenu && !poiMenu) return;
+    if (!tokenMenu && !drawingMenu && !poiMenu && !fogMenu && !fogSelectionMenu && !selectionMenu) return;
     const closeMenus = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Element && target.closest('[role="menu"], [data-map-paste-action]')) return;
@@ -1567,10 +1567,12 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       setDrawingMenu(null);
       setPoiMenu(null);
       setFogMenu(null);
+      setFogSelectionMenu(null);
+      setSelectionMenu(null);
     };
-    document.addEventListener('pointerdown', closeMenus);
-    return () => document.removeEventListener('pointerdown', closeMenus);
-  }, [tokenMenu, drawingMenu, poiMenu]);
+    document.addEventListener('pointerdown', closeMenus, true);
+    return () => document.removeEventListener('pointerdown', closeMenus, true);
+  }, [tokenMenu, drawingMenu, poiMenu, fogMenu, fogSelectionMenu, selectionMenu]);
   useEffect(() => {
     if (!drawingMenu) setDrawingMenuDetached(false);
   }, [drawingMenu]);
@@ -4699,7 +4701,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       else pois.forEach((poi) => onPoiChange?.(poi.id, update));
     }
     if (fogs.length) onFogsChange?.(fogs.map((fog) => fog.id), { locked });
-    setSelectionMenu(null);
   };
 
   const toggleSelectionPin = () => {
@@ -4719,7 +4720,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       if (onPoisChange) onPoisChange(pois.map((poi) => poi.id), update);
       else pois.forEach((poi) => onPoiChange?.(poi.id, update));
     }
-    setSelectionMenu(null);
   };
 
   const deselectMapSelection = () => {
@@ -4896,15 +4896,6 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     return true;
   };
-
-  useEffect(() => {
-    if (!selectionMenu) return;
-    const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element)?.closest('[data-map-selection-menu]')) setSelectionMenu(null);
-    };
-    document.addEventListener('pointerdown', close, true);
-    return () => document.removeEventListener('pointerdown', close, true);
-  }, [selectionMenu]);
 
   useEffect(() => {
     if (selectedTokenIds.size + selectedDrawingIds.size + selectedPoiIds.size + selectedFogIds.size === 0) setSelectionMenu(null);
@@ -5849,7 +5840,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
           <div data-map-interactive data-map-selection-menu role="menu" aria-label="Azioni selezione" className="absolute z-[10050] w-[260px] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-panel)] p-3 text-xs text-[var(--dash-text)] shadow-2xl" style={{ left: selectionMenu.x, top: selectionMenu.y }} onPointerDown={(event) => event.stopPropagation()} onContextMenu={(event) => event.preventDefault()}>
             <div className="flex items-center justify-between gap-2 border-b border-[var(--dash-border-soft)] pb-2">
               <span className="text-sm font-semibold text-[var(--dash-text-strong)]">Selezione</span>
-              <span className="rounded-full bg-[var(--dash-accent)]/20 px-2 py-0.5 text-xs font-semibold text-[var(--dash-text-strong)]">{selectedElementCount}</span>
+              <span className="flex items-center gap-1.5">
+                {allLocked && <Lock data-static-icon className="h-4 w-4 text-amber-300" />}
+                {allPinned && <Pin data-static-icon className="h-4 w-4 text-amber-300" />}
+                <span className="rounded-full bg-[var(--dash-accent)]/20 px-2 py-0.5 text-xs font-semibold text-[var(--dash-text-strong)]">{selectedElementCount}</span>
+              </span>
             </div>
             <p className="mt-1.5 text-[10px] leading-relaxed text-[var(--dash-muted)]">
               {tokens.length} token · {drawings.length} figure/testi · {pois.length} PDI · {fogs.length} nebbia
@@ -6422,11 +6417,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     ))}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="flex items-center justify-between">
+                    <label className="flex items-center gap-2">
                       Interno
                       <input type="color" aria-label="Colore interno testo figura" value={drawing.text.color} onChange={(event) => updateText({ color: event.target.value })} />
                     </label>
-                    <label className="flex items-center justify-between">
+                    <label className="flex items-center gap-2">
                       Bordo
                       <input type="color" aria-label="Colore bordo testo figura" value={drawing.text.strokeColor} onChange={(event) => updateText({ strokeColor: event.target.value })} />
                     </label>
