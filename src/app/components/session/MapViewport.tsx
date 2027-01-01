@@ -2933,45 +2933,31 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         { x: bounds.x, y: bounds.y + bounds.height },
       ];
       selected = mapTokens.filter((token) => canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && rectangleCoverage(getTokenBounds(token, gridSettings.cellSize), bounds) > 0);
-      selectedDrawings = mapDrawings.filter(
-        (drawing) =>
-           !drawing.pinned &&
-           (isOwner || !drawing.locked) &&
-           !isBoundsFullyFogCovered(getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0)) &&
-          (drawing.points?.length
-            ? drawingPathIntersectsPolygon(drawing, rectangle)
-            : rectangleCoverage(
-                {
-                  x: drawing.x,
-                  y: drawing.y,
-                  width: drawing.width,
-                  height: drawing.height,
-                },
-                bounds,
-              ) > 0),
-      );
+      selectedDrawings = mapDrawings.filter((drawing) => {
+        if (drawing.pinned || (!isOwner && drawing.locked)) return false;
+        // Text bounds can differ from stored width/height (font metrics/edits): use
+        // the same measured bounds used to render the text for marquee selection.
+        const rendered = withMeasuredTextBounds(drawing);
+        const drawingBounds = getRotatedRectBounds(rendered, rendered.width, rendered.height, rendered.rotation ?? 0);
+        if (isBoundsFullyFogCovered(drawingBounds)) return false;
+        return rendered.points?.length
+          ? drawingPathIntersectsPolygon(rendered, rectangle)
+          : rectangleCoverage({ x: rendered.x, y: rendered.y, width: rendered.width, height: rendered.height }, bounds) > 0;
+      });
       selectedPois = mapPois.filter((poi) => canSelectPoi(poi) && rectangleCoverage(poiBounds(poi), bounds) > 0);
       selectedFogs = mapFog.filter((fog) => canSelectFog(fog) && fogIntersectsPolygon(fog, rectangle));
     } else if (gesture.points.length >= 3 && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) <= 24 / view.scale) {
       const polygon = [...gesture.points, gesture.start];
       selected = mapTokens.filter((token) => canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && polygonCoverage(getTokenBounds(token, gridSettings.cellSize), polygon) > 0);
-      selectedDrawings = mapDrawings.filter(
-        (drawing) =>
-           !drawing.pinned &&
-           (isOwner || !drawing.locked) &&
-           !isBoundsFullyFogCovered(getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0)) &&
-          (drawing.points?.length
-            ? drawingPathIntersectsPolygon(drawing, polygon)
-            : polygonCoverage(
-                {
-                  x: drawing.x,
-                  y: drawing.y,
-                  width: drawing.width,
-                  height: drawing.height,
-                },
-                polygon,
-              ) > 0),
-      );
+      selectedDrawings = mapDrawings.filter((drawing) => {
+        if (drawing.pinned || (!isOwner && drawing.locked)) return false;
+        const rendered = withMeasuredTextBounds(drawing);
+        const drawingBounds = getRotatedRectBounds(rendered, rendered.width, rendered.height, rendered.rotation ?? 0);
+        if (isBoundsFullyFogCovered(drawingBounds)) return false;
+        return rendered.points?.length
+          ? drawingPathIntersectsPolygon(rendered, polygon)
+          : polygonCoverage({ x: rendered.x, y: rendered.y, width: rendered.width, height: rendered.height }, polygon) > 0;
+      });
       selectedPois = mapPois.filter((poi) => canSelectPoi(poi) && polygonCoverage(poiBounds(poi), polygon) > 0);
       selectedFogs = mapFog.filter((fog) => canSelectFog(fog) && fogIntersectsPolygon(fog, polygon));
     }
