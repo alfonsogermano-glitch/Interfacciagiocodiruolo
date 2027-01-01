@@ -3495,7 +3495,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     return buildFog(gesture.mode, points, fogOperation, fogStyle);
   };
   const snapFogPointToGrid = (point: SessionMapPoint) => {
-    if (!fogSettings.gridSnapEnabled || gridSettings.cellSize <= 0) return point;
+    if (gridSettings.cellSize <= 0 || fogSettings.gridSnapMode === 'off') return point;
+    if (fogSettings.gridSnapMode === 'default') return snapToSessionGrid(point, gridSettings);
     if (gridSettings.type !== 'square') return snapToSessionGrid(point, { ...gridSettings, snap: true });
     const step = fogSettings.gridSnapMode === 'full-step' ? gridSettings.cellSize : gridSettings.cellSize / 2;
     const originX = gridSettings.originX ?? 0; const originY = gridSettings.originY ?? 0;

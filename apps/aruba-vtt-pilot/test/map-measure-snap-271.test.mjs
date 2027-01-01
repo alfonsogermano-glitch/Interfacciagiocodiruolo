@@ -3,25 +3,30 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 
-test('Measure has an independent snap override with default/full/half/off modes',()=>{
+test('Measure and Fog snaps show the grid default until overridden, then cycle full/half/off and persist',()=>{
  const store=read('../../../src/app/components/session/mapToolStore.ts');
  const topbar=read('../../../src/app/layout/TopBar.tsx');
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
+ // Shared snap modes and persisted local preferences for Measure and Fog.
  assert.match(store,/export type SessionMapMeasureSnapMode = 'default' \| 'full-step' \| 'half-step' \| 'off';/);
+ assert.match(store,/export type SessionMapSnapMode = SessionMapMeasureSnapMode;/);
+ assert.match(store,/gridSnapMode: SessionMapSnapMode/);
+ assert.match(store,/hollowgate\.map-measure-preferences/);
+ assert.match(store,/hollowgate\.map-fog-preferences/);
  assert.match(store,/export function setSessionMapMeasureSnapMode\(mode: SessionMapMeasureSnapMode\)/);
  assert.match(store,/export function useSessionMapMeasureSnapMode\(\)/);
- assert.match(store,/hollowgate\.map-measure-preferences/);
+ // Default visual follows the current grid snap setting.
+ assert.match(topbar,/const gridDefaultSnapMode: Exclude<SessionMapSnapMode, 'default'> = !gridSettings\.snap/);
+ assert.match(topbar,/\? 'off'\s*: gridSettings\.type === 'square' && \(gridSettings\.squareSnapMode \?\? 'half-step'\) === 'half-step'\s*\? 'half-step'\s*: 'full-step';/);
+ assert.match(topbar,/const effectiveMeasureSnapMode = measureSnapMode === 'default' \? gridDefaultSnapMode : measureSnapMode;/);
+ assert.match(topbar,/const effectiveFogSnapMode = fogSettings\.gridSnapMode === 'default' \? gridDefaultSnapMode : fogSettings\.gridSnapMode;/);
+ // Clicking uses the fixed full-step -> half-step -> off cycle (default starts at full-step).
+ assert.match(topbar,/const nextToolSnapMode = \(mode: SessionMapSnapMode\): Exclude<SessionMapSnapMode, 'default'> => mode === 'default' \|\| mode === 'off'\s*\? 'full-step'\s*: mode === 'full-step'\s*\? 'half-step'\s*: 'off';/);
  assert.match(topbar,/data-measure-grid-snap/);
- assert.match(topbar,/const order = \['default', 'full-step', 'half-step', 'off'\] as const;/);
- assert.match(topbar,/setSessionMapMeasureSnapMode\(order\[\(order\.indexOf\(measureSnapMode\) \+ 1\) % order\.length\]\);/);
- assert.match(topbar,/Snap misura: predefinito griglia/);
- assert.match(topbar,/Snap misura: passo intero/);
- assert.match(topbar,/Snap misura: mezzo passo/);
- assert.match(topbar,/Snap misura: disattivato/);
- assert.match(viewport,/const measureSnapMode = useSessionMapMeasureSnapMode\(\);/);
- assert.match(viewport,/const snapMeasurePointToGrid = \(point: SessionMapPoint\) => \{/);
- assert.match(viewport,/if \(measureSnapMode === 'off' \|\| gridSettings\.cellSize <= 0\) return point;/);
- assert.match(viewport,/if \(measureSnapMode === 'default'\) return snapToSessionGrid\(point, gridSettings\);/);
- assert.match(viewport,/const step = measureSnapMode === 'full-step' \? gridSettings\.cellSize : gridSettings\.cellSize \/ 2;/);
- assert.match(viewport,/return point \? snapMeasurePointToGrid\(point\) : null;/);
+ assert.match(topbar,/setSessionMapMeasureSnapMode\(nextToolSnapMode\(measureSnapMode\)\)/);
+ assert.match(topbar,/data-fog-grid-snap/);
+ assert.match(topbar,/updateSessionMapFogSettings\(\{ gridSnapMode: nextToolSnapMode\(fogSettings\.gridSnapMode\) \}\)/);
+ // Both tools follow the grid in default mode and honor their own override otherwise.
+ assert.match(viewport,/if \(measureSnapMode === 'off' \|\| gridSettings\.cellSize <= 0\) return point;\s*if \(measureSnapMode === 'default'\) return snapToSessionGrid\(point, gridSettings\);/);
+ assert.match(viewport,/if \(gridSettings\.cellSize <= 0 \|\| fogSettings\.gridSnapMode === 'off'\) return point;\s*if \(fogSettings\.gridSnapMode === 'default'\) return snapToSessionGrid\(point, gridSettings\);/);
 });

@@ -7,11 +7,12 @@ export type SessionMapTool = 'move' | 'select' | 'grid' | 'measure' | 'draw' | '
 export type SessionMapSelectionMode = 'rectangle' | 'freehand';
 export type SessionMapMeasureMode = 'line' | 'circle' | 'cone' | 'visibility';
 export type SessionMapMeasureSnapMode = 'default' | 'full-step' | 'half-step' | 'off';
+export type SessionMapSnapMode = SessionMapMeasureSnapMode;
 export type SessionMapDrawMode = 'grab' | 'freehand' | 'polygon' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'hexagon' | 'text' | 'eraser';
 export type SessionMapFogMode = 'grab' | 'room-fill' | 'quick-select' | 'polygon' | 'freehand' | 'rectangle' | 'circle' | 'triangle' | 'hexagon' | 'cutter';
 export type SessionMapFogOperation = 'cover' | 'reveal';
 export type SessionMapFogOverlapMode = 'fit' | 'trim' | 'join' | 'overlay';
-export type SessionMapFogSettings = { mode: SessionMapFogMode; operation: SessionMapFogOperation; magnetEnabled: boolean; gridSnapEnabled: boolean; gridSnapMode: 'half-step' | 'full-step'; previewAsPlayer: boolean; overlapMode: SessionMapFogOverlapMode; color: string; strokeWidth: number; styleRevision: number; fullMapCovered: boolean };
+export type SessionMapFogSettings = { mode: SessionMapFogMode; operation: SessionMapFogOperation; magnetEnabled: boolean; gridSnapMode: SessionMapSnapMode; previewAsPlayer: boolean; overlapMode: SessionMapFogOverlapMode; color: string; strokeWidth: number; styleRevision: number; fullMapCovered: boolean };
 export type SessionMapDrawingStyle = { strokeColor: string; fillColor: string; strokeWidth: number; opacity: number; fillOpacity: number; lineStyle: 'solid' | 'dashed' | 'dotted' | 'dash-dot' | 'long-dash' };
 export type SessionMapTextStyle = { content: string; fontSize: number; fontFamily: string; bold: boolean; italic: boolean; underline: boolean; strike: boolean; align: 'left' | 'center' | 'right'; color: string; strokeColor: string; horizontalScale: number; orientation: 'horizontal' | 'vertical' };
 export const DEFAULT_SESSION_DRAW_STYLE: SessionMapDrawingStyle = { strokeColor: '#22d3ee', fillColor: '#22d3ee', strokeWidth: 4, opacity: 1, fillOpacity: 0.18, lineStyle: 'solid' };
@@ -19,15 +20,25 @@ export const DEFAULT_SESSION_TEXT_STYLE: SessionMapTextStyle = { content: 'Testo
 export const DEFAULT_SESSION_GRID: SessionGridSettings = { visible: true, type: 'square', lineStyle: 'solid', color: '#38bdf8', opacity: 0, snap: false, squareSnapMode: 'half-step', distance: 5, unit: 'Metri', cellSize: 100 };
 const FOG_PREFERENCES_STORAGE_KEY = 'hollowgate.map-fog-preferences';
 
-function loadFogPreferences(): Pick<SessionMapFogSettings, 'magnetEnabled' | 'gridSnapEnabled' | 'gridSnapMode'> {
-  const defaults = { magnetEnabled: true, gridSnapEnabled: false, gridSnapMode: 'half-step' as const };
+function isToolSnapMode(value: unknown): value is SessionMapSnapMode {
+  return value === 'default' || value === 'full-step' || value === 'half-step' || value === 'off';
+}
+function loadFogPreferences(): Pick<SessionMapFogSettings, 'magnetEnabled' | 'gridSnapMode'> {
+  const defaults = { magnetEnabled: true, gridSnapMode: 'default' as const };
   if (typeof window === 'undefined') return defaults;
   try {
     const stored = JSON.parse(window.localStorage.getItem(FOG_PREFERENCES_STORAGE_KEY) ?? 'null');
+    let gridSnapMode: SessionMapSnapMode = defaults.gridSnapMode;
+    if (typeof stored?.gridSnapEnabled === 'boolean') {
+      gridSnapMode = stored.gridSnapEnabled
+        ? (stored.gridSnapMode === 'full-step' ? 'full-step' : 'half-step')
+        : 'off';
+    } else if (isToolSnapMode(stored?.gridSnapMode)) {
+      gridSnapMode = stored.gridSnapMode;
+    }
     return {
       magnetEnabled: typeof stored?.magnetEnabled === 'boolean' ? stored.magnetEnabled : defaults.magnetEnabled,
-      gridSnapEnabled: typeof stored?.gridSnapEnabled === 'boolean' ? stored.gridSnapEnabled : defaults.gridSnapEnabled,
-      gridSnapMode: stored?.gridSnapMode === 'full-step' || stored?.gridSnapMode === 'half-step' ? stored.gridSnapMode : defaults.gridSnapMode,
+      gridSnapMode,
     };
   } catch {
     return defaults;
@@ -157,7 +168,7 @@ function loadMeasureSnapMode(): SessionMapMeasureSnapMode {
   if (typeof window === 'undefined') return 'default';
   try {
     const stored = JSON.parse(window.localStorage.getItem(MEASURE_PREFERENCES_STORAGE_KEY) ?? 'null');
-    if (stored?.snapMode === 'default' || stored?.snapMode === 'full-step' || stored?.snapMode === 'half-step' || stored?.snapMode === 'off') return stored.snapMode;
+    if (isToolSnapMode(stored?.snapMode)) return stored.snapMode;
   } catch { /* Storage may be unavailable; default follows the grid snap setting. */ }
   return 'default';
 }
@@ -199,9 +210,9 @@ export function requestSessionMapDrawingClear() { clearDrawingsHandler?.(); }
 export function updateSessionMapFogSettings(update: Partial<SessionMapFogSettings>) {
   const styleChanged = (update.color !== undefined && update.color !== fogSettings.color) || (update.strokeWidth !== undefined && update.strokeWidth !== fogSettings.strokeWidth);
   fogSettings = { ...fogSettings, ...update, styleRevision: styleChanged ? fogSettings.styleRevision + 1 : fogSettings.styleRevision };
-  if (update.magnetEnabled !== undefined || update.gridSnapEnabled !== undefined || update.gridSnapMode !== undefined) {
+  if (update.magnetEnabled !== undefined || update.gridSnapMode !== undefined) {
     try {
-      window.localStorage.setItem(FOG_PREFERENCES_STORAGE_KEY, JSON.stringify({ magnetEnabled: fogSettings.magnetEnabled, gridSnapEnabled: fogSettings.gridSnapEnabled, gridSnapMode: fogSettings.gridSnapMode }));
+      window.localStorage.setItem(FOG_PREFERENCES_STORAGE_KEY, JSON.stringify({ magnetEnabled: fogSettings.magnetEnabled, gridSnapMode: fogSettings.gridSnapMode }));
     } catch { /* Storage may be unavailable; settings still work for the current session. */ }
   }
   fogSnapshot = fogSettings;

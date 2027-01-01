@@ -8,7 +8,7 @@ import { useCampaign } from '../campaigns/CampaignContext';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '../components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { usePortalContainer } from '../components/ui/portal-container';
-import { requestSessionMapCenter, requestSessionMapDrawingClear, requestSessionMapFit, requestSessionMapFogClear, requestSessionMapFogCoverFullMap, requestSessionMapFogSelectionClear, requestSessionMapRedo, requestSessionMapUndo, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapDrawMode, setSessionMapMeasureMode, setSessionMapMeasureSnapMode, setSessionMapMeasurementsVisibleToAll, setSessionMapSelectionArmed, setSessionMapSelectionMode, updateSessionGrid, updateSessionMapDrawStyle, updateSessionMapFogSettings, updateSessionMapTextStyle, useActiveSessionMapTool, useSessionGrid, useSessionMapCalibrationActive, useSessionMapCenterAvailable, useSessionMapDrawSettings, useSessionMapFitAvailable, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasureSnapMode, useSessionMapMeasurementsVisibleToAll, useSessionMapReady, useSessionMapRedoAvailable, useSessionMapSelectionArmed, useSessionMapSelectionMode, useSessionMapUndoAvailable, type SessionMapDrawMode, type SessionMapFogMode, type SessionMapMeasureMode } from '../components/session/mapToolStore';
+import { requestSessionMapCenter, requestSessionMapDrawingClear, requestSessionMapFit, requestSessionMapFogClear, requestSessionMapFogCoverFullMap, requestSessionMapFogSelectionClear, requestSessionMapRedo, requestSessionMapUndo, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapDrawMode, setSessionMapMeasureMode, setSessionMapMeasureSnapMode, setSessionMapMeasurementsVisibleToAll, setSessionMapSelectionArmed, setSessionMapSelectionMode, updateSessionGrid, updateSessionMapDrawStyle, updateSessionMapFogSettings, updateSessionMapTextStyle, useActiveSessionMapTool, useSessionGrid, useSessionMapCalibrationActive, useSessionMapCenterAvailable, useSessionMapDrawSettings, useSessionMapFitAvailable, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasureSnapMode, useSessionMapMeasurementsVisibleToAll, useSessionMapReady, useSessionMapRedoAvailable, useSessionMapSelectionArmed, useSessionMapSelectionMode, useSessionMapUndoAvailable, type SessionMapDrawMode, type SessionMapFogMode, type SessionMapMeasureMode, type SessionMapSnapMode } from '../components/session/mapToolStore';
 
 import { projectId } from '/utils/supabase/info';
 const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;
@@ -271,6 +271,19 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
   const fogSettings = useSessionMapFogSettings();
   const sessionMapReady = useSessionMapReady();
   const { settings: gridSettings, editable: gridEditable } = useSessionGrid();
+  const gridDefaultSnapMode: Exclude<SessionMapSnapMode, 'default'> = !gridSettings.snap
+    ? 'off'
+    : gridSettings.type === 'square' && (gridSettings.squareSnapMode ?? 'half-step') === 'half-step'
+      ? 'half-step'
+      : 'full-step';
+  const effectiveMeasureSnapMode = measureSnapMode === 'default' ? gridDefaultSnapMode : measureSnapMode;
+  const effectiveFogSnapMode = fogSettings.gridSnapMode === 'default' ? gridDefaultSnapMode : fogSettings.gridSnapMode;
+  const nextToolSnapMode = (mode: SessionMapSnapMode): Exclude<SessionMapSnapMode, 'default'> => mode === 'default' || mode === 'off'
+    ? 'full-step'
+    : mode === 'full-step'
+      ? 'half-step'
+      : 'off';
+  const toolSnapLabel = (mode: Exclude<SessionMapSnapMode, 'default'>) => mode === 'full-step' ? 'passo intero' : mode === 'half-step' ? 'mezzo passo' : 'disattivato';
   const mapFitAvailable = useSessionMapFitAvailable();
   const mapCenterAvailable = useSessionMapCenterAvailable();
   const mapCalibrationActive = useSessionMapCalibrationActive();
@@ -768,19 +781,18 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                     <button
                       type="button"
                       data-measure-grid-snap
-                      aria-label={measureSnapMode === 'default' ? 'Snap misura: predefinito griglia' : measureSnapMode === 'full-step' ? 'Snap misura: passo intero' : measureSnapMode === 'half-step' ? 'Snap misura: mezzo passo' : 'Snap misura: disattivato'}
-                      aria-pressed={measureSnapMode === 'full-step' || measureSnapMode === 'half-step' || (measureSnapMode === 'default' && gridSettings.snap)}
-                      onClick={() => {
-                        const order = ['default', 'full-step', 'half-step', 'off'] as const;
-                        setSessionMapMeasureSnapMode(order[(order.indexOf(measureSnapMode) + 1) % order.length]);
-                      }}
-                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${measureSnapMode === 'full-step' || measureSnapMode === 'half-step' || (measureSnapMode === 'default' && gridSettings.snap) ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
+                      aria-label={`Snap misura: ${toolSnapLabel(effectiveMeasureSnapMode)}${measureSnapMode === 'default' ? ' (predefinito griglia)' : ''}`}
+                      aria-pressed={effectiveMeasureSnapMode === 'full-step' || effectiveMeasureSnapMode === 'half-step'}
+                      onClick={() => setSessionMapMeasureSnapMode(nextToolSnapMode(measureSnapMode))}
+                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${effectiveMeasureSnapMode === 'full-step' || effectiveMeasureSnapMode === 'half-step' ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
                     >
-                      {measureSnapMode === 'off' ? <CircleMinus data-static-icon className="h-4 w-4" /> : measureSnapMode === 'half-step' ? <Grid3X3 data-static-icon className="h-4 w-4" /> : <Grid2X2 data-static-icon className="h-4 w-4" />}
+                      {effectiveMeasureSnapMode === 'off' ? <CircleMinus data-static-icon className="h-4 w-4" /> : effectiveMeasureSnapMode === 'half-step' ? <Grid3X3 data-static-icon className="h-4 w-4" /> : <Grid2X2 data-static-icon className="h-4 w-4" />}
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom">
-                    {measureSnapMode === 'default' ? 'Snap misura: predefinito griglia (clic: passo intero)' : measureSnapMode === 'full-step' ? 'Snap misura: passo intero (clic: mezzo passo)' : measureSnapMode === 'half-step' ? 'Snap misura: mezzo passo (clic: disattiva)' : 'Snap misura: disattivato (clic: predefinito griglia)'}
+                    {measureSnapMode === 'default'
+                      ? `Snap misura: predefinito griglia (${toolSnapLabel(effectiveMeasureSnapMode)}) — clic: ${toolSnapLabel(nextToolSnapMode(measureSnapMode))}`
+                      : `Snap misura: ${toolSnapLabel(measureSnapMode)} (clic: ${toolSnapLabel(nextToolSnapMode(measureSnapMode))})`}
                   </TooltipContent>
                 </Tooltip>
               </div>,
@@ -799,8 +811,12 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                     <TooltipContent side="bottom">Calamita tra figure Nebbia</TooltipContent>
                   </Tooltip>
                   <Tooltip open={fogTooltip === 'grid-snap'}>
-                    <TooltipTrigger asChild><button {...fogTooltipEvents('grid-snap')} type="button" aria-label={!fogSettings.gridSnapEnabled ? 'Snap nebbia disattivato' : fogSettings.gridSnapMode === 'full-step' ? 'Snap nebbia: passo intero' : 'Snap nebbia: mezzo passo'} aria-pressed={fogSettings.gridSnapEnabled} onClick={() => { if (!fogSettings.gridSnapEnabled) updateSessionMapFogSettings({ gridSnapEnabled: true, gridSnapMode: 'full-step' }); else if (fogSettings.gridSnapMode === 'full-step') updateSessionMapFogSettings({ gridSnapMode: 'half-step' }); else updateSessionMapFogSettings({ gridSnapEnabled: false }); }} className={`grid h-9 w-9 place-items-center rounded-md border ${fogSettings.gridSnapEnabled ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)]'}`}>{fogSettings.gridSnapEnabled && fogSettings.gridSnapMode === 'half-step' ? <Grid3X3 data-static-icon className="h-4.5 w-4.5" /> : <Grid2X2 data-static-icon className="h-4.5 w-4.5" />}</button></TooltipTrigger>
-                    <TooltipContent side="bottom">{!fogSettings.gridSnapEnabled ? 'Snap griglia: disattivato (clic: passo intero)' : fogSettings.gridSnapMode === 'full-step' ? 'Snap griglia: passo intero (clic: mezzo passo)' : 'Snap griglia: mezzo passo (clic: disattiva)'}</TooltipContent>
+                    <TooltipTrigger asChild><button {...fogTooltipEvents('grid-snap')} type="button" data-fog-grid-snap aria-label={`Snap nebbia: ${toolSnapLabel(effectiveFogSnapMode)}${fogSettings.gridSnapMode === 'default' ? ' (predefinito griglia)' : ''}`} aria-pressed={effectiveFogSnapMode === 'full-step' || effectiveFogSnapMode === 'half-step'} onClick={() => updateSessionMapFogSettings({ gridSnapMode: nextToolSnapMode(fogSettings.gridSnapMode) })} className={`grid h-9 w-9 place-items-center rounded-md border ${effectiveFogSnapMode === 'full-step' || effectiveFogSnapMode === 'half-step' ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)]'}`}>{effectiveFogSnapMode === 'off' ? <CircleMinus data-static-icon className="h-4.5 w-4.5" /> : effectiveFogSnapMode === 'half-step' ? <Grid3X3 data-static-icon className="h-4.5 w-4.5" /> : <Grid2X2 data-static-icon className="h-4.5 w-4.5" />}</button></TooltipTrigger>
+                    <TooltipContent side="bottom">
+                      {fogSettings.gridSnapMode === 'default'
+                        ? `Snap nebbia: predefinito griglia (${toolSnapLabel(effectiveFogSnapMode)}) — clic: ${toolSnapLabel(nextToolSnapMode(fogSettings.gridSnapMode))}`
+                        : `Snap nebbia: ${toolSnapLabel(fogSettings.gridSnapMode)} (clic: ${toolSnapLabel(nextToolSnapMode(fogSettings.gridSnapMode))})`}
+                    </TooltipContent>
                   </Tooltip>
                   <span className="mx-1 h-6 w-px bg-[var(--dash-border-soft)]" />
                   {(
