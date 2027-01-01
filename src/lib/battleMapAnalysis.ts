@@ -206,6 +206,44 @@ function makeIntegral(mask: Uint8Array, width: number, height: number) {
   return integral;
 }
 
+function filterBarrierIslands(mask: Uint8Array, width: number, height: number): Uint8Array {
+  const length = width * height;
+  const seen = new Uint8Array(length);
+  const out = new Uint8Array(length);
+  const queue = new Int32Array(length);
+  const minSpan = Math.max(8, Math.round(Math.max(width, height) * 0.016));
+  const minArea = Math.max(40, Math.round(length * 0.00015));
+  for (let start = 0; start < length; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let head = 0;
+    let tail = 1;
+    queue[0] = start;
+    seen[start] = 1;
+    let minX = width; let minY = height; let maxX = 0; let maxY = 0;
+    while (head < tail) {
+      const cell = queue[head++];
+      const x = cell % width;
+      const y = Math.floor(cell / width);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (const next of [cell - 1, cell + 1, cell - width, cell + width]) {
+        if (next < 0 || next >= length || seen[next] || !mask[next]) continue;
+        if (Math.abs((next % width) - x) > 1) continue;
+        seen[next] = 1;
+        queue[tail++] = next;
+      }
+    }
+    // Text glyphs, small furniture and speckles are isolated barrier islands;
+    // walls and partitions are large connected structures.
+    if (tail >= minArea || maxX - minX + 1 >= minSpan || maxY - minY + 1 >= minSpan) {
+      for (let i = 0; i < tail; i++) out[queue[i]] = 1;
+    }
+  }
+  return out;
+}
+
 function boxMorph(mask: Uint8Array, width: number, height: number, radius: number, mode: 'dilate' | 'erode'): Uint8Array {
   if (radius <= 0) return mask;
   const integral = makeIntegral(mask, width, height);
@@ -304,7 +342,8 @@ export function detectRoomPolygonInRaster(raster: RoomFillRaster, seedXInput: nu
       seedOffsets.push([Math.round(dx * distance * 0.75), Math.round(dy * distance * 0.75)]);
     }
   }
-  const tryBarrier = (barrier: Uint8Array) => {
+  const tryBarrier = (rawBarrier: Uint8Array, removeIslands = false) => {
+    const barrier = removeIslands ? filterBarrierIslands(rawBarrier, width, height) : rawBarrier;
     const baseRadius = Math.max(2, Math.round(Math.max(width, height) * 0.006));
     const radii = [...new Set([baseRadius, Math.round(baseRadius * 1.6), Math.round(baseRadius * 2.3), baseRadius * 3, baseRadius * 4])];
     for (const radius of radii) {
@@ -331,8 +370,18 @@ export function detectRoomPolygonInRaster(raster: RoomFillRaster, seedXInput: nu
   };
   // First try a strict wall threshold (clean floor plans); if thin/noisy walls
   // leave a gap, retry with a more permissive threshold.
-  const strictPolygon = tryBarrier(darkWallBarrier(13, 72));
-  if (strictPolygon) return strictPolygon;
+  const strictWalls = darkWallBarrier(13, 72);
+  let best = tryBarrier(strictWalls);
+  let bestArea = best ? polygonArea(best) : 0;
+  if (best && bestArea >= length * 0.0025) return best;
+  // Small rooms filled with labels/furniture can be split into tiny pockets:
+  // remove isolated speckles/glyphs and retry before falling back.
+  const cleaned = tryBarrier(strictWalls, true);
+  if (cleaned) {
+    const cleanedArea = polygonArea(cleaned);
+    if (cleanedArea > bestArea) { best = cleaned; bestArea = cleanedArea; }
+  }
+  if (best) return best;
   const loosePolygon = tryBarrier(darkWallBarrier(10, 85));
   if (loosePolygon) return loosePolygon;
   // Fallback for dark maps with light/white wall lines.
