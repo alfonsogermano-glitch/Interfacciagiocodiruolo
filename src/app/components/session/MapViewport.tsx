@@ -2932,9 +2932,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         { x: bounds.x + bounds.width, y: bounds.y + bounds.height },
         { x: bounds.x, y: bounds.y + bounds.height },
       ];
-      selected = mapTokens.filter((token) => canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && rectangleCoverage(getTokenBounds(token, gridSettings.cellSize), bounds) > 0);
+      selected = mapTokens.filter((token) => !token.pinned && !token.locked && canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && rectangleCoverage(getTokenBounds(token, gridSettings.cellSize), bounds) > 0);
       selectedDrawings = mapDrawings.filter((drawing) => {
-        if (drawing.pinned || (!isOwner && drawing.locked)) return false;
+        if (!canMoveDrawing(drawing)) return false;
         // Text bounds can differ from stored width/height (font metrics/edits): use
         // the same measured bounds used to render the text for marquee selection.
         const rendered = withMeasuredTextBounds(drawing);
@@ -2948,9 +2948,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       selectedFogs = mapFog.filter((fog) => canSelectFog(fog) && fogIntersectsPolygon(fog, rectangle));
     } else if (gesture.points.length >= 3 && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) <= 24 / view.scale) {
       const polygon = [...gesture.points, gesture.start];
-      selected = mapTokens.filter((token) => canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && polygonCoverage(getTokenBounds(token, gridSettings.cellSize), polygon) > 0);
+      selected = mapTokens.filter((token) => !token.pinned && !token.locked && canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && polygonCoverage(getTokenBounds(token, gridSettings.cellSize), polygon) > 0);
       selectedDrawings = mapDrawings.filter((drawing) => {
-        if (drawing.pinned || (!isOwner && drawing.locked)) return false;
+        if (!canMoveDrawing(drawing)) return false;
         const rendered = withMeasuredTextBounds(drawing);
         const drawingBounds = getRotatedRectBounds(rendered, rendered.width, rendered.height, rendered.rotation ?? 0);
         if (isBoundsFullyFogCovered(drawingBounds)) return false;
@@ -3990,7 +3990,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         return [candidate.id, { x: position.x, y: position.y }];
       }),
     );
-    const selectedDrawings = selectionMembers.length > 0 ? mapDrawings.filter((drawing) => selectedDrawingIds.has(drawing.id) && !drawing.pinned && (isOwner || !drawing.locked) && !isBoundsFullyFogCovered(getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0))) : [];
+    const selectedDrawings = selectionMembers.length > 0 ? mapDrawings.filter((drawing) => selectedDrawingIds.has(drawing.id) && canMoveDrawing(drawing) && !isBoundsFullyFogCovered(getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0))) : [];
     const drawingOrigins = Object.fromEntries(selectedDrawings.map((drawing) => [drawing.id, { x: drawing.x, y: drawing.y }]));
     tokenGestureRef.current = {
       pointerId: event.pointerId,
@@ -4731,8 +4731,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (calibrationActive || event.button !== 0 || (activeTool !== 'select' && activeTool !== 'move') || selectionMoveRef.current) return false;
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest('[data-selected-map-element="true"]') || target.closest('[role="slider"], input, textarea, select, [role="menu"]')) return false;
-    const tokenItems = mapTokens.filter((token) => selectedTokenIds.has(token.id) && canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))));
-    const drawingItems = mapDrawings.filter((drawing) => selectedDrawingIds.has(drawing.id) && !drawing.pinned && (isOwner || !drawing.locked) && !isBoundsFullyFogCovered(getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0)));
+    const tokenItems = mapTokens.filter((token) => selectedTokenIds.has(token.id) && !token.pinned && !token.locked && canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))));
+    const drawingItems = mapDrawings.filter((drawing) => selectedDrawingIds.has(drawing.id) && canMoveDrawing(drawing) && !isBoundsFullyFogCovered(getRotatedRectBounds(drawing, drawing.width, drawing.height, drawing.rotation ?? 0)));
     const poiItems = mapPois.filter((poi) => {
       if (!selectedPoiIds.has(poi.id) || !canMovePoi(poi)) return false;
       const size = poiDraftTransforms[poi.id]?.size ?? poi.size;
