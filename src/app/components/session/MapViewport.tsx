@@ -2855,8 +2855,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  const beginSelection = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (activeTool !== 'select' || !selectionArmed || event.button !== 0 || (event.target as Element).closest('[data-map-interactive]')) return false;
+  const beginSelection = (event: ReactPointerEvent<HTMLDivElement>, ignoreInteractive = false) => {
+    if (activeTool !== 'select' || !selectionArmed || event.button !== 0 || (!ignoreInteractive && (event.target as Element).closest('[data-map-interactive]'))) return false;
     const point = worldPoint(event);
     if (!point) return false;
     const gesture: SelectionGesture = {
@@ -3900,6 +3900,15 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       return;
     }
     if (beginSelectionMove(event)) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const blockedControl = !!target?.closest('[role="menu"], [role="dialog"], [role="slider"], input, textarea, select, [data-map-calibration-dialog]');
+    if (activeTool === 'select' && selectionArmed && event.button === 0 && !blockedControl) {
+      const selectedTarget = !!target?.closest('[data-selected-map-element="true"]');
+      if (!selectedTarget && beginSelection(event, true)) {
+        event.stopPropagation();
+        return;
+      }
+    }
     beginDepthSelectedMove(event);
   };
   const handleViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -4707,6 +4716,15 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     setSelectedDrawingId(null);
     setFogSelectionMenu(null);
     setSelectionMenu(null);
+    selectionGestureRef.current = null;
+    setSelectionDraft(null);
+    if (selectionMoveFrameRef.current !== null) {
+      window.cancelAnimationFrame(selectionMoveFrameRef.current);
+      selectionMoveFrameRef.current = null;
+    }
+    selectionMoveRef.current = null;
+    setActiveSessionMapTool('select');
+    setSessionMapSelectionArmed(true);
   };
 
   const beginSelectionMove = (event: ReactPointerEvent<HTMLDivElement>) => {
