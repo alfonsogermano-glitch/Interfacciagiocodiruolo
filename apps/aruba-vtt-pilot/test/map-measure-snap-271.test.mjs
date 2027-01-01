@@ -26,9 +26,16 @@ test('Measure and Fog snaps show the grid default until overridden, then cycle f
  // Clicking uses the fixed full-step -> half-step -> off cycle (default starts at full-step).
  assert.match(topbar,/const nextToolSnapMode = \(mode: SessionMapSnapMode\): Exclude<SessionMapSnapMode, 'default'> => mode === 'default' \|\| mode === 'off'\s*\? 'full-step'\s*: mode === 'full-step'\s*\? 'half-step'\s*: 'off';/);
  assert.match(topbar,/data-measure-grid-snap/);
- assert.match(topbar,/setSessionMapMeasureSnapMode\(nextToolSnapMode\(measureSnapMode\)\)/);
+ assert.match(topbar,/setSessionMapMeasureSnapMode\(nextToolSnapMode\(effectiveMeasureSnapMode\)\)/);
  assert.match(topbar,/data-fog-grid-snap/);
- assert.match(topbar,/updateSessionMapFogSettings\(\{ gridSnapMode: nextToolSnapMode\(fogSettings\.gridSnapMode\) \}\)/);
+ assert.match(topbar,/updateSessionMapFogSettings\(\{ gridSnapMode: nextToolSnapMode\(effectiveFogSnapMode\) \}\)/);
+ // Both tools share the classic three tooltips, without a special grid-default label.
+ assert.match(topbar,/Snap griglia: passo intero \(clic: mezzo passo\)/);
+ assert.match(topbar,/Snap griglia: mezzo passo \(clic: disattiva\)/);
+ assert.match(topbar,/Snap griglia: disattivato \(clic: passo intero\)/);
+ assert.doesNotMatch(topbar,/predefinito griglia/);
+ assert.match(topbar,/<TooltipContent side="bottom">\{toolSnapTooltip\(effectiveMeasureSnapMode\)\}<\/TooltipContent>/);
+ assert.match(topbar,/<TooltipContent side="bottom">\{toolSnapTooltip\(effectiveFogSnapMode\)\}<\/TooltipContent>/);
  // Both tools follow the grid in default mode and honor their own override otherwise.
  assert.match(viewport,/if \(measureSnapMode === 'off' \|\| gridSettings\.cellSize <= 0\) return point;\s*if \(measureSnapMode === 'default'\) return snapToSessionGrid\(point, gridSettings\);/);
  assert.match(viewport,/if \(gridSettings\.cellSize <= 0 \|\| fogSettings\.gridSnapMode === 'off'\) return point;\s*if \(fogSettings\.gridSnapMode === 'default'\) return snapToSessionGrid\(point, gridSettings\);/);
