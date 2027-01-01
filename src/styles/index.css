@@ -1013,6 +1013,11 @@ button:not(:disabled):not([aria-disabled='true']):hover:not(:has([role='button']
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none' stroke='%23e0f2fe' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 11V2M16 2l-4 4M16 2l4 4M16 21v9M16 30l-4-4M16 30l4-4M11 16H2M2 16l4-4M2 16l4 4M21 16h9M30 16l-4-4M30 16l-4 4'/%3E%3C/svg%3E") 16 16, move;
 }
 
+/* PDI: puntina oro con foro scuro, punta sul punto di click (hotspot 16 29). */
+[data-map-viewport][data-map-tool-active='pin'] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 29c-4-7-10-12-10-18a10 10 0 1 1 20 0c0 6-6 11-10 18Z' fill='%23fbbf24' stroke='%230f172a' stroke-width='3.5' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='11' r='3.6' fill='%230f172a'/%3E%3C/svg%3E") 16 29, crosshair;
+}
+
 @keyframes mapLockClose {
   0% { transform: translateY(-2px) rotate(-8deg); }
   55% { transform: translateY(1px) rotate(3deg); }
