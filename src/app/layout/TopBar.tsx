@@ -316,6 +316,8 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
   });
   const [measurementVisibilityTooltipOpen, setMeasurementVisibilityTooltipOpen] = useState(false);
   const measurementVisibilityHoveredRef = useRef(false);
+  const [measureSnapTooltipOpen, setMeasureSnapTooltipOpen] = useState(false);
+  const measureSnapHoveredRef = useRef(false);
   const [mapFitMenuOpen, setMapFitMenuOpen] = useState(false);
   const portalTarget = usePortalContainer();
 
@@ -776,13 +778,25 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                   </TooltipTrigger>
                   <TooltipContent side="bottom">{measurementsVisibleToAll ? 'Visibile a tutti' : 'Visibile solo a me'}</TooltipContent>
                 </Tooltip>
-                <Tooltip>
+                <Tooltip open={measureSnapTooltipOpen}>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
                       data-measure-grid-snap
                       aria-label={`Snap misura: ${toolSnapLabel(effectiveMeasureSnapMode)}${measureSnapMode === 'default' ? ' (predefinito griglia)' : ''}`}
                       aria-pressed={effectiveMeasureSnapMode === 'full-step' || effectiveMeasureSnapMode === 'half-step'}
+                      onPointerEnter={() => {
+                        measureSnapHoveredRef.current = true;
+                        setMeasureSnapTooltipOpen(true);
+                      }}
+                      onPointerLeave={() => {
+                        measureSnapHoveredRef.current = false;
+                        setMeasureSnapTooltipOpen(false);
+                      }}
+                      onFocus={() => setMeasureSnapTooltipOpen(true)}
+                      onBlur={() => {
+                        if (!measureSnapHoveredRef.current) setMeasureSnapTooltipOpen(false);
+                      }}
                       onClick={() => setSessionMapMeasureSnapMode(nextToolSnapMode(measureSnapMode))}
                       className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${effectiveMeasureSnapMode === 'full-step' || effectiveMeasureSnapMode === 'half-step' ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
                     >

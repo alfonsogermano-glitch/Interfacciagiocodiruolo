@@ -163,7 +163,11 @@ export function useSessionMapMeasurementsVisibleToAll() {
   );
 }
 
-const MEASURE_PREFERENCES_STORAGE_KEY = 'hollowgate.map-measure-preferences';
+// v2: release 271 could persist a legacy override ('off') created before the
+// grid-default display/cycle contract, which made Measure look disabled even
+// with grid snap enabled. Start from the grid default once, then persist the
+// user's new choices under v2.
+const MEASURE_PREFERENCES_STORAGE_KEY = 'hollowgate.map-measure-preferences.v2';
 function loadMeasureSnapMode(): SessionMapMeasureSnapMode {
   if (typeof window === 'undefined') return 'default';
   try {

@@ -11,8 +11,11 @@ test('Measure and Fog snaps show the grid default until overridden, then cycle f
  assert.match(store,/export type SessionMapMeasureSnapMode = 'default' \| 'full-step' \| 'half-step' \| 'off';/);
  assert.match(store,/export type SessionMapSnapMode = SessionMapMeasureSnapMode;/);
  assert.match(store,/gridSnapMode: SessionMapSnapMode/);
- assert.match(store,/hollowgate\.map-measure-preferences/);
+ assert.match(store,/hollowgate\.map-measure-preferences\.v2/);
  assert.match(store,/hollowgate\.map-fog-preferences/);
+ assert.match(topbar,/const \[measureSnapTooltipOpen, setMeasureSnapTooltipOpen\] = useState\(false\);/);
+ assert.match(topbar,/<Tooltip open=\{measureSnapTooltipOpen\}>/);
+ assert.match(topbar,/measureSnapHoveredRef\.current = true;\s*setMeasureSnapTooltipOpen\(true\);/);
  assert.match(store,/export function setSessionMapMeasureSnapMode\(mode: SessionMapMeasureSnapMode\)/);
  assert.match(store,/export function useSessionMapMeasureSnapMode\(\)/);
  // Default visual follows the current grid snap setting.
