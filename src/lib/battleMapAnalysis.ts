@@ -58,15 +58,10 @@ export type RoomFillRaster = {
   width: number;
   height: number;
   labL: Float32Array;
-  labA: Float32Array;
-  labB: Float32Array;
-  edge: Float32Array;
-  edgeHigh: number;
 };
 
 const roomFillCache = new Map<string, Promise<RoomFillRaster>>();
 const ROOM_FILL_MAX_DIMENSION = 1024;
-const ROOM_FILL_PALETTE_SIZE = 6;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const key = (x: number, y: number) => `${x},${y}`;
@@ -76,29 +71,16 @@ const reportProgress = async (options: BattleMapAnalysisOptions, progress: numbe
   await new Promise<void>(resolve => setTimeout(resolve, 0));
 };
 
-function quantile(values: number[], fraction: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * fraction)))] || 0;
-}
-
-function rgbToLab(red: number, green: number, blue: number, targetL: Float32Array, targetA: Float32Array, targetB: Float32Array, index: number) {
+function rgbToLightness(red: number, green: number, blue: number): number {
   let r = red / 255;
   let g = green / 255;
   let b = blue / 255;
   r = r > 0.04045 ? ((r + 0.055) / 1.055) ** 2.4 : r / 12.92;
   g = g > 0.04045 ? ((g + 0.055) / 1.055) ** 2.4 : g / 12.92;
   b = b > 0.04045 ? ((b + 0.055) / 1.055) ** 2.4 : b / 12.92;
-  const x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047;
   const y = r * 0.2126 + g * 0.7152 + b * 0.0722;
-  const z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
-  const f = (value: number) => value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16 / 116;
-  const fx = f(x);
-  const fy = f(y);
-  const fz = f(z);
-  targetL[index] = 116 * fy - 16;
-  targetA[index] = 500 * (fx - fy);
-  targetB[index] = 200 * (fy - fz);
+  const fy = y > 0.008856 ? Math.cbrt(y) : 7.787 * y + 16 / 116;
+  return 116 * fy - 16;
 }
 
 function blurChannel(source: Float32Array, width: number, height: number, radius = 1): Float32Array {
@@ -133,7 +115,7 @@ function blurChannel(source: Float32Array, width: number, height: number, radius
   return result;
 }
 
-/** Build color/Lab/edge features used by the assisted room fill. Exported for tests. */
+/** Build the lightness raster used by the assisted room fill. Exported for tests. */
 export function createRoomFillRaster(colors: Uint8ClampedArray, width: number, height: number): RoomFillRaster {
   const length = width * height;
   const rawR = new Float32Array(length);
@@ -149,24 +131,9 @@ export function createRoomFillRaster(colors: Uint8ClampedArray, width: number, h
   const green = blurChannel(rawG, width, height);
   const blue = blurChannel(rawB, width, height);
   const labL = new Float32Array(length);
-  const labA = new Float32Array(length);
-  const labB = new Float32Array(length);
-  for (let i = 0; i < length; i++) rgbToLab(red[i], green[i], blue[i], labL, labA, labB, i);
-  const edge = new Float32Array(length);
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const i = y * width + x;
-      const gx = (-labL[i - width - 1] + labL[i - width + 1] - 2 * labL[i - 1] + 2 * labL[i + 1] - labL[i + width - 1] + labL[i + width + 1]) / 4;
-      const gy = (-labL[i - width - 1] - 2 * labL[i - width] - labL[i - width + 1] + labL[i + width - 1] + 2 * labL[i + width] + labL[i + width + 1]) / 4;
-      const delta = (j: number) => Math.hypot(labL[i] - labL[j], labA[i] - labA[j], labB[i] - labB[j]);
-      const colorEdge = Math.max(delta(i - 1), delta(i + 1), delta(i - width), delta(i + width));
-      edge[i] = Math.max(Math.hypot(gx, gy), colorEdge * 0.75);
-    }
-  }
-  const edgeHigh = percentile(edge, 0.93);
-  return { width, height, labL, labA, labB, edge, edgeHigh };
+  for (let i = 0; i < length; i++) labL[i] = rgbToLightness(red[i], green[i], blue[i]);
+  return { width, height, labL };
 }
-
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -304,106 +271,76 @@ function floodRoomCells(barrier: Uint8Array, width: number, height: number, seed
 
 /** Detect the enclosed room around a pixel in a prepared raster. Exported for tests. */
 export function detectRoomPolygonInRaster(raster: RoomFillRaster, seedXInput: number, seedYInput: number): AnalysisPoint[] | null {
-  const { width, height, labL, labA, labB, edge, edgeHigh } = raster;
+  const { width, height, labL } = raster;
   const length = width * height;
   const seedX = clamp(Math.floor(seedXInput), 0, width - 1);
   const seedY = clamp(Math.floor(seedYInput), 0, height - 1);
-  // Local palette: sample a disk around the click, ignoring strong wall edges.
-  const sampleRadius = Math.max(10, Math.round(Math.min(width, height) * 0.03));
-  const samplesL: number[] = [];
-  const samplesA: number[] = [];
-  const samplesB: number[] = [];
-  const diskEdges: number[] = [];
-  const allL: number[] = [];
-  const allA: number[] = [];
-  const allB: number[] = [];
-  for (let dy = -sampleRadius; dy <= sampleRadius; dy += 2) {
-    for (let dx = -sampleRadius; dx <= sampleRadius; dx += 2) {
-      if (dx * dx + dy * dy > sampleRadius * sampleRadius) continue;
-      const x = seedX + dx;
-      const y = seedY + dy;
-      if (x < 0 || y < 0 || x >= width || y >= height) continue;
-      const i = y * width + x;
-      allL.push(labL[i]); allA.push(labA[i]); allB.push(labB[i]);
-      diskEdges.push(edge[i]);
-      if (edge[i] <= edgeHigh * 0.75) { samplesL.push(labL[i]); samplesA.push(labA[i]); samplesB.push(labB[i]); }
+  // Walls are thin dark (or, on dark maps, bright) linear structures relative to
+  // the local surroundings. Furniture/shadows also enter this mask, but a room
+  // flood is only accepted once it is fully enclosed and reasonably sized.
+  const localMean = blurChannel(labL, width, height, 16);
+  const darkWallBarrier = (contrast: number, maxLightness: number) => {
+    const barrier = new Uint8Array(length);
+    for (let i = 0; i < length; i++) {
+      if (localMean[i] - labL[i] > contrast && labL[i] < maxLightness) barrier[i] = 1;
+    }
+    return barrier;
+  };
+  const polygonArea = (polygon: AnalysisPoint[]) => Math.abs(polygon.reduce((sum, point, index) => {
+    const next = polygon[(index + 1) % polygon.length];
+    return sum + point.x * next.y - next.x * point.y;
+  }, 0) / 2);
+  const polygonContains = (polygon: AnalysisPoint[], x: number, y: number) => {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const a = polygon[i]; const b = polygon[j];
+      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y || 1e-9) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  const seedOffsets: Array<[number, number]> = [[0, 0]];
+  for (const distance of [12, 24, 44]) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      seedOffsets.push([Math.round(dx * distance * 0.75), Math.round(dy * distance * 0.75)]);
     }
   }
-  const sL = samplesL.length >= 12 ? samplesL : allL;
-  const sA = samplesL.length >= 12 ? samplesA : allA;
-  const sB = samplesL.length >= 12 ? samplesB : allB;
-  const paletteSize = Math.min(ROOM_FILL_PALETTE_SIZE, Math.max(1, sL.length));
-  // Initialize centers from the dominant quantized color bins.
-  const bins = new Map<string, { count: number; l: number; a: number; b: number }>();
-  for (let i = 0; i < sL.length; i++) {
-    const binKey = `${Math.round(sL[i] / 8)},${Math.round(sA[i] / 8)},${Math.round(sB[i] / 8)}`;
-    const bin = bins.get(binKey) ?? { count: 0, l: 0, a: 0, b: 0 };
-    bin.count++; bin.l += sL[i]; bin.a += sA[i]; bin.b += sB[i];
-    bins.set(binKey, bin);
-  }
-  const centers: Array<[number, number, number]> = [];
-  for (const bin of [...bins.values()].sort((first, second) => second.count - first.count)) {
-    const center: [number, number, number] = [bin.l / bin.count, bin.a / bin.count, bin.b / bin.count];
-    if (centers.every(existing => Math.hypot(existing[0] - center[0], existing[1] - center[1], existing[2] - center[2]) > 9)) centers.push(center);
-    if (centers.length >= paletteSize) break;
-  }
-  while (centers.length < paletteSize) {
-    let bestIndex = 0;
-    let bestDistance = -1;
-    for (let i = 0; i < sL.length; i++) {
-      const nearest = centers.length ? Math.min(...centers.map(center => Math.hypot(center[0] - sL[i], center[1] - sA[i], center[2] - sB[i]))) : 0;
-      if (nearest > bestDistance) { bestDistance = nearest; bestIndex = i; }
-    }
-    centers.push([sL[bestIndex], sA[bestIndex], sB[bestIndex]]);
-    if (centers.length >= sL.length) break;
-  }
-  for (let iteration = 0; iteration < 3; iteration++) {
-    const totals = centers.map(() => ({ l: 0, a: 0, b: 0, count: 0 }));
-    for (let i = 0; i < sL.length; i++) {
-      let nearest = 0;
-      let best = Infinity;
-      for (let c = 0; c < centers.length; c++) {
-        const distance = Math.hypot(centers[c][0] - sL[i], centers[c][1] - sA[i], centers[c][2] - sB[i]);
-        if (distance < best) { best = distance; nearest = c; }
+  const tryBarrier = (barrier: Uint8Array) => {
+    const baseRadius = Math.max(2, Math.round(Math.max(width, height) * 0.006));
+    const radii = [...new Set([baseRadius, Math.round(baseRadius * 1.6), Math.round(baseRadius * 2.3), baseRadius * 3, baseRadius * 4])];
+    for (const radius of radii) {
+      // Closing the wall mask seals door-width gaps without shrinking the room.
+      const closed = boxMorph(boxMorph(barrier, width, height, radius, 'dilate'), width, height, radius, 'erode');
+      let best: AnalysisPoint[] | null = null;
+      let bestArea = -1;
+      for (const [dx, dy] of seedOffsets) {
+        const sx = seedX + dx;
+        const sy = seedY + dy;
+        if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
+        const cells = floodRoomCells(closed, width, height, sx, sy);
+        if (!cells) continue;
+        const traced = tracePolygon(cells, width);
+        const simplified = simplifyPolygon(traced, Math.max(1.2, Math.min(width, height) * 0.0022));
+        if (simplified.length < 3) continue;
+        if ((dx !== 0 || dy !== 0) && !polygonContains(simplified, seedX, seedY)) continue;
+        const candidateArea = polygonArea(simplified);
+        if (candidateArea > bestArea) { best = simplified; bestArea = candidateArea; }
       }
-      totals[nearest].l += sL[i]; totals[nearest].a += sA[i]; totals[nearest].b += sB[i]; totals[nearest].count++;
+      if (best) return best;
     }
-    totals.forEach((total, index) => {
-      if (total.count > 0) centers[index] = [total.l / total.count, total.a / total.count, total.b / total.count];
-    });
-  }
-  const sampleDistances: number[] = [];
-  for (let i = 0; i < sL.length; i++) {
-    let best = Infinity;
-    for (const center of centers) best = Math.min(best, Math.hypot(center[0] - sL[i], center[1] - sA[i], center[2] - sB[i]));
-    sampleDistances.push(best);
-  }
-  const tolerance = clamp(quantile(sampleDistances, 0.9) * 1.5 + 10, 16, 42);
-  const floorEdge = quantile(diskEdges, 0.9);
-  const wallEdgeThreshold = Math.max(edgeHigh, floorEdge * 1.5 + 10);
-  const barrier = new Uint8Array(length);
+    return null;
+  };
+  // First try a strict wall threshold (clean floor plans); if thin/noisy walls
+  // leave a gap, retry with a more permissive threshold.
+  const strictPolygon = tryBarrier(darkWallBarrier(13, 72));
+  if (strictPolygon) return strictPolygon;
+  const loosePolygon = tryBarrier(darkWallBarrier(10, 85));
+  if (loosePolygon) return loosePolygon;
+  // Fallback for dark maps with light/white wall lines.
+  const brightWalls = new Uint8Array(length);
   for (let i = 0; i < length; i++) {
-    let best = Infinity;
-    for (const center of centers) {
-      const distance = Math.hypot(center[0] - labL[i], center[1] - labA[i], center[2] - labB[i]);
-      if (distance < best) best = distance;
-    }
-    barrier[i] = best > tolerance || edge[i] > wallEdgeThreshold ? 1 : 0;
+    if (labL[i] - localMean[i] > 22 && labL[i] > 55) brightWalls[i] = 1;
   }
-  // Remove thin floor lines/grout from the barrier (opening radius 1), then
-  // seal door-width gaps with increasing closing radii until the room is enclosed.
-  const openedBarrier = boxMorph(boxMorph(barrier, width, height, 1, 'erode'), width, height, 1, 'dilate');
-  const baseRadius = Math.max(2, Math.round(Math.max(width, height) * 0.006));
-  const radii = [...new Set([baseRadius, Math.round(baseRadius * 1.6), Math.round(baseRadius * 2.2)])];
-  for (const radius of radii) {
-    const closedBarrier = boxMorph(boxMorph(openedBarrier, width, height, radius, 'dilate'), width, height, radius, 'erode');
-    const cells = floodRoomCells(closedBarrier, width, height, seedX, seedY);
-    if (!cells) continue;
-    const traced = tracePolygon(cells, width);
-    const simplified = simplifyPolygon(traced, Math.max(1.2, Math.min(width, height) * 0.0022));
-    if (simplified.length >= 3) return simplified;
-  }
-  return null;
+  return tryBarrier(brightWalls);
 }
 
 /** Find the enclosed area containing a clicked map point. Returns null for exterior or implausibly large regions. */
