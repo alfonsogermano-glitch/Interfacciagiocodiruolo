@@ -25,6 +25,9 @@ test('Multi-selection moves tokens, drawings, POIs and fog together',()=>{
 test('Unified selection menu applies hide, lock, pin and delete to every selected family',()=>{
  const viewport=read('../../../src/app/components/session/MapViewport.tsx');
  assert.match(viewport,/data-map-selection-menu/);
+ // The hide/show icon must use the imported EyeOff alias, not an undefined identifier.
+ assert.match(viewport,/allHidden \? <Eye data-static-icon className="h-4 w-4 shrink-0" \/> : <EyeOff data-static-icon className="h-4 w-4 shrink-0" \/>/);
+ assert.doesNotMatch(viewport,/<EyeSlash/);
  assert.match(viewport,/const toggleSelectionVisibility = \(\) => \{/);
  assert.match(viewport,/onTokensChange\?\.\(tokens\.map\(\(token\) => token\.id\), \{ visible \}\);/);
  assert.match(viewport,/onDrawingsChange\?\.\(drawings\.map\(\(drawing\) => drawing\.id\), \{ visible \}\);/);

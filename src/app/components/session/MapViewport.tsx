@@ -5800,7 +5800,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button type="button" role="menuitem" disabled={hideable === 0} onClick={toggleSelectionVisibility} className={selectionButtonClass}>
-                {allHidden ? <Eye data-static-icon className="h-4 w-4 shrink-0" /> : <EyeSlash data-static-icon className="h-4 w-4 shrink-0" />}
+                {allHidden ? <Eye data-static-icon className="h-4 w-4 shrink-0" /> : <EyeOff data-static-icon className="h-4 w-4 shrink-0" />}
                 <span>{allHidden ? 'Mostra ai giocatori' : 'Nascondi ai giocatori'}</span>
               </button>
               <button type="button" role="menuitem" disabled={lockable === 0} onClick={toggleSelectionLock} className={selectionButtonClass}>
