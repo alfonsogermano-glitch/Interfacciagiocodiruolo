@@ -774,6 +774,18 @@ function fogContainsPoint(fog: SessionMapFog, worldPoint: SessionMapPoint) {
   return point.x >= 0 && point.x <= fog.width && point.y >= 0 && point.y <= fog.height;
 }
 
+function fogIntersectsPolygon(fog: SessionMapFog, selection: SessionMapPoint[]) {
+  if (selection.length < 3) return false;
+  const outer = fogWorldPolygon(fog)[0];
+  if (!outer || outer.length < 3) return false;
+  const shape = outer.map(([x, y]) => ({ x, y }));
+  if (shape.some((point) => pointInsidePolygon(point, selection))) return true;
+  if (selection.some((point) => fogContainsPoint(fog, point))) return true;
+  const shapeEdges = shape.map((point, index) => [point, shape[(index + 1) % shape.length]] as const);
+  const selectionEdges = selection.map((point, index) => [point, selection[(index + 1) % selection.length]] as const);
+  return shapeEdges.some(([a, b]) => selectionEdges.some(([c, d]) => segmentsIntersect(a, b, c, d)));
+}
+
 function MeasurementGraphic({ measurement, view, gridSettings }: { measurement: VisualMeasurement; view: ViewTransform; gridSettings: SessionGridSettings }) {
   const length = Math.hypot(measurement.end.x - measurement.start.x, measurement.end.y - measurement.start.y);
   const distance = (length / Math.max(1, gridSettings.cellSize)) * gridSettings.distance;
@@ -1258,6 +1270,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   }, [transformPoiId]);
   const [selectedTokenIds, setSelectedTokenIds] = useState<Set<string>>(() => new Set());
   const [selectedDrawingIds, setSelectedDrawingIds] = useState<Set<string>>(() => new Set());
+  const [selectedPoiIds, setSelectedPoiIds] = useState<Set<string>>(() => new Set());
   const [hoveredDrawingId, setHoveredDrawingId] = useState<string | null>(null);
   const hoveredMapElementRef = useRef<{ type: 'drawing' | 'token'; id: string } | null>(null);
   const [selectionDraft, setSelectionDraft] = useState<SelectionGesture | null>(null);
@@ -1668,6 +1681,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     }
   }, [isOwner, mapTokens]);
 
+  useEffect(() => {
+    setSelectedPoiIds((current) => new Set([...current].filter((id) => mapPois.some((poi) => poi.id === id && canMovePoi(poi)))));
+  }, [mapPois]);
+
+  useEffect(() => {
+    setSelectedFogIds((current) => new Set([...current].filter((id) => mapFog.some((fog) => fog.id === id && !fog.locked && !fog.fullMap && !fog.visionBlocker && fog.enabled !== false))));
+  }, [mapFog]);
+
   // Bozze di trascinamento (PDI e disegni) per il giocatore: vanno rimosse
   // non appende la posizione autorevole raggiunge quella della bozza, cioe'
   // quando il patch del GM ha confermato la mossa. Senza questo spurgo la
@@ -1698,6 +1719,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     const clearSelection = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSelectedTokenIds(new Set());
+        setSelectedPoiIds(new Set());
+        setSelectedFogIds(new Set());
+        setFogSelectionMenu(null);
         if (calibrationPreviewRef.current) {
           const previousGrid = calibrationPreviewRef.current;
           calibrationPreviewRef.current = null;
@@ -1758,20 +1782,23 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       if (target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)) return;
       let tokenIds = [...selectedTokenIds].filter((id) => mapTokens.some((token) => token.id === id && canControlToken(token)));
       let drawingIds = [...selectedDrawingIds].filter((id) => mapDrawings.some((drawing) => drawing.id === id && canControlDrawing(drawing)));
-      if (tokenIds.length === 0 && drawingIds.length === 0 && hoveredMapElementRef.current) {
+      const poiIds = [...selectedPoiIds].filter((id) => mapPois.some((poi) => poi.id === id && canMovePoi(poi)));
+      if (tokenIds.length === 0 && drawingIds.length === 0 && poiIds.length === 0 && hoveredMapElementRef.current) {
         const hovered = hoveredMapElementRef.current;
         if (hovered.type === 'token' && mapTokens.some((token) => token.id === hovered.id && canControlToken(token))) tokenIds = [hovered.id];
         if (hovered.type === 'drawing' && mapDrawings.some((drawing) => drawing.id === hovered.id && canControlDrawing(drawing))) drawingIds = [hovered.id];
       }
-      if (tokenIds.length === 0 && drawingIds.length === 0) return;
+      if (tokenIds.length === 0 && drawingIds.length === 0 && poiIds.length === 0) return;
       event.preventDefault();
       if (tokenIds.length > 1 && !window.confirm(`Eliminare definitivamente i ${tokenIds.length} token selezionati?`)) return;
       if (tokenIds.length > 1) onTokensDelete?.(tokenIds);
       else if (tokenIds.length === 1) onTokenDelete?.(tokenIds[0]);
       if (drawingIds.length > 1) onDrawingsDelete?.(drawingIds);
       else if (drawingIds.length === 1) onDrawingDelete?.(drawingIds[0]);
+      poiIds.forEach((id) => onPoiDelete?.(id));
       setSelectedTokenIds(new Set());
       setSelectedDrawingIds(new Set());
+      setSelectedPoiIds(new Set());
       setSelectedDrawingId(null);
       setPathEditDrawingId(null);
       setTokenMenu(null);
@@ -1779,7 +1806,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     };
     document.addEventListener('keydown', deleteSelectedElements);
     return () => document.removeEventListener('keydown', deleteSelectedElements);
-  }, [isOwner, mapDrawings, mapTokens, mapUserId, onDrawingDelete, onDrawingsDelete, onTokenDelete, onTokensDelete, selectedDrawingIds, selectedTokenIds]);
+  }, [isOwner, mapDrawings, mapPois, mapTokens, mapUserId, onDrawingDelete, onDrawingsDelete, onPoiDelete, onTokenDelete, onTokensDelete, selectedDrawingIds, selectedPoiIds, selectedTokenIds]);
 
   useEffect(
     () => () => {
@@ -2526,6 +2553,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       if (event.key === 'Escape') {
         setSessionMapSelectionArmed(false);
         setSelectedTokenIds(new Set());
+        setSelectedPoiIds(new Set());
+        setSelectedFogIds(new Set());
+        setFogSelectionMenu(null);
         setPolygonPoints([]);
         setPolygonHover(null);
         setLineStart(null);
@@ -2860,6 +2890,15 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     gesture.current = point;
     let selected: SessionMapToken[] = [];
     let selectedDrawings: SessionMapDrawing[] = [];
+    let selectedPois: SessionMapPoi[] = [];
+    let selectedFogs: SessionMapFog[] = [];
+    const poiBounds = (poi: SessionMapPoi) => {
+      const size = poiDraftTransforms[poi.id]?.size ?? poi.size;
+      const position = poiDraftPositions[poi.id] ?? remotePoiPositions[poi.id] ?? poi;
+      return { x: position.x - size / 2, y: position.y - size / 2, width: size, height: size };
+    };
+    const canSelectPoi = (poi: SessionMapPoi) => canMovePoi(poi) && (poiVisibilitySourceActive(poi) || !isBoundsFullyFogCovered(poiBounds(poi)));
+    const canSelectFog = (fog: SessionMapFog) => isOwner && !fog.locked && !fog.fullMap && !fog.visionBlocker && fog.enabled !== false;
     if (gesture.mode === 'rectangle') {
       const bounds = {
         x: Math.min(gesture.start.x, point.x),
@@ -2891,6 +2930,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                 bounds,
               ) > 0),
       );
+      selectedPois = mapPois.filter((poi) => canSelectPoi(poi) && rectangleCoverage(poiBounds(poi), bounds) > 0);
+      selectedFogs = mapFog.filter((fog) => canSelectFog(fog) && fogIntersectsPolygon(fog, rectangle));
     } else if (gesture.points.length >= 3 && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) <= 24 / view.scale) {
       const polygon = [...gesture.points, gesture.start];
       selected = mapTokens.filter((token) => canMoveToken(token) && (tokenVisibilitySourceActive(token) || !isBoundsFullyFogCovered(getTokenBounds(token, gridSettings.cellSize))) && polygonCoverage(getTokenBounds(token, gridSettings.cellSize), polygon) > 0);
@@ -2911,9 +2952,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                 polygon,
               ) > 0),
       );
+      selectedPois = mapPois.filter((poi) => canSelectPoi(poi) && polygonCoverage(poiBounds(poi), polygon) > 0);
+      selectedFogs = mapFog.filter((fog) => canSelectFog(fog) && fogIntersectsPolygon(fog, polygon));
     }
     setSelectedTokenIds(new Set(selected.map((token) => token.id)));
     setSelectedDrawingIds(new Set(selectedDrawings.map((drawing) => drawing.id)));
+    setSelectedPoiIds(new Set(selectedPois.map((poi) => poi.id)));
+    setSelectedFogIds(new Set(selectedFogs.map((fog) => fog.id)));
+    setFogSelectionMenu(null);
     selectionGestureRef.current = null;
     setSelectionDraft(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -4973,6 +5019,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const rotationHandleSize = Math.min(18, Math.max(14, size * view.scale * 0.18)) / view.scale;
             const rotationLineLength = Math.min(32, Math.max(18, size * view.scale * 0.35)) / view.scale;
             const fullyFogCovered = !poiVisibilitySourceActive(poi) && isBoundsFullyFogCovered({ x: position.x - size / 2, y: position.y - size / 2, width: size, height: size });
+            const poiSelected = selectedPoiIds.has(poi.id);
             return (
               <Tooltip key={poi.id} open={openPoiTooltipId === poi.id} onOpenChange={(open) => setPoiTooltipOpen(poi.id, open)}>
                 <TooltipTrigger asChild>
@@ -4980,8 +5027,9 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                     type="button"
                     data-map-interactive
                     data-map-poi-id={poi.id}
+                    data-selected-map-element={poiSelected ? 'true' : undefined}
                     aria-label={poi.label || 'Punto di interesse'}
-                    className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute touch-none border-0 bg-transparent p-0 ${depthHoveredKeys.has(`poi\u0000${poi.id}`) ? 'drop-shadow-[0_0_7px_rgba(34,211,238,0.95)]' : ''} ${canMovePoi(poi) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
+                    className={`${activeTool === 'fog' || fullyFogCovered ? 'pointer-events-none' : 'pointer-events-auto'} absolute touch-none border-0 bg-transparent p-0 ${poiSelected || depthHoveredKeys.has(`poi\u0000${poi.id}`) ? 'drop-shadow-[0_0_7px_rgba(34,211,238,0.95)]' : ''} ${canMovePoi(poi) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
                     style={{ transform: `translate3d(${position.x - size / 2}px, ${position.y - size / 2}px, 0)`, width: size, height: size, opacity: isOwner && !poi.visibleToPlayers ? 0.45 : 1, color: poi.color, zIndex: objectZIndex.get(`poi\u0000${poi.id}`) }}
                     onPointerDown={(event) => beginPoiMove(event, poi)}
                     onPointerMove={movePoi}
@@ -4994,6 +5042,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
                   >
                     <span className="relative block h-full w-full" style={{ transform: `rotate(${rotation}deg)` }}>
                       <NoteIconGlyph data-static-icon name={poi.iconName} className="h-full w-full drop-shadow-[0_2px_3px_rgba(0,0,0,.8)]" />
+                      {poiSelected && transformPoiId !== poi.id && (
+                        <svg data-map-interactive className="pointer-events-none absolute inset-0 overflow-visible" width={size} height={size}>
+                          <rect x={-2 / view.scale} y={-2 / view.scale} width={size + 4 / view.scale} height={size + 4 / view.scale} fill="none" stroke="#22d3ee" strokeWidth={2 / view.scale} strokeDasharray={`${6 / view.scale} ${4 / view.scale}`} />
+                        </svg>
+                      )}
                       {transformPoiId === poi.id && canControlPoi(poi) && (
                         <svg data-map-interactive className="pointer-events-none absolute inset-0 overflow-visible" width={size} height={size}>
                           <rect x={0} y={0} width={size} height={size} fill="none" stroke="#0f172a" strokeWidth={5 / view.scale} />
@@ -5262,6 +5315,14 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
             const baseOpacity = Math.max(0, Math.min(1, previewOpacity));
             const opacity = isOwner && !fogSettings.previewAsPlayer ? Math.min(0.5, baseOpacity) : baseOpacity;
             return <rect key={fog.id} x={fogMaskBounds.x} y={fogMaskBounds.y} width={fogMaskBounds.width} height={fogMaskBounds.height} fill={fog.style.color} opacity={opacity} mask={`url(#session-fog-${mapId.replace(/[^a-zA-Z0-9_-]/g, '')}-${index})`} />;
+          })}
+          {activeTool !== 'fog' && mapFog.filter((fog) => selectedFogIds.has(fog.id) && !fog.fullMap && !fog.visionBlocker && !fog.locked).map((fog) => {
+            const position = fogMoveDrafts[fog.id] ?? fog;
+            const rendered = fogPathDrafts[fog.id] ?? fogTransformDrafts[fog.id] ?? { ...fog, ...position };
+            return <g key={`selected-fog-${fog.id}`} transform={`translate(${rendered.x} ${rendered.y}) rotate(${rendered.rotation} ${rendered.width / 2} ${rendered.height / 2})`} pointerEvents="none">
+              <rect x={-2 / Math.sqrt(view.scale)} y={-2 / Math.sqrt(view.scale)} width={rendered.width + 4 / Math.sqrt(view.scale)} height={rendered.height + 4 / Math.sqrt(view.scale)} fill="none" stroke="#0f172a" strokeWidth={4} strokeDasharray="7 4" vectorEffect="non-scaling-stroke" />
+              <rect x={-2 / Math.sqrt(view.scale)} y={-2 / Math.sqrt(view.scale)} width={rendered.width + 4 / Math.sqrt(view.scale)} height={rendered.height + 4 / Math.sqrt(view.scale)} fill="none" stroke="#22d3ee" strokeWidth={2} strokeDasharray="7 4" vectorEffect="non-scaling-stroke" />
+            </g>;
           })}
           {isOwner && activeTool === 'walls' && wallStart && wallHover && <line x1={wallStart.x} y1={wallStart.y} x2={wallHover.x} y2={wallHover.y} stroke="#ef4444" strokeWidth={4} strokeDasharray="8 4" vectorEffect="non-scaling-stroke" />}
           {isOwner && activeTool === 'walls' && mapFog.filter(fog => fog.visionBlocker && fog.points && fog.points.length >= 2).map(fog => <line key={`blocker-${fog.id}`} className="pointer-events-auto cursor-pointer" x1={fog.x + fog.points![0].x} y1={fog.y + fog.points![0].y} x2={fog.x + fog.points![1].x} y2={fog.y + fog.points![1].y} stroke={fog.visionBlocker!.kind === 'wall' ? '#ef4444' : fog.visionBlocker!.kind === 'door' ? '#f59e0b' : '#38bdf8'} strokeWidth={4} strokeDasharray="8 4" vectorEffect="non-scaling-stroke" onClick={event => { event.stopPropagation(); const kind = fog.visionBlocker!.kind === 'wall' ? 'door' : fog.visionBlocker!.kind === 'door' ? 'window' : 'wall'; onFogChange?.(fog.id, { visionBlocker: { ...fog.visionBlocker!, kind } }); }} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); if (window.confirm(`Eliminare ${fog.visionBlocker!.kind === 'wall' ? 'questo muro' : fog.visionBlocker!.kind === 'door' ? 'questa porta' : 'questa finestra'} dalla linea di vista?`)) onFogDelete?.(fog.id); }} />)}
