@@ -8,7 +8,7 @@ import { useCampaign } from '../campaigns/CampaignContext';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '../components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { usePortalContainer } from '../components/ui/portal-container';
-import { requestSessionMapCenter, requestSessionMapDrawingClear, requestSessionMapFit, requestSessionMapFogClear, requestSessionMapFogCoverFullMap, requestSessionMapFogSelectionClear, requestSessionMapRedo, requestSessionMapUndo, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapDrawMode, setSessionMapMeasureMode, setSessionMapMeasurementsVisibleToAll, setSessionMapSelectionArmed, setSessionMapSelectionMode, updateSessionGrid, updateSessionMapDrawStyle, updateSessionMapFogSettings, updateSessionMapTextStyle, useActiveSessionMapTool, useSessionGrid, useSessionMapCalibrationActive, useSessionMapCenterAvailable, useSessionMapDrawSettings, useSessionMapFitAvailable, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasurementsVisibleToAll, useSessionMapReady, useSessionMapRedoAvailable, useSessionMapSelectionArmed, useSessionMapSelectionMode, useSessionMapUndoAvailable, type SessionMapDrawMode, type SessionMapFogMode, type SessionMapMeasureMode } from '../components/session/mapToolStore';
+import { requestSessionMapCenter, requestSessionMapDrawingClear, requestSessionMapFit, requestSessionMapFogClear, requestSessionMapFogCoverFullMap, requestSessionMapFogSelectionClear, requestSessionMapRedo, requestSessionMapUndo, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapDrawMode, setSessionMapMeasureMode, setSessionMapMeasureSnapMode, setSessionMapMeasurementsVisibleToAll, setSessionMapSelectionArmed, setSessionMapSelectionMode, updateSessionGrid, updateSessionMapDrawStyle, updateSessionMapFogSettings, updateSessionMapTextStyle, useActiveSessionMapTool, useSessionGrid, useSessionMapCalibrationActive, useSessionMapCenterAvailable, useSessionMapDrawSettings, useSessionMapFitAvailable, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasureSnapMode, useSessionMapMeasurementsVisibleToAll, useSessionMapReady, useSessionMapRedoAvailable, useSessionMapSelectionArmed, useSessionMapSelectionMode, useSessionMapUndoAvailable, type SessionMapDrawMode, type SessionMapFogMode, type SessionMapMeasureMode } from '../components/session/mapToolStore';
 
 import { projectId } from '/utils/supabase/info';
 const SERVER_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-771c5bfd`;
@@ -265,6 +265,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
   const selectionMode = useSessionMapSelectionMode();
   const selectionArmed = useSessionMapSelectionArmed();
   const measureMode = useSessionMapMeasureMode();
+  const measureSnapMode = useSessionMapMeasureSnapMode();
   const measurementsVisibleToAll = useSessionMapMeasurementsVisibleToAll();
   const drawSettings = useSessionMapDrawSettings();
   const fogSettings = useSessionMapFogSettings();
@@ -761,6 +762,26 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom">{measurementsVisibleToAll ? 'Visibile a tutti' : 'Visibile solo a me'}</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      data-measure-grid-snap
+                      aria-label={measureSnapMode === 'default' ? 'Snap misura: predefinito griglia' : measureSnapMode === 'full-step' ? 'Snap misura: passo intero' : measureSnapMode === 'half-step' ? 'Snap misura: mezzo passo' : 'Snap misura: disattivato'}
+                      aria-pressed={measureSnapMode === 'full-step' || measureSnapMode === 'half-step' || (measureSnapMode === 'default' && gridSettings.snap)}
+                      onClick={() => {
+                        const order = ['default', 'full-step', 'half-step', 'off'] as const;
+                        setSessionMapMeasureSnapMode(order[(order.indexOf(measureSnapMode) + 1) % order.length]);
+                      }}
+                      className={`grid h-8 w-8 place-items-center rounded-md border transition-colors ${measureSnapMode === 'full-step' || measureSnapMode === 'half-step' || (measureSnapMode === 'default' && gridSettings.snap) ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
+                    >
+                      {measureSnapMode === 'off' ? <CircleMinus data-static-icon className="h-4 w-4" /> : measureSnapMode === 'half-step' ? <Grid3X3 data-static-icon className="h-4 w-4" /> : <Grid2X2 data-static-icon className="h-4 w-4" />}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    {measureSnapMode === 'default' ? 'Snap misura: predefinito griglia (clic: passo intero)' : measureSnapMode === 'full-step' ? 'Snap misura: passo intero (clic: mezzo passo)' : measureSnapMode === 'half-step' ? 'Snap misura: mezzo passo (clic: disattiva)' : 'Snap misura: disattivato (clic: predefinito griglia)'}
+                  </TooltipContent>
                 </Tooltip>
               </div>,
               portalTarget ?? document.body,

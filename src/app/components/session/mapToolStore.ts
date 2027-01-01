@@ -6,6 +6,7 @@ export type { SessionGridLineStyle, SessionGridSettings, SessionGridType } from 
 export type SessionMapTool = 'move' | 'select' | 'grid' | 'measure' | 'draw' | 'pin' | 'fog' | 'walls' | 'pointer';
 export type SessionMapSelectionMode = 'rectangle' | 'freehand';
 export type SessionMapMeasureMode = 'line' | 'circle' | 'cone' | 'visibility';
+export type SessionMapMeasureSnapMode = 'default' | 'full-step' | 'half-step' | 'off';
 export type SessionMapDrawMode = 'grab' | 'freehand' | 'polygon' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'hexagon' | 'text' | 'eraser';
 export type SessionMapFogMode = 'grab' | 'room-fill' | 'quick-select' | 'polygon' | 'freehand' | 'rectangle' | 'circle' | 'triangle' | 'hexagon' | 'cutter';
 export type SessionMapFogOperation = 'cover' | 'reveal';
@@ -148,6 +149,33 @@ export function useSessionMapMeasurementsVisibleToAll() {
     listener => { measurementVisibilityListeners.add(listener); return () => measurementVisibilityListeners.delete(listener); },
     () => measurementsVisibleToAll,
     () => true,
+  );
+}
+
+const MEASURE_PREFERENCES_STORAGE_KEY = 'hollowgate.map-measure-preferences';
+function loadMeasureSnapMode(): SessionMapMeasureSnapMode {
+  if (typeof window === 'undefined') return 'default';
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(MEASURE_PREFERENCES_STORAGE_KEY) ?? 'null');
+    if (stored?.snapMode === 'default' || stored?.snapMode === 'full-step' || stored?.snapMode === 'half-step' || stored?.snapMode === 'off') return stored.snapMode;
+  } catch { /* Storage may be unavailable; default follows the grid snap setting. */ }
+  return 'default';
+}
+let measureSnapMode: SessionMapMeasureSnapMode = loadMeasureSnapMode();
+const measureSnapListeners = new Set<() => void>();
+export function setSessionMapMeasureSnapMode(mode: SessionMapMeasureSnapMode) {
+  if (mode === measureSnapMode) return;
+  measureSnapMode = mode;
+  try {
+    window.localStorage.setItem(MEASURE_PREFERENCES_STORAGE_KEY, JSON.stringify({ snapMode: measureSnapMode }));
+  } catch { /* Storage may be unavailable; setting still works for the current session. */ }
+  measureSnapListeners.forEach(listener => listener());
+}
+export function useSessionMapMeasureSnapMode() {
+  return useSyncExternalStore(
+    listener => { measureSnapListeners.add(listener); return () => measureSnapListeners.delete(listener); },
+    () => measureSnapMode,
+    () => 'default' as const,
   );
 }
 

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent } from 'react';
-import { configureSessionMapCenter, configureSessionMapFit, configureSessionMapFogClear, configureSessionMapFogCoverFullMap, configureSessionMapFogSelectionClear, getSessionMapCurrentUserId, hydrateSessionMapFogStyle, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapFogFullMapCovered, setSessionMapSelectionArmed, updateSessionGrid, updateSessionMapFogSettings, useActiveSessionMapTool, useSessionMapCalibrationActive, useSessionMapDrawSettings, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasurementsVisibleToAll, useSessionMapSelectionArmed, useSessionMapSelectionMode, type SessionMapDrawMode, type SessionMapFitMode, type SessionMapFogMode, type SessionMapTool } from './mapToolStore';
+import { configureSessionMapCenter, configureSessionMapFit, configureSessionMapFogClear, configureSessionMapFogCoverFullMap, configureSessionMapFogSelectionClear, getSessionMapCurrentUserId, hydrateSessionMapFogStyle, setActiveSessionMapTool, setSessionMapCalibrationActive, setSessionMapFogFullMapCovered, setSessionMapSelectionArmed, updateSessionGrid, updateSessionMapFogSettings, useActiveSessionMapTool, useSessionMapCalibrationActive, useSessionMapDrawSettings, useSessionMapFogSettings, useSessionMapMeasureMode, useSessionMapMeasureSnapMode, useSessionMapMeasurementsVisibleToAll, useSessionMapSelectionArmed, useSessionMapSelectionMode, type SessionMapDrawMode, type SessionMapFitMode, type SessionMapFogMode, type SessionMapTool } from './mapToolStore';
 import { useCampaignChannel } from '../../../services/realtime/campaignChannel';
 import type { SessionGridSettings } from '../../../types/mapGeometry';
 import { snapTokenToSessionGrid, snapToSessionGrid, type GridObjectSize } from './mapGridSnap';
@@ -1033,6 +1033,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   const selectionMode = useSessionMapSelectionMode();
   const selectionArmed = useSessionMapSelectionArmed();
   const measureMode = useSessionMapMeasureMode();
+  const measureSnapMode = useSessionMapMeasureSnapMode();
   const measurementsVisibleToAll = useSessionMapMeasurementsVisibleToAll();
   const drawSettings = useSessionMapDrawSettings();
   const fogSettings = useSessionMapFogSettings();
@@ -2124,9 +2125,21 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     setPastePrompt(null);
   };
 
+  const snapMeasurePointToGrid = (point: SessionMapPoint) => {
+    if (measureSnapMode === 'off' || gridSettings.cellSize <= 0) return point;
+    if (measureSnapMode === 'default') return snapToSessionGrid(point, gridSettings);
+    if (gridSettings.type !== 'square') return snapToSessionGrid(point, { ...gridSettings, snap: true });
+    const step = measureSnapMode === 'full-step' ? gridSettings.cellSize : gridSettings.cellSize / 2;
+    const originX = gridSettings.originX ?? 0;
+    const originY = gridSettings.originY ?? 0;
+    return {
+      x: Math.round((point.x - originX) / step) * step + originX,
+      y: Math.round((point.y - originY) / step) * step + originY,
+    };
+  };
   const measurementPoint = (event: ReactPointerEvent<HTMLDivElement>) => {
     const point = mapPointFromClient(event.clientX, event.clientY);
-    return point ? snapToSessionGrid(point, gridSettings) : null;
+    return point ? snapMeasurePointToGrid(point) : null;
   };
 
   const restoreCalibrationPreview = () => {
