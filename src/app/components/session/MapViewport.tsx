@@ -3511,15 +3511,13 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       const probeDistance = Math.max(4, gridSettings.cellSize * 0.3);
       const probes = [localPoint, { x: localPoint.x - probeDistance, y: localPoint.y }, { x: localPoint.x + probeDistance, y: localPoint.y }, { x: localPoint.x, y: localPoint.y - probeDistance }, { x: localPoint.x, y: localPoint.y + probeDistance }].filter(probe => probe.x >= 0 && probe.y >= 0 && probe.x <= placement.width && probe.y <= placement.height);
       void (async () => {
-        const candidates: SessionMapPoint[][] = [];
         for (const probe of probes) {
           const room = await detectRoomAtPoint(backgroundUrl, { width: placement.width, height: placement.height }, probe, excludedPolygons);
           if (!room) continue;
           const collisionSafeRoom = trimPolygonCollisions(room, excludedPolygons);
-          if (collisionSafeRoom) candidates.push(collisionSafeRoom);
+          if (collisionSafeRoom) return collisionSafeRoom;
         }
-        const polygonArea = (polygon: SessionMapPoint[]) => Math.abs(polygon.reduce((sum, vertex, index) => { const next = polygon[(index + 1) % polygon.length]; return sum + vertex.x * next.y - next.x * vertex.y; }, 0) / 2);
-        return candidates.sort((a, b) => polygonArea(b) - polygonArea(a))[0] ?? null;
+        return null;
       })().then((room) => {
         if (!room) {
           roomFillFailuresRef.current += 1;

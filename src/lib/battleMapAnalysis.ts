@@ -54,16 +54,19 @@ export interface BattleMapAnalysisOptions {
   onProgress?: (progress: number, stage: string) => void;
 }
 
-type RoomFillImage = { width: number; height: number; colors: Uint8ClampedArray };
-const roomFillCache = new Map<string, Promise<RoomFillImage>>();
-const ROOM_FILL_SAMPLE_RADIUS = 18;
-const ROOM_FILL_PALETTE_SIZE = 8;
-const ROOM_FILL_COLOR_TOLERANCE = 52;
-const ROOM_FILL_MORPHOLOGY_RADIUS = 6;
-const ROOM_FILL_RECTANGULARITY = 0.5;
+export type RoomFillRaster = {
+  width: number;
+  height: number;
+  labL: Float32Array;
+  labA: Float32Array;
+  labB: Float32Array;
+  edge: Float32Array;
+  edgeHigh: number;
+};
 
-type PixelSegment = { x1: number; y1: number; x2: number; y2: number; score: number };
-type Edge = { ax: number; ay: number; bx: number; by: number };
+const roomFillCache = new Map<string, Promise<RoomFillRaster>>();
+const ROOM_FILL_MAX_DIMENSION = 1024;
+const ROOM_FILL_PALETTE_SIZE = 6;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const key = (x: number, y: number) => `${x},${y}`;
@@ -72,6 +75,97 @@ const reportProgress = async (options: BattleMapAnalysisOptions, progress: numbe
   options.onProgress?.(progress, stage);
   await new Promise<void>(resolve => setTimeout(resolve, 0));
 };
+
+function quantile(values: number[], fraction: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * fraction)))] || 0;
+}
+
+function rgbToLab(red: number, green: number, blue: number, targetL: Float32Array, targetA: Float32Array, targetB: Float32Array, index: number) {
+  let r = red / 255;
+  let g = green / 255;
+  let b = blue / 255;
+  r = r > 0.04045 ? ((r + 0.055) / 1.055) ** 2.4 : r / 12.92;
+  g = g > 0.04045 ? ((g + 0.055) / 1.055) ** 2.4 : g / 12.92;
+  b = b > 0.04045 ? ((b + 0.055) / 1.055) ** 2.4 : b / 12.92;
+  const x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047;
+  const y = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+  const f = (value: number) => value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16 / 116;
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+  targetL[index] = 116 * fy - 16;
+  targetA[index] = 500 * (fx - fy);
+  targetB[index] = 200 * (fy - fz);
+}
+
+function blurChannel(source: Float32Array, width: number, height: number, radius = 1): Float32Array {
+  const horizontal = new Float32Array(source.length);
+  const result = new Float32Array(source.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      let count = 0;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= width) continue;
+        sum += source[y * width + xx];
+        count++;
+      }
+      horizontal[y * width + x] = sum / count;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      let count = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        sum += horizontal[yy * width + x];
+        count++;
+      }
+      result[y * width + x] = sum / count;
+    }
+  }
+  return result;
+}
+
+/** Build color/Lab/edge features used by the assisted room fill. Exported for tests. */
+export function createRoomFillRaster(colors: Uint8ClampedArray, width: number, height: number): RoomFillRaster {
+  const length = width * height;
+  const rawR = new Float32Array(length);
+  const rawG = new Float32Array(length);
+  const rawB = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    rawR[i] = colors[i * 4];
+    rawG[i] = colors[i * 4 + 1];
+    rawB[i] = colors[i * 4 + 2];
+  }
+  // A tiny 3x3 blur removes single-pixel grout/speckle noise without erasing walls.
+  const red = blurChannel(rawR, width, height);
+  const green = blurChannel(rawG, width, height);
+  const blue = blurChannel(rawB, width, height);
+  const labL = new Float32Array(length);
+  const labA = new Float32Array(length);
+  const labB = new Float32Array(length);
+  for (let i = 0; i < length; i++) rgbToLab(red[i], green[i], blue[i], labL, labA, labB, i);
+  const edge = new Float32Array(length);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      const gx = (-labL[i - width - 1] + labL[i - width + 1] - 2 * labL[i - 1] + 2 * labL[i + 1] - labL[i + width - 1] + labL[i + width + 1]) / 4;
+      const gy = (-labL[i - width - 1] - 2 * labL[i - width] - labL[i - width + 1] + labL[i + width - 1] + 2 * labL[i + width] + labL[i + width + 1]) / 4;
+      const delta = (j: number) => Math.hypot(labL[i] - labL[j], labA[i] - labA[j], labB[i] - labB[j]);
+      const colorEdge = Math.max(delta(i - 1), delta(i + 1), delta(i - width), delta(i + width));
+      edge[i] = Math.max(Math.hypot(gx, gy), colorEdge * 0.75);
+    }
+  }
+  const edgeHigh = percentile(edge, 0.93);
+  return { width, height, labL, labA, labB, edge, edgeHigh };
+}
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -83,11 +177,11 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-async function prepareRoomFillImage(imageUrl: string): Promise<RoomFillImage> {
+async function prepareRoomFillImage(imageUrl: string): Promise<RoomFillRaster> {
   const cached = roomFillCache.get(imageUrl);
   if (cached) return cached;
-  const pending = loadImage(imageUrl).then((image) => {
-    const scale = Math.min(1, 768 / Math.max(image.naturalWidth, image.naturalHeight));
+  const pending = loadImage(imageUrl).then(async (image) => {
+    const scale = Math.min(1, ROOM_FILL_MAX_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight));
     const width = Math.max(32, Math.round(image.naturalWidth * scale));
     const height = Math.max(32, Math.round(image.naturalHeight * scale));
     const canvas = document.createElement('canvas');
@@ -95,9 +189,11 @@ async function prepareRoomFillImage(imageUrl: string): Promise<RoomFillImage> {
     canvas.height = height;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Canvas 2D is unavailable.');
-    context.filter = 'blur(2px)';
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
     context.drawImage(image, 0, 0, width, height);
-    return { width, height, colors: context.getImageData(0, 0, width, height).data };
+    await yieldToBrowser();
+    return createRoomFillRaster(context.getImageData(0, 0, width, height).data, width, height);
   }).catch((error) => { roomFillCache.delete(imageUrl); throw error; });
   roomFillCache.set(imageUrl, pending);
   return pending;
@@ -131,122 +227,201 @@ function simplifyPolygon(points: AnalysisPoint[], tolerance: number): AnalysisPo
   return reduce(closed).slice(0, -1);
 }
 
-/** Find the enclosed area containing a clicked map point. Returns null for exterior or implausibly large regions. */
-export async function detectRoomAtPoint(imageUrl: string, placement: MapPlacement, point: AnalysisPoint, excludedPolygons: AnalysisPoint[][] = []): Promise<AnalysisPoint[] | null> {
-  const prepared = await prepareRoomFillImage(imageUrl);
-  const seedX = clamp(Math.floor(point.x / placement.width * prepared.width), 0, prepared.width - 1);
-  const seedY = clamp(Math.floor(point.y / placement.height * prepared.height), 0, prepared.height - 1);
-  const buckets = new Map<string, { count: number; red: number; green: number; blue: number }>();
-  for (let dy = -ROOM_FILL_SAMPLE_RADIUS; dy <= ROOM_FILL_SAMPLE_RADIUS; dy += 2) for (let dx = -ROOM_FILL_SAMPLE_RADIUS; dx <= ROOM_FILL_SAMPLE_RADIUS; dx += 2) {
-    const x = seedX + dx; const y = seedY + dy;
-    if (x < 0 || y < 0 || x >= prepared.width || y >= prepared.height) continue;
-    const offset = (y * prepared.width + x) * 4;
-    const red = prepared.colors[offset]; const green = prepared.colors[offset + 1]; const blue = prepared.colors[offset + 2];
-    const key = `${red >> 4},${green >> 4},${blue >> 4}`;
-    const bucket = buckets.get(key) ?? { count: 0, red: 0, green: 0, blue: 0 };
-    bucket.count++; bucket.red += red; bucket.green += green; bucket.blue += blue; buckets.set(key, bucket);
-  }
-  const palette = [...buckets.values()].sort((a, b) => b.count - a.count).slice(0, ROOM_FILL_PALETTE_SIZE).map(bucket => [bucket.red / bucket.count, bucket.green / bucket.count, bucket.blue / bucket.count]);
-  const allowed = new Uint8Array(prepared.width * prepared.height);
-  for (let cell = 0; cell < allowed.length; cell++) {
-    const offset = cell * 4; let best = Infinity;
-    for (const color of palette) {
-      const red = prepared.colors[offset] - color[0]; const green = prepared.colors[offset + 1] - color[1]; const blue = prepared.colors[offset + 2] - color[2];
-      best = Math.min(best, Math.sqrt(red * red * 0.3 + green * green * 0.59 + blue * blue * 0.11));
+function makeIntegral(mask: Uint8Array, width: number, height: number) {
+  const integral = new Uint32Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += mask[y * width + x];
+      integral[(y + 1) * (width + 1) + x + 1] = integral[y * (width + 1) + x + 1] + row;
     }
-    allowed[cell] = best <= ROOM_FILL_COLOR_TOLERANCE ? 1 : 0;
-    if (cell > 0 && cell % 32768 === 0) await yieldToBrowser();
   }
-  const makeIntegral = (mask: Uint8Array) => {
-    const integral = new Uint32Array((prepared.width + 1) * (prepared.height + 1));
-    for (let y = 0; y < prepared.height; y++) { let row = 0; for (let x = 0; x < prepared.width; x++) { row += mask[y * prepared.width + x]; integral[(y + 1) * (prepared.width + 1) + x + 1] = integral[y * (prepared.width + 1) + x + 1] + row; } }
-    return integral;
-  };
-  const boxSum = (integral: Uint32Array, x0: number, y0: number, x1: number, y1: number) => integral[(y1 + 1) * (prepared.width + 1) + x1 + 1] - integral[y0 * (prepared.width + 1) + x1 + 1] - integral[(y1 + 1) * (prepared.width + 1) + x0] + integral[y0 * (prepared.width + 1) + x0];
-  const radius = ROOM_FILL_MORPHOLOGY_RADIUS; const area = (radius * 2 + 1) ** 2;
-  const allowedIntegral = makeIntegral(allowed); const eroded = new Uint8Array(allowed.length);
-  for (let y = radius; y < prepared.height - radius; y++) {
-    for (let x = radius; x < prepared.width - radius; x++) eroded[y * prepared.width + x] = boxSum(allowedIntegral, x - radius, y - radius, x + radius, y + radius) === area ? 1 : 0;
-    if (y % 48 === 0) await yieldToBrowser();
-  }
-  const erodedIntegral = makeIntegral(eroded); const opened = new Uint8Array(allowed.length);
-  for (let y = 0; y < prepared.height; y++) {
-    for (let x = 0; x < prepared.width; x++) opened[y * prepared.width + x] = boxSum(erodedIntegral, Math.max(0, x - radius), Math.max(0, y - radius), Math.min(prepared.width - 1, x + radius), Math.min(prepared.height - 1, y + radius)) > 0 ? 1 : 0;
-    if (y % 48 === 0) await yieldToBrowser();
-  }
-  const contains = (polygon: AnalysisPoint[], x: number, y: number) => {
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const a = polygon[i]; const b = polygon[j];
-      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y || Number.EPSILON) + a.x) inside = !inside;
+  return integral;
+}
+
+function boxMorph(mask: Uint8Array, width: number, height: number, radius: number, mode: 'dilate' | 'erode'): Uint8Array {
+  if (radius <= 0) return mask;
+  const integral = makeIntegral(mask, width, height);
+  const result = new Uint8Array(mask.length);
+  const stride = width + 1;
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(height - 1, y + radius);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width - 1, x + radius);
+      const sum = integral[(y1 + 1) * stride + x1 + 1] - integral[y0 * stride + x1 + 1] - integral[(y1 + 1) * stride + x0] + integral[y0 * stride + x0];
+      result[y * width + x] = mode === 'dilate'
+        ? (sum > 0 ? 1 : 0)
+        : (sum === (x1 - x0 + 1) * (y1 - y0 + 1) ? 1 : 0);
     }
-    return inside;
-  };
-  const collisionMask = new Uint8Array(opened.length);
-  for (const worldPolygon of excludedPolygons.filter(polygon => polygon.length >= 3)) {
-    const polygon = worldPolygon.map(vertex => ({ x: vertex.x / placement.width * prepared.width, y: vertex.y / placement.height * prepared.height }));
-    const minX = clamp(Math.floor(Math.min(...polygon.map(vertex => vertex.x))), 0, prepared.width - 1);
-    const maxX = clamp(Math.ceil(Math.max(...polygon.map(vertex => vertex.x))), 0, prepared.width - 1);
-    const minY = clamp(Math.floor(Math.min(...polygon.map(vertex => vertex.y))), 0, prepared.height - 1);
-    const maxY = clamp(Math.ceil(Math.max(...polygon.map(vertex => vertex.y))), 0, prepared.height - 1);
-    for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) if (opened[y * prepared.width + x] && contains(polygon, x + 0.5, y + 0.5)) { opened[y * prepared.width + x] = 0; collisionMask[y * prepared.width + x] = 1; }
   }
-  let openedSeed = seedY * prepared.width + seedX;
-  if (!opened[openedSeed]) {
-    let nearest = -1;
-    for (let search = 1; search <= 16 && nearest < 0; search++) for (let dy = -search; dy <= search && nearest < 0; dy++) for (let dx = -search; dx <= search; dx++) {
-      const x = seedX + dx; const y = seedY + dy;
-      if (x >= 0 && y >= 0 && x < prepared.width && y < prepared.height && opened[y * prepared.width + x]) { nearest = y * prepared.width + x; break; }
+  return result;
+}
+
+function floodRoomCells(barrier: Uint8Array, width: number, height: number, seedX: number, seedY: number): number[] | null {
+  const length = width * height;
+  let openedSeed = -1;
+  const maxSearch = Math.min(32, Math.max(width, height));
+  for (let search = 0; search <= maxSearch && openedSeed < 0; search++) {
+    for (let dy = -search; dy <= search && openedSeed < 0; dy++) {
+      for (let dx = -search; dx <= search; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== search) continue;
+        const x = seedX + dx;
+        const y = seedY + dy;
+        if (x >= 0 && y >= 0 && x < width && y < height && !barrier[y * width + x]) { openedSeed = y * width + x; break; }
+      }
     }
-    if (nearest < 0) return null;
-    openedSeed = nearest;
   }
-  const visited = new Uint8Array(prepared.width * prepared.height);
-  const queue = new Int32Array(prepared.width * prepared.height);
+  if (openedSeed < 0) return null;
+  const visited = new Uint8Array(length);
+  const queue = new Int32Array(length);
   const cells: number[] = [];
-  let head = 0; let tail = 1; let touchesBoundary = false;
-  queue[0] = openedSeed; visited[openedSeed] = 1;
+  let head = 0;
+  let tail = 1;
+  let touchesBoundary = false;
+  queue[0] = openedSeed;
+  visited[openedSeed] = 1;
   while (head < tail) {
     const cell = queue[head++];
     cells.push(cell);
-    const x = cell % prepared.width; const y = Math.floor(cell / prepared.width);
-    if (x === 0 || y === 0 || x === prepared.width - 1 || y === prepared.height - 1) touchesBoundary = true;
-    for (const next of [cell - 1, cell + 1, cell - prepared.width, cell + prepared.width]) {
-      if (next < 0 || next >= visited.length || visited[next] || !opened[next]) continue;
-      const nx = next % prepared.width;
+    const x = cell % width;
+    const y = Math.floor(cell / width);
+    if (x === 0 || y === 0 || x === width - 1 || y === height - 1) touchesBoundary = true;
+    for (const next of [cell - 1, cell + 1, cell - width, cell + width]) {
+      if (next < 0 || next >= length || visited[next] || barrier[next]) continue;
+      const nx = next % width;
       if (Math.abs(nx - x) > 1) continue;
-      visited[next] = 1; queue[tail++] = next;
+      visited[next] = 1;
+      queue[tail++] = next;
     }
-    if (head % 32768 === 0) await yieldToBrowser();
   }
-  if (touchesBoundary || cells.length < 40 || cells.length > prepared.width * prepared.height * 0.3) return null;
-  let minX = prepared.width; let minY = prepared.height; let maxX = 0; let maxY = 0;
-  for (const cell of cells) {
-    const x = cell % prepared.width; const y = Math.floor(cell / prepared.width);
-    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
-  }
-  const boundsArea = Math.max(1, (maxX - minX + 1) * (maxY - minY + 1));
-  if (cells.length / boundsArea >= ROOM_FILL_RECTANGULARITY) {
-    const inset = Math.max(4, Math.round(Math.min(prepared.width, prepared.height) * 0.006));
-    return [
-      { x: (minX - inset) / prepared.width * placement.width, y: (minY - inset) / prepared.height * placement.height },
-      { x: (maxX + inset) / prepared.width * placement.width, y: (minY - inset) / prepared.height * placement.height },
-      { x: (maxX + inset) / prepared.width * placement.width, y: (maxY + inset) / prepared.height * placement.height },
-      { x: (minX - inset) / prepared.width * placement.width, y: (maxY + inset) / prepared.height * placement.height },
-    ];
-  }
-  const traced = tracePolygon(cells, prepared.width);
-  const simplified = simplifyPolygon(traced, 7);
-  if (simplified.length < 3) return null;
-  const center = { x: simplified.reduce((sum, vertex) => sum + vertex.x, 0) / simplified.length, y: simplified.reduce((sum, vertex) => sum + vertex.y, 0) / simplified.length };
-  const padding = Math.max(4, Math.round(Math.min(prepared.width, prepared.height) * 0.006));
-  return simplified.map(vertex => {
-    const distance = Math.max(1, Math.hypot(vertex.x - center.x, vertex.y - center.y));
-    const x = vertex.x + (vertex.x - center.x) / distance * padding;
-    const y = vertex.y + (vertex.y - center.y) / distance * padding;
-    return { x: x / prepared.width * placement.width, y: y / prepared.height * placement.height };
-  });
+  if (touchesBoundary) return null;
+  const minCells = Math.max(80, Math.round(length * 0.0004));
+  if (cells.length < minCells || cells.length > length * 0.68) return null;
+  return cells;
 }
+
+/** Detect the enclosed room around a pixel in a prepared raster. Exported for tests. */
+export function detectRoomPolygonInRaster(raster: RoomFillRaster, seedXInput: number, seedYInput: number): AnalysisPoint[] | null {
+  const { width, height, labL, labA, labB, edge, edgeHigh } = raster;
+  const length = width * height;
+  const seedX = clamp(Math.floor(seedXInput), 0, width - 1);
+  const seedY = clamp(Math.floor(seedYInput), 0, height - 1);
+  // Local palette: sample a disk around the click, ignoring strong wall edges.
+  const sampleRadius = Math.max(10, Math.round(Math.min(width, height) * 0.03));
+  const samplesL: number[] = [];
+  const samplesA: number[] = [];
+  const samplesB: number[] = [];
+  const diskEdges: number[] = [];
+  const allL: number[] = [];
+  const allA: number[] = [];
+  const allB: number[] = [];
+  for (let dy = -sampleRadius; dy <= sampleRadius; dy += 2) {
+    for (let dx = -sampleRadius; dx <= sampleRadius; dx += 2) {
+      if (dx * dx + dy * dy > sampleRadius * sampleRadius) continue;
+      const x = seedX + dx;
+      const y = seedY + dy;
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const i = y * width + x;
+      allL.push(labL[i]); allA.push(labA[i]); allB.push(labB[i]);
+      diskEdges.push(edge[i]);
+      if (edge[i] <= edgeHigh * 0.75) { samplesL.push(labL[i]); samplesA.push(labA[i]); samplesB.push(labB[i]); }
+    }
+  }
+  const sL = samplesL.length >= 12 ? samplesL : allL;
+  const sA = samplesL.length >= 12 ? samplesA : allA;
+  const sB = samplesL.length >= 12 ? samplesB : allB;
+  const paletteSize = Math.min(ROOM_FILL_PALETTE_SIZE, Math.max(1, sL.length));
+  // Initialize centers from the dominant quantized color bins.
+  const bins = new Map<string, { count: number; l: number; a: number; b: number }>();
+  for (let i = 0; i < sL.length; i++) {
+    const binKey = `${Math.round(sL[i] / 8)},${Math.round(sA[i] / 8)},${Math.round(sB[i] / 8)}`;
+    const bin = bins.get(binKey) ?? { count: 0, l: 0, a: 0, b: 0 };
+    bin.count++; bin.l += sL[i]; bin.a += sA[i]; bin.b += sB[i];
+    bins.set(binKey, bin);
+  }
+  const centers: Array<[number, number, number]> = [];
+  for (const bin of [...bins.values()].sort((first, second) => second.count - first.count)) {
+    const center: [number, number, number] = [bin.l / bin.count, bin.a / bin.count, bin.b / bin.count];
+    if (centers.every(existing => Math.hypot(existing[0] - center[0], existing[1] - center[1], existing[2] - center[2]) > 9)) centers.push(center);
+    if (centers.length >= paletteSize) break;
+  }
+  while (centers.length < paletteSize) {
+    let bestIndex = 0;
+    let bestDistance = -1;
+    for (let i = 0; i < sL.length; i++) {
+      const nearest = centers.length ? Math.min(...centers.map(center => Math.hypot(center[0] - sL[i], center[1] - sA[i], center[2] - sB[i]))) : 0;
+      if (nearest > bestDistance) { bestDistance = nearest; bestIndex = i; }
+    }
+    centers.push([sL[bestIndex], sA[bestIndex], sB[bestIndex]]);
+    if (centers.length >= sL.length) break;
+  }
+  for (let iteration = 0; iteration < 3; iteration++) {
+    const totals = centers.map(() => ({ l: 0, a: 0, b: 0, count: 0 }));
+    for (let i = 0; i < sL.length; i++) {
+      let nearest = 0;
+      let best = Infinity;
+      for (let c = 0; c < centers.length; c++) {
+        const distance = Math.hypot(centers[c][0] - sL[i], centers[c][1] - sA[i], centers[c][2] - sB[i]);
+        if (distance < best) { best = distance; nearest = c; }
+      }
+      totals[nearest].l += sL[i]; totals[nearest].a += sA[i]; totals[nearest].b += sB[i]; totals[nearest].count++;
+    }
+    totals.forEach((total, index) => {
+      if (total.count > 0) centers[index] = [total.l / total.count, total.a / total.count, total.b / total.count];
+    });
+  }
+  const sampleDistances: number[] = [];
+  for (let i = 0; i < sL.length; i++) {
+    let best = Infinity;
+    for (const center of centers) best = Math.min(best, Math.hypot(center[0] - sL[i], center[1] - sA[i], center[2] - sB[i]));
+    sampleDistances.push(best);
+  }
+  const tolerance = clamp(quantile(sampleDistances, 0.9) * 1.5 + 10, 16, 42);
+  const floorEdge = quantile(diskEdges, 0.9);
+  const wallEdgeThreshold = Math.max(edgeHigh, floorEdge * 1.5 + 10);
+  const barrier = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
+    let best = Infinity;
+    for (const center of centers) {
+      const distance = Math.hypot(center[0] - labL[i], center[1] - labA[i], center[2] - labB[i]);
+      if (distance < best) best = distance;
+    }
+    barrier[i] = best > tolerance || edge[i] > wallEdgeThreshold ? 1 : 0;
+  }
+  // Remove thin floor lines/grout from the barrier (opening radius 1), then
+  // seal door-width gaps with increasing closing radii until the room is enclosed.
+  const openedBarrier = boxMorph(boxMorph(barrier, width, height, 1, 'erode'), width, height, 1, 'dilate');
+  const baseRadius = Math.max(2, Math.round(Math.max(width, height) * 0.006));
+  const radii = [...new Set([baseRadius, Math.round(baseRadius * 1.6), Math.round(baseRadius * 2.2)])];
+  for (const radius of radii) {
+    const closedBarrier = boxMorph(boxMorph(openedBarrier, width, height, radius, 'dilate'), width, height, radius, 'erode');
+    const cells = floodRoomCells(closedBarrier, width, height, seedX, seedY);
+    if (!cells) continue;
+    const traced = tracePolygon(cells, width);
+    const simplified = simplifyPolygon(traced, Math.max(1.2, Math.min(width, height) * 0.0022));
+    if (simplified.length >= 3) return simplified;
+  }
+  return null;
+}
+
+/** Find the enclosed area containing a clicked map point. Returns null for exterior or implausibly large regions. */
+export async function detectRoomAtPoint(imageUrl: string, placement: MapPlacement, point: AnalysisPoint, excludedPolygons: AnalysisPoint[][] = []): Promise<AnalysisPoint[] | null> {
+  void excludedPolygons; // Existing fog collisions are trimmed by the viewport after detection.
+  const prepared = await prepareRoomFillImage(imageUrl);
+  const seedX = clamp(Math.floor(point.x / placement.width * prepared.width), 0, prepared.width - 1);
+  const seedY = clamp(Math.floor(point.y / placement.height * prepared.height), 0, prepared.height - 1);
+  await yieldToBrowser();
+  const polygon = detectRoomPolygonInRaster(prepared, seedX, seedY);
+  if (!polygon) return null;
+  return polygon.map(vertex => ({
+    x: vertex.x / prepared.width * placement.width,
+    y: vertex.y / prepared.height * placement.height,
+  }));
+}
+type PixelSegment = { x1: number; y1: number; x2: number; y2: number; score: number };
+type Edge = { ax: number; ay: number; bx: number; by: number };
 
 function percentile(values: Float32Array, fraction: number): number {
   const sample: number[] = [];
