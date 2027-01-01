@@ -503,7 +503,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                   }}
                   className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${mapCalibrationActive ? 'bg-[var(--dash-accent)] text-[var(--dash-text-strong)]' : 'text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)] hover:text-[var(--dash-text)]'}`}
                 >
-                  <ScanLine className="h-4.5 w-4.5" />
+                  <ScanEye className="h-4.5 w-4.5" />
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom">Calibra mappa</TooltipContent>
@@ -859,7 +859,7 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                     <TooltipContent side="bottom">{fogSettings.fullMapCovered ? 'Scopri tutta la mappa' : 'Copri tutta la mappa'}</TooltipContent>
                   </Tooltip>
                   <Tooltip open={fogTooltip === 'preview'}>
-                    <TooltipTrigger asChild><button {...fogTooltipEvents('preview')} type="button" aria-label="Simula visuale giocatori" aria-pressed={fogSettings.previewAsPlayer} onClick={() => updateSessionMapFogSettings({ previewAsPlayer: !fogSettings.previewAsPlayer })} className={`grid h-9 w-9 place-items-center rounded-md border ${fogSettings.previewAsPlayer ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)]'}`}><ScanEye data-static-icon className="h-4.5 w-4.5" /></button></TooltipTrigger>
+                    <TooltipTrigger asChild><button {...fogTooltipEvents('preview')} type="button" aria-label="Simula visuale giocatori" aria-pressed={fogSettings.previewAsPlayer} onClick={() => updateSessionMapFogSettings({ previewAsPlayer: !fogSettings.previewAsPlayer })} className={`grid h-9 w-9 place-items-center rounded-md border ${fogSettings.previewAsPlayer ? 'border-[var(--dash-accent)] bg-[var(--dash-accent)]/20 text-[var(--dash-text-strong)]' : 'border-transparent text-[var(--dash-muted)] hover:bg-[var(--dash-surface-2)]'}`}><ScanLine data-static-icon className="h-4.5 w-4.5" /></button></TooltipTrigger>
                     <TooltipContent side="bottom">Simula visuale giocatori</TooltipContent>
                   </Tooltip>
                   <Tooltip open={fogTooltip === 'overlap'}>
