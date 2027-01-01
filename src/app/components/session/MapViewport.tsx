@@ -1859,6 +1859,16 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
   useEffect(() => () => setSessionMapCalibrationActive(false), []);
 
   useEffect(() => {
+    if (activeTool !== 'pin') return;
+    const cancelPoiInsertion = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setActiveSessionMapTool('move');
+    };
+    window.addEventListener('keydown', cancelPoiInsertion);
+    return () => window.removeEventListener('keydown', cancelPoiInsertion);
+  }, [activeTool]);
+
+  useEffect(() => {
     const keepViewInsideWorld = () => setView((current) => constrainViewToWorld(current));
     keepViewInsideWorld();
     window.addEventListener('resize', keepViewInsideWorld);
@@ -4595,6 +4605,12 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
         handleViewportPointerMove(event);
       }}
       onPointerUp={handleViewportPointerUp}
+      onContextMenuCapture={(event) => {
+        if (activeTool !== 'pin') return;
+        event.preventDefault();
+        event.stopPropagation();
+        setActiveSessionMapTool('move');
+      }}
       onContextMenu={(event) => {
         if (drawingClipboard || fogClipboard || poiClipboard) {
           event.preventDefault();

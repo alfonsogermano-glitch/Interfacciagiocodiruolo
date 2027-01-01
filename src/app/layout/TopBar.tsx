@@ -414,6 +414,12 @@ export function TopBar({ activeSection, sessionWorkspaceActive = false, onLogout
                     onClick={(event) => {
                        if (!sessionMapReady || (!gridEditable && (id === 'grid' || id === 'draw' || id === 'fog' || id === 'walls'))) return;
                       setSessionMapCalibrationActive(false);
+                      if (id === 'pin' && activeMapTool === 'pin') {
+                        closeMapToolPanels();
+                        setActiveSessionMapTool('move');
+                        setMapFitMenuOpen(false);
+                        return;
+                      }
                       if (id === 'select' || id === 'grid' || id === 'measure' || id === 'draw' || id === 'fog') {
                         const isOpen = id === 'select' ? selectPanelOpen : id === 'grid' ? gridPanelOpen : id === 'measure' ? measurePanelOpen : id === 'draw' ? drawPanelOpen : fogPanelOpen;
                         if (isOpen) {
