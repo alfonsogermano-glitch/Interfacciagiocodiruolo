@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFillRaster, detectRoomPolygonInRaster } from '../../../src/lib/battleMapAnalysis.ts';
+import { readFileSync as readSource } from 'node:fs';
+const analysisSource = readSource(new URL('../../../src/lib/battleMapAnalysis.ts', import.meta.url), 'utf8');
+const viewportSource = readSource(new URL('../../../src/app/components/session/MapViewport.tsx', import.meta.url), 'utf8');
+
+test('Room fill falls back to rendered map dimensions when placement width/height are missing', () => {
+  assert.match(viewportSource, /const roomMapWidth = placement\.width && placement\.width > 0\s*\? placement\.width\s*: mapElementSize\?\.width \?\? placementElementRef\.current\?\.offsetWidth \?\? 0;/);
+  assert.match(viewportSource, /detectRoomAtPoint\(backgroundUrl, \{ width: roomMapWidth, height: roomMapHeight \}, probe, excludedPolygons\)/);
+  assert.match(analysisSource, /const placementWidth = Number\.isFinite\(placement\.width\) && placement\.width > 0 \? placement\.width : prepared\.width;/);
+  assert.match(analysisSource, /const placementHeight = Number\.isFinite\(placement\.height\) && placement\.height > 0 \? placement\.height : prepared\.height;/);
+});
 
 function buildSyntheticMap(width, height, doorGap = false) {
   const colors = new Uint8ClampedArray(width * height * 4);

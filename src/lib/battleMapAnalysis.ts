@@ -347,14 +347,16 @@ export function detectRoomPolygonInRaster(raster: RoomFillRaster, seedXInput: nu
 export async function detectRoomAtPoint(imageUrl: string, placement: MapPlacement, point: AnalysisPoint, excludedPolygons: AnalysisPoint[][] = []): Promise<AnalysisPoint[] | null> {
   void excludedPolygons; // Existing fog collisions are trimmed by the viewport after detection.
   const prepared = await prepareRoomFillImage(imageUrl);
-  const seedX = clamp(Math.floor(point.x / placement.width * prepared.width), 0, prepared.width - 1);
-  const seedY = clamp(Math.floor(point.y / placement.height * prepared.height), 0, prepared.height - 1);
+  const placementWidth = Number.isFinite(placement.width) && placement.width > 0 ? placement.width : prepared.width;
+  const placementHeight = Number.isFinite(placement.height) && placement.height > 0 ? placement.height : prepared.height;
+  const seedX = clamp(Math.floor(point.x / placementWidth * prepared.width), 0, prepared.width - 1);
+  const seedY = clamp(Math.floor(point.y / placementHeight * prepared.height), 0, prepared.height - 1);
   await yieldToBrowser();
   const polygon = detectRoomPolygonInRaster(prepared, seedX, seedY);
   if (!polygon) return null;
   return polygon.map(vertex => ({
-    x: vertex.x / prepared.width * placement.width,
-    y: vertex.y / prepared.height * placement.height,
+    x: vertex.x / prepared.width * placementWidth,
+    y: vertex.y / prepared.height * placementHeight,
   }));
 }
 type PixelSegment = { x1: number; y1: number; x2: number; y2: number; score: number };

@@ -3501,18 +3501,25 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     if (fogSettings.mode === 'room-fill') {
       event.preventDefault();
       if (roomFillBusy || !backgroundUrl) return true;
+      const roomMapWidth = placement.width && placement.width > 0
+        ? placement.width
+        : mapElementSize?.width ?? placementElementRef.current?.offsetWidth ?? 0;
+      const roomMapHeight = placement.height && placement.height > 0
+        ? placement.height
+        : mapElementSize?.height ?? placementElementRef.current?.offsetHeight ?? 0;
+      if (!(roomMapWidth > 0) || !(roomMapHeight > 0)) return true;
       const localPoint = { x: point.x - placement.x, y: point.y - placement.y };
-      if (localPoint.x < 0 || localPoint.y < 0 || localPoint.x > placement.width || localPoint.y > placement.height) return true;
+      if (localPoint.x < 0 || localPoint.y < 0 || localPoint.x > roomMapWidth || localPoint.y > roomMapHeight) return true;
       setRoomFillBusy(true);
       const excludedPolygons = mapFog.filter(fog => fog.operation === 'cover' && fog.enabled !== false && !fog.fullMap && !fog.visionBlocker && fog.points && fog.points.length >= 3).map(fog => {
         const radians = fog.rotation * Math.PI / 180; const center = { x: fog.width / 2, y: fog.height / 2 };
         return fog.points!.map(vertex => { const dx = vertex.x - center.x; const dy = vertex.y - center.y; return { x: fog.x - placement.x + center.x + dx * Math.cos(radians) - dy * Math.sin(radians), y: fog.y - placement.y + center.y + dx * Math.sin(radians) + dy * Math.cos(radians) }; });
       });
       const probeDistance = Math.max(4, gridSettings.cellSize * 0.3);
-      const probes = [localPoint, { x: localPoint.x - probeDistance, y: localPoint.y }, { x: localPoint.x + probeDistance, y: localPoint.y }, { x: localPoint.x, y: localPoint.y - probeDistance }, { x: localPoint.x, y: localPoint.y + probeDistance }].filter(probe => probe.x >= 0 && probe.y >= 0 && probe.x <= placement.width && probe.y <= placement.height);
+      const probes = [localPoint, { x: localPoint.x - probeDistance, y: localPoint.y }, { x: localPoint.x + probeDistance, y: localPoint.y }, { x: localPoint.x, y: localPoint.y - probeDistance }, { x: localPoint.x, y: localPoint.y + probeDistance }].filter(probe => probe.x >= 0 && probe.y >= 0 && probe.x <= roomMapWidth && probe.y <= roomMapHeight);
       void (async () => {
         for (const probe of probes) {
-          const room = await detectRoomAtPoint(backgroundUrl, { width: placement.width, height: placement.height }, probe, excludedPolygons);
+          const room = await detectRoomAtPoint(backgroundUrl, { width: roomMapWidth, height: roomMapHeight }, probe, excludedPolygons);
           if (!room) continue;
           const collisionSafeRoom = trimPolygonCollisions(room, excludedPolygons);
           if (collisionSafeRoom) return collisionSafeRoom;
