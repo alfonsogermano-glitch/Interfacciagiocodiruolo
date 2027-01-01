@@ -4573,7 +4573,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
       data-map-tool-active={activeTool}
       data-map-panning={panning || undefined}
       data-map-move-target={moveTargetAvailable ? 'movable' : 'fixed'}
-      className={`relative h-full min-h-0 w-full overflow-hidden touch-none bg-[radial-gradient(circle_at_center,#262a31_0%,#14161b_58%,#0d0f13_100%)] ${drawingMagnetLink || calibrationActive || (activeTool === 'select' && selectionArmed) || (activeTool === 'draw' && !['grab', 'eraser'].includes(drawSettings.mode)) || (activeTool === 'fog' && !['grab', 'quick-select'].includes(fogSettings.mode)) ? 'cursor-crosshair' : activeTool === 'draw' && drawSettings.mode === 'eraser' ? 'cursor-cell' : ''}`}
+      className={`relative h-full min-h-0 w-full overflow-hidden touch-none bg-[radial-gradient(circle_at_center,#262a31_0%,#14161b_58%,#0d0f13_100%)] ${drawingMagnetLink || calibrationActive || activeTool === 'pin' || (activeTool === 'select' && selectionArmed) || (activeTool === 'draw' && !['grab', 'eraser'].includes(drawSettings.mode)) || (activeTool === 'fog' && !['grab', 'quick-select'].includes(fogSettings.mode)) ? 'cursor-crosshair' : activeTool === 'draw' && drawSettings.mode === 'eraser' ? 'cursor-cell' : ''}`}
       onWheel={zoom}
       onAuxClick={(event) => {
         if (event.button === 1 || event.button > 2) event.preventDefault();
