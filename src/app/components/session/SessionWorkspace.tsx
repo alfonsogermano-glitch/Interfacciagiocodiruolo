@@ -1171,25 +1171,26 @@ export function SessionWorkspace({
       },
     ]);
   };
-  const moveMapPoi = (poiId: string, position: { x: number; y: number }) => {
+  const moveMapPois = (positions: Record<string, { x: number; y: number }>) => {
     if (!display) return;
     if (!isOwner) {
-      requestMapPoiAction("move", { poiId, position });
+      Object.entries(positions).forEach(([poiId, position]) => requestMapPoiAction("move", { poiId, position }));
       return;
     }
     const now = new Date().toISOString();
     updateMapPois(
       (display.mapPois ?? []).map((poi) =>
-        poi.id === poiId && !poi.pinned
-          ? { ...poi, ...position, updatedAt: now }
+        positions[poi.id] && !poi.pinned
+          ? { ...poi, ...positions[poi.id], updatedAt: now }
           : poi,
       ),
     );
   };
-  const changeMapPoi = (poiId: string, update: Partial<SessionMapPoi>) => {
-    if (!display) return;
+  const moveMapPoi = (poiId: string, position: { x: number; y: number }) => moveMapPois({ [poiId]: position });
+  const changeMapPois = (poiIds: string[], update: Partial<SessionMapPoi>) => {
+    if (!display || poiIds.length === 0) return;
     if (!isOwner) {
-      requestMapPoiAction("update", { poiId, update });
+      poiIds.forEach((poiId) => requestMapPoiAction("update", { poiId, update }));
       return;
     }
     const normalized: Partial<SessionMapPoi> =
@@ -1198,24 +1199,29 @@ export function SessionWorkspace({
         : update.pinned === true
           ? { ...update, locked: false }
           : update;
+    const selected = new Set(poiIds);
+    const now = new Date().toISOString();
     updateMapPois(
       (display.mapPois ?? []).map((poi) =>
-        poi.id === poiId
-          ? { ...poi, ...normalized, updatedAt: new Date().toISOString() }
+        selected.has(poi.id)
+          ? { ...poi, ...normalized, updatedAt: now }
           : poi,
       ),
     );
   };
-  const deleteMapPoi = (poiId: string) => {
-    if (!display) return;
+  const changeMapPoi = (poiId: string, update: Partial<SessionMapPoi>) => changeMapPois([poiId], update);
+  const deleteMapPois = (poiIds: string[]) => {
+    if (!display || poiIds.length === 0) return;
     if (!isOwner) {
-      requestMapPoiAction("delete", { poiId });
+      poiIds.forEach((poiId) => requestMapPoiAction("delete", { poiId }));
       return;
     }
+    const selected = new Set(poiIds);
     updateMapPois(
-      (display.mapPois ?? []).filter((poi) => poi.id !== poiId),
+      (display.mapPois ?? []).filter((poi) => !selected.has(poi.id)),
     );
   };
+  const deleteMapPoi = (poiId: string) => deleteMapPois([poiId]);
   const pasteMapPoi = (
     source: SessionMapPoi,
     position: { x: number; y: number },
@@ -2435,8 +2441,11 @@ export function SessionWorkspace({
               mapObjectOrder={display.mapObjectOrder}
               onPoiCreate={addMapPoi}
               onPoiMove={moveMapPoi}
+              onPoisMove={moveMapPois}
               onPoiChange={changeMapPoi}
+              onPoisChange={changeMapPois}
               onPoiDelete={deleteMapPoi}
+              onPoisDelete={deleteMapPois}
               onPoiDuplicate={duplicateMapPoi}
               onPoiPaste={pasteMapPoi}
               onPoiLayerMove={(id, move) => moveMapObjectLayer([{ family: 'poi', id }], move)}

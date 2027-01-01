@@ -197,8 +197,11 @@ interface MapViewportProps {
   mapObjectOrder?: MapObjectRef[];
   onPoiCreate?: (position: TokenPosition) => void;
   onPoiMove?: (poiId: string, position: TokenPosition) => void;
+  onPoisMove?: (positions: Record<string, TokenPosition>) => void;
   onPoiChange?: (poiId: string, update: Partial<SessionMapPoi>) => void;
+  onPoisChange?: (poiIds: string[], update: Partial<SessionMapPoi>) => void;
   onPoiDelete?: (poiId: string) => void;
+  onPoisDelete?: (poiIds: string[]) => void;
   onPoiDuplicate?: (poiId: string) => void;
   onPoiPaste?: (source: SessionMapPoi, position: TokenPosition) => void;
   onPoiLayerMove?: (poiId: string, move: MapLayerMove) => void;
@@ -1012,7 +1015,7 @@ function readStoredView(mapId: string): ViewTransform {
   return { x: 0, y: 0, scale: 1 };
 }
 
-export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwner, currentUserId, currentUserAccessToken, mapPlacement, gridSettings, mapTokens = [], mapDrawings = [], mapFog = [], mapPois = [], mapObjectOrder, remoteTokenPositions = {}, remotePoiPositions = {}, remoteDrawingPositions = {}, remoteConeDirections = {}, onPoiCreate, onPoiMove, onPoiMovePreview, onPoiChange, onPoiDelete, onPoiDuplicate, onPoiPaste, onPoiLayerMove, onDrawingCreate, onDrawingChange, onDrawingsChange, onDrawingsMove, onDrawingMovePreview, onConeDirectionPreview, onDrawingTransformsChange, onDrawingDelete, onDrawingsDelete, onDrawingDuplicate, onDrawingsDuplicate, onDrawingLayerMove, onDrawingsLayerMove, onDrawingsCreateMagnetGroup, onDrawingMagnetDisable, onFogCreate, onFogReplaceAll, onFogChange, onFogsChange, onFogsMove, onFogTransformsChange, onFogExplorationChange, onFogDelete, onFogsDelete, onFogCoverFullMap, onMapPlacementChange, onTokenDrop, onTokensMove, onTokenMovePreview, onTokenLayerMove, onTokensLayerMove, onTokenLockChange, onTokenChange, onTokensChange, onTokenTransformsChange, onTokenDelete, onTokensDelete, onTokensCreateMagnetGroup, onTokenMagnetEnabledChange, onTokenMagnetLink, onTokenMagnetUnlink }: MapViewportProps) {
+export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwner, currentUserId, currentUserAccessToken, mapPlacement, gridSettings, mapTokens = [], mapDrawings = [], mapFog = [], mapPois = [], mapObjectOrder, remoteTokenPositions = {}, remotePoiPositions = {}, remoteDrawingPositions = {}, remoteConeDirections = {}, onPoiCreate, onPoiMove, onPoisMove, onPoiMovePreview, onPoiChange, onPoisChange, onPoiDelete, onPoisDelete, onPoiDuplicate, onPoiPaste, onPoiLayerMove, onDrawingCreate, onDrawingChange, onDrawingsChange, onDrawingsMove, onDrawingMovePreview, onConeDirectionPreview, onDrawingTransformsChange, onDrawingDelete, onDrawingsDelete, onDrawingDuplicate, onDrawingsDuplicate, onDrawingLayerMove, onDrawingsLayerMove, onDrawingsCreateMagnetGroup, onDrawingMagnetDisable, onFogCreate, onFogReplaceAll, onFogChange, onFogsChange, onFogsMove, onFogTransformsChange, onFogExplorationChange, onFogDelete, onFogsDelete, onFogCoverFullMap, onMapPlacementChange, onTokenDrop, onTokensMove, onTokenMovePreview, onTokenLayerMove, onTokensLayerMove, onTokenLockChange, onTokenChange, onTokensChange, onTokenTransformsChange, onTokenDelete, onTokensDelete, onTokensCreateMagnetGroup, onTokenMagnetEnabledChange, onTokenMagnetLink, onTokenMagnetUnlink }: MapViewportProps) {
   const noteImageMap=useNoteImageMap();
   const objectOrder = useMemo(() => reconcileMapObjectOrder(mapObjectOrder, [['drawing', mapDrawings], ['token', mapTokens], ['poi', mapPois]]), [mapDrawings, mapObjectOrder, mapPois, mapTokens]);
   const objectZIndex = useMemo(() => new globalThis.Map(objectOrder.map((ref, index) => [`${ref.family}\u0000${ref.id}`, index + 3])), [objectOrder]);
@@ -2865,6 +2868,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     };
     selectionGestureRef.current = gesture;
     setSelectionDraft(gesture);
+    setSelectionMenu(null);
     setTokenMenu(null);
     setTransformTokenId(null);
     event.preventDefault();
@@ -2961,6 +2965,7 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     setSelectedPoiIds(new Set(selectedPois.map((poi) => poi.id)));
     setSelectedFogIds(new Set(selectedFogs.map((fog) => fog.id)));
     setFogSelectionMenu(null);
+    setSelectionMenu(null);
     selectionGestureRef.current = null;
     setSelectionDraft(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -4612,7 +4617,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     else if (tokenIds.length === 1) onTokenDelete?.(tokenIds[0]);
     if (drawingIds.length > 1) onDrawingsDelete?.(drawingIds);
     else if (drawingIds.length === 1) onDrawingDelete?.(drawingIds[0]);
-    poiIds.forEach((id) => onPoiDelete?.(id));
+    if (poiIds.length) {
+      if (onPoisDelete) onPoisDelete(poiIds);
+      else poiIds.forEach((id) => onPoiDelete?.(id));
+    }
     if (fogIds.length) onFogsDelete?.(fogIds);
     setSelectedTokenIds(new Set());
     setSelectedDrawingIds(new Set());
@@ -4641,7 +4649,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     const visible = allHidden;
     if (tokens.length) onTokensChange?.(tokens.map((token) => token.id), { visible });
     if (drawings.length) onDrawingsChange?.(drawings.map((drawing) => drawing.id), { visible });
-    pois.forEach((poi) => onPoiChange?.(poi.id, { visibleToPlayers: visible }));
+    if (pois.length) {
+      if (onPoisChange) onPoisChange(pois.map((poi) => poi.id), { visibleToPlayers: visible });
+      else pois.forEach((poi) => onPoiChange?.(poi.id, { visibleToPlayers: visible }));
+    }
     setSelectionMenu(null);
   };
 
@@ -4659,7 +4670,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     const locked = !allLocked;
     if (tokens.length) onTokensChange?.(tokens.map((token) => token.id), locked ? { locked: true, pinned: false } : { locked: false });
     if (drawings.length) onDrawingsChange?.(drawings.map((drawing) => drawing.id), locked ? { locked: true, pinned: false } : { locked: false });
-    pois.forEach((poi) => onPoiChange?.(poi.id, locked ? { locked: true, pinned: false } : { locked: false }));
+    if (pois.length) {
+      const update = locked ? { locked: true, pinned: false } : { locked: false };
+      if (onPoisChange) onPoisChange(pois.map((poi) => poi.id), update);
+      else pois.forEach((poi) => onPoiChange?.(poi.id, update));
+    }
     if (fogs.length) onFogsChange?.(fogs.map((fog) => fog.id), { locked });
     setSelectionMenu(null);
   };
@@ -4676,7 +4691,11 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     const pinned = !allPinned;
     if (tokens.length) onTokensChange?.(tokens.map((token) => token.id), pinned ? { pinned: true, locked: false } : { pinned: false });
     if (drawings.length) onDrawingsChange?.(drawings.map((drawing) => drawing.id), pinned ? { pinned: true, locked: false } : { pinned: false });
-    pois.forEach((poi) => onPoiChange?.(poi.id, pinned ? { pinned: true, locked: false } : { pinned: false }));
+    if (pois.length) {
+      const update = pinned ? { pinned: true, locked: false } : { pinned: false };
+      if (onPoisChange) onPoisChange(pois.map((poi) => poi.id), update);
+      else pois.forEach((poi) => onPoiChange?.(poi.id, update));
+    }
     setSelectionMenu(null);
   };
 
@@ -4803,7 +4822,8 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     }
     if (Object.keys(poiPositions).length) {
       onPoiMovePreview?.(poiPositions, true);
-      Object.entries(poiPositions).forEach(([id, position]) => onPoiMove?.(id, position));
+      if (onPoisMove) onPoisMove(poiPositions);
+      else Object.entries(poiPositions).forEach(([id, position]) => onPoiMove?.(id, position));
     }
     if (Object.keys(fogPositions).length) {
       const updates: Record<string, Partial<SessionMapFog>> = {};
@@ -4853,6 +4873,10 @@ export function MapViewport({ children, campaignId, mapId, backgroundUrl, isOwne
     document.addEventListener('pointerdown', close, true);
     return () => document.removeEventListener('pointerdown', close, true);
   }, [selectionMenu]);
+
+  useEffect(() => {
+    if (selectedTokenIds.size + selectedDrawingIds.size + selectedPoiIds.size + selectedFogIds.size === 0) setSelectionMenu(null);
+  }, [selectedTokenIds, selectedDrawingIds, selectedPoiIds, selectedFogIds]);
 
   return (
     <div
